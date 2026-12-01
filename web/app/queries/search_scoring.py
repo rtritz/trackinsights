@@ -7,6 +7,47 @@ can be read, and tested, entirely on its own.
 import re
 
 
+def _is_close_word(query_word: str, text_word: str) -> bool:
+    """Return whether two words differ by one insertion, deletion, swap, or typo."""
+    query_word = query_word.lower()
+    text_word = text_word.lower()
+    if query_word == text_word:
+        return True
+    if min(len(query_word), len(text_word)) < 4 or abs(len(query_word) - len(text_word)) > 1:
+        return False
+
+    if len(query_word) == len(text_word):
+        different = [i for i, (left, right) in enumerate(zip(query_word, text_word)) if left != right]
+        if len(different) == 1:
+            return True
+        if len(different) == 2 and different[1] == different[0] + 1:
+            first, second = different
+            return query_word[first] == text_word[second] and query_word[second] == text_word[first]
+        return False
+
+    longer, shorter = (query_word, text_word) if len(query_word) > len(text_word) else (text_word, query_word)
+    return any(longer[:i] + longer[i + 1:] == shorter for i in range(len(longer)))
+
+
+def _fuzzy_like_patterns(word: str) -> list[str]:
+    """Generate SQL LIKE patterns for words with one small typo."""
+    if not word.isalnum() or not 4 <= len(word) <= 12:
+        return []
+
+    patterns = set()
+    for i in range(len(word)):
+        # One substituted or omitted character in the query.
+        patterns.add(word[:i] + "_" + word[i + 1:])
+        patterns.add(word[:i] + word[i + 1:])
+        # One extra character in the matching name.
+        patterns.add(word[:i] + "_" + word[i:])
+        if i + 1 < len(word):
+            # Common transposition typo, e.g. "girsl" for "girls".
+            patterns.add(word[:i] + word[i + 1] + word[i] + word[i + 2:])
+    patterns.add(word + "_")
+    return sorted(patterns)
+
+
 def _calculate_score(text: str, query_words: list) -> float:
     """
     Calculate score for a text based on query words.
@@ -41,6 +82,10 @@ def _calculate_score(text: str, query_words: list) -> float:
                 # Position bonus: first word gets extra boost
                 if idx == 0:
                     score += 0.5
+                matched = True
+                break
+            elif _is_close_word(query_word, text_word):
+                score += 0.35
                 matched = True
                 break
         
@@ -94,6 +139,11 @@ def _calculate_combined_score(name: str, school: str, query_words: list) -> floa
                 matched_in_name = True
                 name_matches += 1
                 break
+            elif _is_close_word(query_word, name_word):
+                score += 0.9 if idx == 0 else 0.65
+                matched_in_name = True
+                name_matches += 1
+                break
         
         # If not matched in name, check school
         if not matched_in_name:
@@ -105,6 +155,11 @@ def _calculate_combined_score(name: str, school: str, query_words: list) -> floa
                     break
                 elif school_word.startswith(query_word):
                     score += 0.5
+                    matched_in_school = True
+                    school_matches += 1
+                    break
+                elif _is_close_word(query_word, school_word):
+                    score += 0.3
                     matched_in_school = True
                     school_matches += 1
                     break

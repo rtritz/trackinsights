@@ -39,6 +39,8 @@ document.addEventListener('DOMContentLoaded', function () {
         window.location.href = `/athlete-dashboard/${item.id}`;
       } else if (item.type === 'event') {
         window.location.href = item.url;
+      } else if (item.type === 'page') {
+        window.location.href = item.url;
       }
     };
 
@@ -131,6 +133,12 @@ document.addEventListener('DOMContentLoaded', function () {
               btn.innerHTML = `
                 <span class="result-text">${escapeHtml(item.name)}</span>
                 <span class="result-badge font-bold border-2 border-primary text-primary rounded-full px-3 py-0.5 text-sm whitespace-nowrap" style="margin-right:4px;">Event</span>
+              `.trim();
+              btn.addEventListener('click', () => navigateToResult(item));
+            } else if (item.type === 'page') {
+              btn.innerHTML = `
+                <span class="result-text">${escapeHtml(item.name)}</span>
+                <span class="result-badge font-bold border-2 border-primary text-primary rounded-full px-3 py-0.5 text-sm whitespace-nowrap" style="margin-right:4px;">Insights</span>
               `.trim();
               btn.addEventListener('click', () => navigateToResult(item));
             }

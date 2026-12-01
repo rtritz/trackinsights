@@ -6,6 +6,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const chartData = JSON.parse(dataElement.textContent || '{}');
   const isFieldEvent = chartData.eventType === 'Field';
+  const analyticsGrid = document.querySelector('.dashboard-analytics-grid');
+  const cutoffRanges = isFieldEvent
+    ? []
+    : Array.from(document.querySelectorAll('.cutoff-range'));
+  const updateCutoffLayout = () => {
+    if (!analyticsGrid || !cutoffRanges.length) return;
+    analyticsGrid.classList.remove('has-long-cutoffs');
+    cutoffRanges.forEach(range => range.classList.remove('is-compact'));
+
+    const crampedRanges = cutoffRanges.filter(range => {
+      const style = window.getComputedStyle(range);
+      const lineHeight = Number.parseFloat(style.lineHeight);
+      const wraps = Number.isFinite(lineHeight)
+        && range.getBoundingClientRect().height > lineHeight * 1.5;
+      return range.scrollWidth > range.clientWidth + 1 || wraps;
+    });
+    if (crampedRanges.length) {
+      analyticsGrid.classList.add('has-long-cutoffs');
+      crampedRanges.forEach(range => range.classList.add('is-compact'));
+    }
+  };
+  updateCutoffLayout();
+  window.addEventListener('resize', updateCutoffLayout);
+  if (document.fonts?.ready) document.fonts.ready.then(updateCutoffLayout);
+
   const distributionAxisTitle = (data) => isFieldEvent
     ? 'Distance (inches)'
     : data.distributionUsesMinutes

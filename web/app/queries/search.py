@@ -10,6 +10,8 @@ from ..models import Athlete, School
 from ..event_dashboards import EVENT_DASHBOARDS
 
 from .search_scoring import (
+    _fuzzy_like_patterns,
+    _is_close_word,
     _calculate_combined_score,
     _calculate_score,
 )
@@ -33,9 +35,12 @@ def search_bar(query_text: str):
     
     query_words = q.split()
     
-    # Build SQL filters for performance - only fetch potential matches
-    # Use OR to get all records that match ANY query word
-    school_filters = [School.school_name.ilike(f"%{word}%") for word in query_words]
+    # Exact and one-typo LIKE filters keep the database candidate set focused.
+    school_filters = [
+        School.school_name.ilike(f"%{pattern}%")
+        for word in query_words
+        for pattern in (word, *_fuzzy_like_patterns(word))
+    ]
 
     # Get filtered schools (all that match - no limit)
     schools_query = (
@@ -44,15 +49,16 @@ def search_bar(query_text: str):
     ) if school_filters else None
     schools = schools_query.all() if schools_query is not None else []
     
-    # Build athlete filters - athlete matches ANY word in first, last, or school name
+    # Athlete candidates may match a query word in the name or school.
     athlete_filters = []
     for word in query_words:
-        like_pattern = f"%{word}%"
-        athlete_filters.extend([
-            Athlete.first.ilike(like_pattern),
-            Athlete.last.ilike(like_pattern),
-            School.school_name.ilike(like_pattern),
-        ])
+        for pattern in (word, *_fuzzy_like_patterns(word)):
+            like_pattern = f"%{pattern}%"
+            athlete_filters.extend((
+                Athlete.first.ilike(like_pattern),
+                Athlete.last.ilike(like_pattern),
+                School.school_name.ilike(like_pattern),
+            ))
 
     # Get filtered athletes (all that match - no limit)
     if athlete_filters:
@@ -74,28 +80,61 @@ def search_bar(query_text: str):
     
     results = []
 
+    searchable_pages = (
+        {
+            "id": "regional-qualifiers",
+            "name": "Unofficial Regional Qualifiers",
+            "url": "/insights/regional-qualifiers",
+        },
+        {
+            "id": "state-qualifiers",
+            "name": "Unofficial State Qualifiers",
+            "url": "/insights/state-qualifiers",
+        },
+    )
+    for page in searchable_pages:
+        page_words = page["name"].lower().split()
+        if all(any(candidate.startswith(word) or _is_close_word(word, candidate)
+                   for candidate in page_words) for word in query_words):
+            results.append({
+                "type": "page",
+                "id": page["id"],
+                "name": page["name"],
+                "url": page["url"],
+                "score": len(query_words),
+                "priority": 0,
+            })
+
     # Put event pages first when the query matches a dashboard's search terms,
     # so common event names are not pushed out by athlete/school matches.
-    requested_genders = {word for word in query_words if word in ('boys', 'girls')}
-    event_words = [word for word in query_words if word not in requested_genders]
+    gender_words = {
+        word for word in query_words
+        if any(_is_close_word(word, gender) or gender.startswith(word)
+               for gender in ('boys', 'girls') if len(word) >= 3)
+    }
+    requested_genders = {
+        gender for gender in ('boys', 'girls')
+        if any(_is_close_word(word, gender) or gender.startswith(word) for word in gender_words)
+    }
+    event_words = [word for word in query_words if word not in gender_words]
     for event_page in EVENT_DASHBOARDS:
-        matched_term = next(
-            (
-                term for term in event_page["search_terms"]
-                if event_words and all(word in term for word in event_words)
-            ),
-            None,
-        )
-        if matched_term:
-            for gender in event_page['genders']:
-                if requested_genders and gender.lower() not in requested_genders:
-                    continue
+        if not event_words:
+            continue
+        for gender in event_page['genders']:
+            if requested_genders and gender.lower() not in requested_genders:
+                continue
+            searchable_words = set(
+                (f"{gender} {event_page['label']} {event_page['event']} "
+                 + " ".join(event_page['search_terms'])).lower().replace('×', 'x').split()
+            )
+            if all(any(_is_close_word(word, candidate) for candidate in searchable_words)
+                   for word in event_words):
                 results.append({
                     "type": "event",
                     "id": f"{gender.lower()}-{event_page['slug']}",
                     "name": f"{gender} {event_page['label']}",
                     "url": f"/events/{gender.lower()}/{event_page['slug']}",
-                    "score": len(event_words) / len(matched_term.split()),
+                    "score": len(event_words),
                     "priority": 0,
                 })
     

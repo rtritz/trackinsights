@@ -56,7 +56,7 @@ def _get_field_size(meet_id, event, result_type):
 
 
 def get_event_leaderboard(event_name, gender, meet_type=None, year=None, limit=50):
-    """Return each athlete's best valid postseason mark at every filtered meet."""
+    """Return each athlete's best valid final mark across the filtered meets."""
     event_type = _get_event_types_map().get(event_name, "Track")
     lower_is_better = _is_lower_better(event_type)
     if event_type == "Relay":
@@ -107,6 +107,7 @@ def get_event_leaderboard(event_name, gender, meet_type=None, year=None, limit=5
             AthleteResult.result2.isnot(None),
             AthleteResult.result2 > 0,
             AthleteResult.result2 < 9999,
+            AthleteResult.result_type == "Final",
             Athlete.gender == gender,
             Meet.meet_type.in_(("Sectional", "Regional", "State")),
         )
@@ -116,28 +117,37 @@ def get_event_leaderboard(event_name, gender, meet_type=None, year=None, limit=5
     if year is not None:
         query = query.filter(Meet.year == year)
 
-    per_meet = {}
+    best_by_athlete = {}
     for result in query.all():
-        key = (result.athlete_id, result.meet_id)
-        existing = per_meet.get(key)
-        better_mark = False
-        final_tie = (
-            existing is not None
-            and result.result2 == existing["result_value"]
-            and result.result_type == "Final"
-            and existing["result"].result_type != "Final"
-        )
+        existing = best_by_athlete.get(result.athlete_id)
         if existing is not None:
             better_mark = (
                 result.result2 < existing["result_value"]
                 if lower_is_better
                 else result.result2 > existing["result_value"]
             )
-        if existing is None or better_mark or final_tie:
-            per_meet[key] = {"result": result, "result_value": result.result2}
+            if result.result2 == existing["result_value"]:
+                meet_level_rank = {"Sectional": 1, "Regional": 2, "State": 3}
+                current_meet = existing["result"].meet
+                better_mark = (
+                    meet_level_rank.get(result.meet.meet_type, 0),
+                    result.meet.year or 0,
+                    result.meet_id,
+                ) > (
+                    meet_level_rank.get(current_meet.meet_type, 0),
+                    current_meet.year or 0,
+                    existing["result"].meet_id,
+                )
+        else:
+            better_mark = True
+        if better_mark:
+            best_by_athlete[result.athlete_id] = {
+                "result": result,
+                "result_value": result.result2,
+            }
 
     return sorted(
-        per_meet.values(),
+        best_by_athlete.values(),
         key=lambda entry: (
             entry["result_value"] if lower_is_better else -entry["result_value"],
             (entry["result"].athlete.last or "").lower(),
