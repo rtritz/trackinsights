@@ -539,7 +539,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'medal-button';
-        const label = entry.place_label || 'Q';
+        const label = entry.place_label || ordinal(entry.place);
         button.setAttribute('aria-label', `${entry.year || ''} ${entry.event || 'Event'}, ${label}, ${entry.result || 'Qualified'}`);
         const tone = entry.place === 1 ? 'gold' : entry.place === 2 ? 'silver' : entry.place === 3 ? 'bronze' : 'dark';
         button.innerHTML = `<span class="medal-circle medal-${tone}">
@@ -790,7 +790,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
 
             const medalWrap = badgeCard.querySelector(`[data-stage-medals="${stageKey}"]`);
             if (stageData?.entries?.length) {
-                stageData.entries.forEach(entry => {
+                stageData.entries.filter(entry => Number(entry.place) > 0).forEach(entry => {
                     medalWrap.appendChild(createMedalElement(entry));
                 });
             }
