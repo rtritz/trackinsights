@@ -15,7 +15,9 @@
             {{ result.athlete.first|title }} {{ result.athlete.last|title }}
           </a>
           <p class="truncate text-xs text-base-content/60">
-            {{ result.athlete.school.school_name if result.athlete.school else '—' }}
+            {% if result.athlete.school %}
+            <a class="link link-hover" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>
+            {% else %}—{% endif %}
           </p>
           {% endif %}
           <p class="truncate text-[11px] text-base-content/50">
@@ -63,7 +65,9 @@
                 <span class="badge badge-ghost badge-xs ml-1">Prelim</span>
                 {% endif %}
               </td>
-              <td class="px-3 py-2 whitespace-nowrap">{{ result.athlete.school.school_name if result.athlete.school else '—' }}</td>
+              <td class="px-3 py-2 whitespace-nowrap">
+                {% if result.athlete.school %}<a class="link link-hover" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %}
+              </td>
               {% endif %}
               <td class="px-3 py-2 font-impact italic text-primary text-lg whitespace-nowrap">{{ result.result }}</td>
               <td class="px-3 py-2 whitespace-nowrap">
@@ -91,7 +95,9 @@
               <p class="truncate text-xs text-base-content/55">{{ result.athlete_names|relay_names or 'Relay lineup unavailable' }} · {{ result.meet.year }}</p>
               {% else %}
               <a class="block truncate text-sm font-semibold link link-hover" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">{{ result.athlete.first|title }} {{ result.athlete.last|title }}</a>
-              <p class="truncate text-xs text-base-content/55">{{ result.athlete.school.school_name if result.athlete.school else '—' }} · {{ result.meet.year }}</p>
+              <p class="truncate text-xs text-base-content/55">
+                {% if result.athlete.school %}<a class="link link-hover" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %} · {{ result.meet.year }}
+              </p>
               {% endif %}
             </div>
             <span class="shrink-0 font-impact italic text-primary">{{ result.result }}</span>
@@ -114,7 +120,9 @@
                 <td class="px-3 py-2">{{ result.athlete_names|relay_names or 'Relay lineup unavailable' }}</td>
                 {% else %}
                 <td class="px-3 py-2 font-semibold whitespace-nowrap"><a class="link link-hover" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">{{ result.athlete.first|title }} {{ result.athlete.last|title }}</a></td>
-                <td class="px-3 py-2 whitespace-nowrap">{{ result.athlete.school.school_name if result.athlete.school else '—' }}</td>
+                <td class="px-3 py-2 whitespace-nowrap">
+                  {% if result.athlete.school %}<a class="link link-hover" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %}
+                </td>
                 {% endif %}
                 <td class="px-3 py-2 font-impact italic text-primary text-lg whitespace-nowrap">{{ result.result }}</td>
                 <td class="px-3 py-2 whitespace-nowrap"><span class="badge badge-sm">{{ result.meet.meet_type }}</span> {{ result.meet.host }}</td>

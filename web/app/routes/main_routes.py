@@ -615,11 +615,13 @@ def event_dashboard(event_slug, fixed_gender=None):
             meet_type=None if meet_type == 'All' else meet_type,
         )
 
+    include_duplicates = request.args.get('include_duplicates') == 'true'
     results = get_event_leaderboard(
         event_name,
         gender,
         meet_type=None if meet_type == 'All' else meet_type,
         year=year,
+        include_duplicates=include_duplicates,
     )
     return render_template(
         'event-dashboard.html',
@@ -634,5 +636,6 @@ def event_dashboard(event_slug, fixed_gender=None):
         event_slug=event_slug,
         page_title=f"{gender} {event_page['label']}",
         is_relay=event_page.get("is_relay", False),
+        include_duplicates=include_duplicates,
     )
    

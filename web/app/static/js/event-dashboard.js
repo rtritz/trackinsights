@@ -32,9 +32,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (document.fonts?.ready) document.fonts.ready.then(updateCutoffLayout);
 
   const distributionAxisTitle = (data) => isFieldEvent
-    ? 'Distance (inches)'
+    ? 'Distance'
     : data.distributionUsesMinutes
-      ? 'Time (minutes)'
+      ? 'Time (min)'
       : 'Time (seconds)';
   const trendAxisTitle = isFieldEvent
     ? 'Median distance (inches)'
@@ -54,6 +54,54 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     return `${seconds.toFixed(2)}s`;
   };
+  const distributionCoordinate = (value, data) => {
+    const numericValue = Number(value);
+    const axisValue = isFieldEvent
+      ? numericValue
+      : data.distributionUsesMinutes ? numericValue / 60 : numericValue;
+    return data.lowerIsBetter ? -axisValue : axisValue;
+  };
+  const distributionPoints = (data) => {
+    const dist = data.distribution;
+    if (!dist.labels.length || !dist.bin_width || dist.bin_start === null) return [];
+    const hasUnderflow = Boolean(dist.has_underflow);
+    const hasOverflow = String(dist.labels[dist.labels.length - 1]).startsWith('>');
+    const binCount = dist.labels.length - Number(hasUnderflow) - Number(hasOverflow);
+    return dist.counts.map((count, index) => {
+      let rawValue;
+      if (hasUnderflow && index === 0) {
+        rawValue = dist.bin_start - dist.bin_width / 2;
+      } else if (hasOverflow && index === dist.counts.length - 1) {
+        rawValue = dist.bin_start + binCount * dist.bin_width + dist.bin_width / 2;
+      } else {
+        const binIndex = index - Number(hasUnderflow);
+        rawValue = dist.bin_start + (binIndex + 0.5) * dist.bin_width;
+      }
+      return {x: distributionCoordinate(rawValue, data), y: Number(count)};
+    }).sort((a, b) => a.x - b.x);
+  };
+  const distributionTickStep = (data) => {
+    const points = distributionPoints(data);
+    if (points.length < 2) return 1;
+    const range = points[points.length - 1].x - points[0].x;
+    if (range <= 0) return 1;
+    const targetStep = range / 12;
+    const magnitude = 10 ** Math.floor(Math.log10(targetStep));
+    const normalized = targetStep / magnitude;
+    const factor = [1, 2, 2.5, 5, 10].find((value) => value >= normalized) || 10;
+    return factor * magnitude;
+  };
+  const distributionScaleBounds = (data, step = distributionTickStep(data)) => {
+    const points = distributionPoints(data);
+    if (!points.length) return {min: 0, max: 1};
+    let min = points[0].x;
+    let max = points[points.length - 1].x;
+    if (max <= min) {
+      min -= step / 2;
+      max += step / 2;
+    }
+    return {min, max};
+  };
   const distributionCanvas = document.getElementById('event-distribution-chart');
   const distributionFrame = document.getElementById('distribution-chart-frame');
   const distributionEmpty = document.getElementById('distribution-empty');
@@ -66,6 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (leaderboardControls) {
     const meetType = document.getElementById('leaderboard-meet-type');
     const season = document.getElementById('leaderboard-season');
+    const includeDuplicates = document.getElementById('leaderboard-include-duplicates');
     const results = document.getElementById('leaderboard-results');
     const count = document.getElementById('leaderboard-count');
     const status = document.getElementById('leaderboard-status');
@@ -80,6 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
       url.searchParams.set('gender', leaderboardControls.dataset.gender);
       url.searchParams.set('meet_type', meetType.value);
       url.searchParams.set('year', season.value);
+      url.searchParams.set('include_duplicates', includeDuplicates.checked ? 'true' : 'false');
       try {
         const response = await fetch(url, {signal: controller.signal});
         if (!response.ok) throw new Error(`Leaderboard request failed (${response.status}).`);
@@ -103,6 +153,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     meetType.addEventListener('change', loadLeaderboard);
     season.addEventListener('change', loadLeaderboard);
+    includeDuplicates.addEventListener('change', loadLeaderboard);
   }
 
   if (typeof Chart === 'undefined') {
@@ -126,19 +177,11 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     let currentData = chartData;
     let distribution = currentData.distribution;
-    let distributionLabels = currentData.lowerIsBetter
-      ? [...distribution.labels].reverse()
-      : distribution.labels;
     let distributionCounts = currentData.lowerIsBetter
       ? [...distribution.counts].reverse()
       : distribution.counts;
     let yAxis = distributionYAxis(distributionCounts);
-    const percentileIndex = (value) => {
-      if (distribution.bin_start === null || !distribution.bin_width) return null;
-      const offset = distribution.has_underflow ? 1 : 0;
-      const index = (Number(value) - distribution.bin_start) / distribution.bin_width - 0.5 + offset;
-      return currentData.lowerIsBetter ? distribution.labels.length - 1 - index : index;
-    };
+    const xAxisBounds = distributionScaleBounds(currentData);
     const percentileMarkers = {
       id: 'percentileMarkers',
       afterDatasetsDraw(chart) {
@@ -147,9 +190,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const markers = [];
         ctx.save();
         (currentData.percentiles || []).forEach((percentile) => {
-          const index = percentileIndex(percentile.value);
-          if (index === null) return;
-          const x = scales.x.getPixelForValue(index);
+          const coordinate = distributionCoordinate(percentile.value, currentData);
+          const x = scales.x.getPixelForValue(coordinate);
           if (x < chartArea.left || x > chartArea.right) return;
           const isMedian = percentile.label === '50th';
           const color = isMedian ? '#8c0327' : 'rgba(140, 3, 39, 0.75)';
@@ -195,14 +237,34 @@ document.addEventListener('DOMContentLoaded', () => {
         ctx.restore();
       },
     };
+    const distributionAxisTickMarks = {
+      id: 'distributionAxisTickMarks',
+      afterDraw(chart) {
+        const {ctx, chartArea, scales} = chart;
+        if (!chartArea || !scales.x) return;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(71, 85, 105, 0.8)';
+        ctx.lineWidth = 1;
+        scales.x.ticks.forEach((tick) => {
+          const x = scales.x.getPixelForValue(tick.value);
+          if (x < chartArea.left || x > chartArea.right) return;
+          ctx.beginPath();
+          ctx.moveTo(x, chartArea.bottom - 7);
+          ctx.lineTo(x, chartArea.bottom + 1);
+          ctx.stroke();
+        });
+        ctx.restore();
+      },
+    };
     let distributionChart = null;
+    let xAxisStep = distributionTickStep(currentData);
     const makeDistributionChart = () => new Chart(distributionCanvas, {
       type: 'line',
       data: {
-        labels: distributionLabels,
         datasets: [{
           label: 'Athletes',
-          data: distributionCounts,
+          data: distributionPoints(currentData),
+          parsing: false,
           borderColor: '#8c0327',
           borderWidth: 2.5,
           backgroundColor: 'rgba(140, 3, 39, 0.14)',
@@ -213,7 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
           pointHoverBackgroundColor: '#8c0327',
         }],
       },
-      plugins: [percentileMarkers],
+      plugins: [percentileMarkers, distributionAxisTickMarks],
       options: {
         maintainAspectRatio: false,
         layout: { padding: { top: 0 } },
@@ -222,16 +284,46 @@ document.addEventListener('DOMContentLoaded', () => {
           legend: { display: false },
           tooltip: {
             callbacks: {
-              title: (items) => `${items[0].label}${isFieldEvent ? ' in' : currentData.distributionUsesMinutes ? ' min' : ' sec'}`,
-              label: (item) => `${item.formattedValue} athlete${Number(item.raw) === 1 ? '' : 's'}`,
+              title: (items) => {
+                const axisValue = Number(items[0].parsed.x);
+                const rawValue = currentData.lowerIsBetter ? -axisValue : axisValue;
+                return `${markLabel(rawValue * (!isFieldEvent && currentData.distributionUsesMinutes ? 60 : 1))}${isFieldEvent ? ' in' : currentData.distributionUsesMinutes ? ' min' : ' sec'}`;
+              },
+              label: (item) => `${item.formattedValue} athlete${Number(item.raw.y) === 1 ? '' : 's'}`,
             },
           },
         },
         scales: {
           x: {
+            type: 'linear',
+            min: xAxisBounds.min,
+            max: xAxisBounds.max,
             title: { display: true, text: distributionAxisTitle(currentData) },
             grid: { display: false },
-            ticks: { maxRotation: 0, minRotation: 0, autoSkip: true, maxTicksLimit: 10 },
+            ticks: {
+              stepSize: xAxisStep,
+              maxRotation: 0,
+              minRotation: 0,
+              autoSkip: true,
+              maxTicksLimit: 10,
+              callback: (value) => {
+                if (isFieldEvent) {
+                  const totalInches = Math.round(Number(value));
+                  const feet = Math.floor(totalInches / 12);
+                  const inches = String(totalInches - feet * 12).padStart(2, '0');
+                  return `${feet}'${inches}"`;
+                }
+                if (!isFieldEvent && currentData.distributionUsesMinutes) {
+                  const totalSeconds = Math.round(Math.abs(value) * 60);
+                  const minutes = Math.floor(totalSeconds / 60);
+                  const seconds = String(totalSeconds % 60).padStart(2, '0');
+                  return `${minutes}:${seconds}`;
+                }
+                const displayedValue = currentData.lowerIsBetter ? Math.abs(value) : value;
+                const precision = [0, 1, 2, 3].find((places) => Number.isInteger(xAxisStep * (10 ** places))) ?? 3;
+                return String(Number(displayedValue.toFixed(precision)));
+              },
+            },
           },
           y: {
             beginAtZero: true,
@@ -241,18 +333,17 @@ document.addEventListener('DOMContentLoaded', () => {
         },
       },
     });
-    if (distributionLabels.length) distributionChart = makeDistributionChart();
+    if (distributionPoints(currentData).length) distributionChart = makeDistributionChart();
 
     const updateDistribution = (data) => {
       currentData = data;
       distribution = data.distribution;
-      distributionLabels = data.lowerIsBetter
-        ? [...distribution.labels].reverse()
-        : distribution.labels;
       distributionCounts = data.lowerIsBetter
         ? [...distribution.counts].reverse()
         : distribution.counts;
       yAxis = distributionYAxis(distributionCounts);
+      xAxisStep = distributionTickStep(data);
+      const nextXAxisBounds = distributionScaleBounds(data, xAxisStep);
 
       const percentileCards = data.percentiles.map((percentile) => {
         const card = document.createElement('div');
@@ -274,7 +365,7 @@ document.addEventListener('DOMContentLoaded', () => {
       percentileTimes.replaceChildren(...percentileCards);
       percentileTimes.hidden = percentileCards.length === 0;
 
-      const hasData = distributionLabels.length > 0;
+      const hasData = distributionPoints(data).length > 0;
       distributionFrame.hidden = !hasData;
       distributionEmpty.hidden = hasData;
       if (!hasData) {
@@ -286,8 +377,10 @@ document.addEventListener('DOMContentLoaded', () => {
         distributionChart = makeDistributionChart();
         return;
       }
-      distributionChart.data.labels = distributionLabels;
-      distributionChart.data.datasets[0].data = distributionCounts;
+      distributionChart.data.datasets[0].data = distributionPoints(data);
+      distributionChart.options.scales.x.min = nextXAxisBounds.min;
+      distributionChart.options.scales.x.max = nextXAxisBounds.max;
+      distributionChart.options.scales.x.ticks.stepSize = xAxisStep;
       distributionChart.options.scales.x.title.text = distributionAxisTitle(data);
       distributionChart.options.scales.y.max = yAxis.max;
       distributionChart.options.scales.y.ticks.stepSize = yAxis.step;

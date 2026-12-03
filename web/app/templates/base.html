@@ -501,13 +501,14 @@
       min-width: 0;
       border: none;
       background: transparent;
-      color: inherit;
+      color: #8c0327;
       font-size: clamp(0.95rem, 1.3vw, 1.05rem);
       padding: 0.35rem 0.4rem;
     }
 
     .search-pill__input::placeholder {
-      color: rgba(140, 3, 39, 0.55);
+      color: #8c0327;
+      opacity: 1;
     }
 
     .search-pill__input:focus-visible {
@@ -1049,8 +1050,8 @@
       }
       .navbar:not(.navbar-home) .site-nav-links .search-pill[data-open="true"] .search-pill__icon-bubble,
       .navbar:not(.navbar-home) .site-nav-links .search-pill.open .search-pill__icon-bubble { color: #111; }
-      .navbar:not(.navbar-home) .site-nav-links .search-pill__input { color: #000; }
-      .navbar:not(.navbar-home) .site-nav-links .search-pill__input::placeholder { color: #555; }
+      .navbar:not(.navbar-home) .site-nav-links .search-pill__input { color: #8c0327; }
+      .navbar:not(.navbar-home) .site-nav-links .search-pill__input::placeholder { color: #8c0327; opacity: 1; }
     }
     @media (max-width: 767px) {
       .navbar-home { font-family: 'Oswald', 'Arial Narrow', sans-serif; }

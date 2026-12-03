@@ -803,11 +803,11 @@ document.addEventListener('DOMContentLoaded', async function () {
             };
 
             relayYearPrev.onclick = () => {
-                stepYear(-1);
+                stepYear(1);
             };
 
             relayYearNext.onclick = () => {
-                stepYear(1);
+                stepYear(-1);
             };
 
             relayYearAll.onclick = () => {
@@ -830,10 +830,10 @@ document.addEventListener('DOMContentLoaded', async function () {
             relayYearStepper.onkeydown = (event) => {
                 if (event.key === 'ArrowLeft') {
                     event.preventDefault();
-                    stepYear(-1);
+                    stepYear(1);
                 } else if (event.key === 'ArrowRight') {
                     event.preventDefault();
-                    stepYear(1);
+                    stepYear(-1);
                 }
             };
         };

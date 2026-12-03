@@ -72,14 +72,11 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         if (!res.ok) throw new Error('Search request failed');
         const data = await res.json();
-        if (form.id === 'homeSearchForm') {
-          const normalizedQuery = normalizeEventSearch(query);
-          const knownUrls = new Set(data.filter(item => item.type === 'event').map(item => item.url));
-          const matchingEvents = eventCatalog
-            .filter(item => item.searchName.includes(normalizedQuery) && !knownUrls.has(item.url))
-            .slice(0, 6);
-          data.push(...matchingEvents);
-        }
+        const normalizedQuery = normalizeEventSearch(query);
+        const knownUrls = new Set(data.filter(item => item.type === 'event').map(item => item.url));
+        const matchingEvents = eventCatalog
+          .filter(item => item.searchName.includes(normalizedQuery) && !knownUrls.has(item.url));
+        data.push(...matchingEvents);
         currentResults = data; // Store results for Enter key handling
         if (data.length === 0) {
           resultsDiv.innerHTML = '<div class="no-results">No results found for "' + escapeHtml(query) + '"</div>';

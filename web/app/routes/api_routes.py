@@ -160,6 +160,7 @@ def api_event_leaderboard(event_slug):
         gender,
         meet_type=None if meet_type == 'All' else meet_type,
         year=year,
+        include_duplicates=request.args.get('include_duplicates') == 'true',
     )
     is_relay = event_page.get('is_relay', False)
     count = len(results)

@@ -55,8 +55,10 @@ def _get_field_size(meet_id, event, result_type):
     )
 
 
-def get_event_leaderboard(event_name, gender, meet_type=None, year=None, limit=50):
-    """Return each athlete's best valid final mark across the filtered meets."""
+def get_event_leaderboard(
+    event_name, gender, meet_type=None, year=None, limit=50, include_duplicates=False
+):
+    """Return ranked postseason marks, keeping one best mark per entrant by default."""
     event_type = _get_event_types_map().get(event_name, "Track")
     lower_is_better = _is_lower_better(event_type)
     if event_type == "Relay":
@@ -82,10 +84,24 @@ def get_event_leaderboard(event_name, gender, meet_type=None, year=None, limit=5
         if year is not None:
             query = query.filter(Meet.year == year)
 
+        rows = query.all()
+        if not include_duplicates:
+            best_by_school = {}
+            for result in rows:
+                existing = best_by_school.get(result.school_id)
+                better_mark = existing is None or (
+                    result.result2 < existing.result2
+                    if lower_is_better
+                    else result.result2 > existing.result2
+                )
+                if better_mark:
+                    best_by_school[result.school_id] = result
+            rows = list(best_by_school.values())
+
         return [
             {"result": result, "result_value": float(result.result2)}
             for result in sorted(
-                query.all(),
+                rows,
                 key=lambda result: (
                     result.result2 if lower_is_better else -result.result2,
                     (result.school.school_name or "").lower(),
@@ -107,7 +123,6 @@ def get_event_leaderboard(event_name, gender, meet_type=None, year=None, limit=5
             AthleteResult.result2.isnot(None),
             AthleteResult.result2 > 0,
             AthleteResult.result2 < 9999,
-            AthleteResult.result_type == "Final",
             Athlete.gender == gender,
             Meet.meet_type.in_(("Sectional", "Regional", "State")),
         )
@@ -117,8 +132,21 @@ def get_event_leaderboard(event_name, gender, meet_type=None, year=None, limit=5
     if year is not None:
         query = query.filter(Meet.year == year)
 
+    rows = query.all()
+    if include_duplicates:
+        return sorted(
+            ({"result": result, "result_value": result.result2} for result in rows),
+            key=lambda entry: (
+                entry["result_value"] if lower_is_better else -entry["result_value"],
+                (entry["result"].athlete.last or "").lower(),
+                (entry["result"].athlete.first or "").lower(),
+                entry["result"].meet_id,
+                entry["result"].result_type != "Final",
+            ),
+        )[:limit]
+
     best_by_athlete = {}
-    for result in query.all():
+    for result in rows:
         existing = best_by_athlete.get(result.athlete_id)
         if existing is not None:
             better_mark = (
@@ -131,10 +159,12 @@ def get_event_leaderboard(event_name, gender, meet_type=None, year=None, limit=5
                 current_meet = existing["result"].meet
                 better_mark = (
                     meet_level_rank.get(result.meet.meet_type, 0),
+                    result.result_type == "Final",
                     result.meet.year or 0,
                     result.meet_id,
                 ) > (
                     meet_level_rank.get(current_meet.meet_type, 0),
+                    existing["result"].result_type == "Final",
                     current_meet.year or 0,
                     existing["result"].meet_id,
                 )

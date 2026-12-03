@@ -212,20 +212,20 @@
   }
 
   .event-dashboard-page .cutoff-tile .cutoff-range.is-compact {
-    font-size: 1.9rem;
+    font-size: 2.2rem;
     white-space: nowrap;
     overflow-wrap: normal;
   }
 
   @media (min-width: 40rem) {
     .event-dashboard-page .cutoff-tile .cutoff-range.is-compact {
-      font-size: 2.5rem;
+      font-size: 2.85rem;
     }
   }
 
   @media (min-width: 64rem) {
     .event-dashboard-page .cutoff-tile .cutoff-range.is-compact {
-      font-size: clamp(1.1rem, 1.6vw, 1.65rem);
+      font-size: clamp(1.4rem, 1.9vw, 1.9rem);
     }
   }
 
@@ -331,6 +331,10 @@
       <div class="flex flex-wrap items-center gap-3 px-4 sm:px-6 py-4 border-b border-base-200">
         <h2 id="leaderboard-heading" class="section-heading font-impact italic text-primary">Event Leaderboard</h2>
         <div id="leaderboard-controls" class="event-inline-controls" data-url="{{ url_for('api.api_event_leaderboard', event_slug=event_slug) }}" data-gender="{{ gender }}">
+          <label class="label cursor-pointer gap-2 px-2 py-1 text-sm whitespace-nowrap">
+            <input id="leaderboard-include-duplicates" type="checkbox" class="checkbox checkbox-sm checkbox-primary" {% if include_duplicates %}checked{% endif %}>
+            <span>Repeat Athletes</span>
+          </label>
           <select id="leaderboard-meet-type" class="select select-bordered rounded-xl" aria-label="Leaderboard meet level">
             {% for option in ['All', 'Sectional', 'Regional', 'State'] %}
             <option value="{{ option }}" {% if meet_type == option %}selected{% endif %}>{{ 'All meets' if option == 'All' else option }}</option>
