@@ -332,6 +332,20 @@ def _interpolated_percentile(values, percentile):
     return values[lower] + (values[upper] - values[lower]) * (position - lower)
 
 
+def _format_minutes_seconds(value):
+    """Format seconds as M:SS, keeping sub-minute cutoff values below 1:00."""
+    total_seconds = int(value) if value < 60 else int(value + 0.5)
+    minutes, seconds = divmod(total_seconds, 60)
+    return f"{minutes}:{seconds:02d}"
+
+
+def _format_compact_time(value):
+    """Format seconds using seconds below one minute, otherwise M:SS."""
+    if value >= 60:
+        return _format_minutes_seconds(value)
+    return f"{value:.2f}"
+
+
 def get_event_dashboard_analytics(event_name, gender, meet_type=None, year=None):
     """Summarize valid postseason results for one event and gender."""
     event_type = _get_event_types_map().get(event_name, "Track")
@@ -341,7 +355,7 @@ def get_event_dashboard_analytics(event_name, gender, meet_type=None, year=None)
         return {
             "years": [],
             "window": [],
-            "distribution": {"labels": [], "counts": []},
+            "distribution": {"labels": [], "counts": [], "focus_min": None, "focus_max": None},
             "percentiles": [],
             "advancement_ranges": {},
             "trend": {"years": [], "datasets": []},
@@ -382,10 +396,15 @@ def get_event_dashboard_analytics(event_name, gender, meet_type=None, year=None)
         for percentile in (25, 50, 75):
             value_percentile = 100 - percentile if lower_is_better else percentile
             value = _interpolated_percentile(values, value_percentile)
+            display_value = round(value, 2)
             percentile_rows.append({
                 "label": f"{percentile}th",
-                "value": round(value, 2),
-                "display": _format_result_display(value, event_type),
+                "value": display_value,
+                "display": (
+                    _format_result_display(display_value, event_type)
+                    if event_type == "Field"
+                    else _format_compact_time(display_value)
+                ),
             })
 
         distribution_min = _interpolated_percentile(values, 1)
@@ -440,16 +459,23 @@ def get_event_dashboard_analytics(event_name, gender, meet_type=None, year=None)
             and record["place"] == 3
             and record["result_type"] == "Final"
         ]
+        cutoff_low = min(third_place_values) if third_place_values else None
+        cutoff_high = max(third_place_values) if third_place_values else None
+        cutoff_uses_minutes = (
+            event_type != "Field" and cutoff_high is not None and cutoff_high >= 60
+        )
+        cutoff_formatter = (
+            _format_minutes_seconds
+            if cutoff_uses_minutes
+            else lambda value: _format_result_display(value, event_type)
+        )
         advancement_ranges[target_level] = (
             {
-                "low": round(min(third_place_values), 2),
-                "high": round(max(third_place_values), 2),
-                "low_display": _format_result_display(
-                    min(third_place_values), event_type
-                ),
-                "high_display": _format_result_display(
-                    max(third_place_values), event_type
-                ),
+                "low": round(cutoff_low, 2),
+                "high": round(cutoff_high, 2),
+                "low_display": cutoff_formatter(cutoff_low),
+                "high_display": cutoff_formatter(cutoff_high),
+                "unit": "min" if cutoff_uses_minutes else "sec" if event_type != "Field" else None,
                 "count": len(third_place_values),
             }
             if third_place_values else None
@@ -493,6 +519,8 @@ def get_event_dashboard_analytics(event_name, gender, meet_type=None, year=None)
             "bin_start": None if first_bin is None else round(first_bin, 4),
             "bin_width": bin_width,
             "has_underflow": underflow_count > 0,
+            "focus_min": round(_interpolated_percentile(values, 1), 4) if values else None,
+            "focus_max": round(_interpolated_percentile(values, 96), 4) if values else None,
         },
         "percentiles": percentile_rows,
         "advancement_ranges": advancement_ranges,

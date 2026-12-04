@@ -291,7 +291,7 @@
           <div class="cutoff-tile flex flex-1 min-h-32 flex-col justify-center rounded-xl border border-base-200 bg-base-200/30 px-5 py-4 sm:px-6">
             <p class="cutoff-label font-impact text-base-content/60">{{ target }}</p>
             {% if cutoff %}
-            <p class="cutoff-range font-impact italic text-primary mt-1">{{ cutoff.low_display }}–{{ cutoff.high_display }}{% if analytics.event_type != 'Field' %}<span class="ml-1 text-base not-italic text-base-content/55">{% if cutoff.low >= 60 %}min{% else %}sec{% endif %}</span>{% endif %}</p>
+            <p class="cutoff-range font-impact italic text-primary mt-1">{{ cutoff.low_display }}–{{ cutoff.high_display }}{% if cutoff.unit %}<span class="ml-1 text-base not-italic text-base-content/55">{{ cutoff.unit }}</span>{% endif %}</p>
             {% else %}
             <p class="text-sm text-base-content/55 mt-2">No results yet.</p>
             {% endif %}

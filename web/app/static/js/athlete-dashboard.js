@@ -541,9 +541,9 @@ const shareStatus = document.getElementById('share-dashboard-status');
         button.className = 'medal-button';
         const label = entry.place_label || ordinal(entry.place);
         button.setAttribute('aria-label', `${entry.year || ''} ${entry.event || 'Event'}, ${label}, ${entry.result || 'Qualified'}`);
-        const tone = entry.place === 1 ? 'gold' : entry.place === 2 ? 'silver' : entry.place === 3 ? 'bronze' : 'dark';
-        button.innerHTML = `<span class="medal-circle medal-${tone}">
-            <svg viewBox="0 0 64 80" aria-hidden="true" focusable="false">
+        const place = Number(entry.place);
+        const tone = place === 1 ? 'gold' : place === 2 ? 'silver' : place === 3 ? 'bronze' : 'dark';
+        const medalSvg = `<svg viewBox="0 0 64 80" aria-hidden="true" focusable="false">
                 <path d="M6 1h52a4 4 0 0 1 4 4v19L43 43H21L2 24V5a4 4 0 0 1 4-4Z" fill="#ff3344"/>
                 <path d="M42 1h16a4 4 0 0 1 4 4v19L43 43h-1Z" fill="#df0027"/>
                 <path d="M22 1h20v42H22Z" fill="#ffc4c8"/>
@@ -551,7 +551,9 @@ const shareStatus = document.getElementById('share-dashboard-status');
                 <path d="M32 29a25 25 0 0 1 0 50Z" fill="#000" opacity=".06"/>
                 <circle cx="32" cy="54" r="17.5" class="medal-inner"/>
                 <text x="32" y="55" dominant-baseline="middle" text-anchor="middle" class="medal-label">${escapeHtml(label)}</text>
-            </svg></span>
+            </svg>`;
+        button.innerHTML = `<span class="medal-circle medal-${tone}">
+            ${medalSvg}</span>
             <span class="medal-details" role="tooltip"><strong>${escapeHtml(entry.event || 'Event')}</strong>
             ${escapeHtml(entry.year || '')}${entry.is_relay ? ' &middot; Relay' : ''}<br>
             Result: ${escapeHtml(entry.result || 'Qualified')}<br>Place: ${escapeHtml(label)}</span>`;

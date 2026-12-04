@@ -25,13 +25,14 @@
 .medal-circle svg { display: block; width: 100%; height: 100%; }
 .medal-outer { fill: var(--medal-outer); }
 .medal-inner { fill: var(--medal-inner); }
-.medal-label { fill: #fff; font-family: 'Oswald', sans-serif; font-size: 14px; font-weight: 600; }
+.medal-label { fill: #fff; font-family: 'Oswald', sans-serif; font-size: 14px; font-weight: 600; transition: filter 150ms ease; }
+.medal-button:hover .medal-label, .medal-button:focus-visible .medal-label { filter: drop-shadow(0 0 3px rgba(255, 255, 255, .95)); }
 .medal-button:hover .medal-circle, .medal-button:focus-visible .medal-circle { transform: scale(1.1); filter: brightness(.9); }
 .medal-gold { --medal-outer: #ffca00; --medal-inner: #f2a900; }
-.medal-silver { --medal-outer: #89919b; --medal-inner: #b8bec6; }
-.medal-silver .medal-label { fill: #1e293b; }
+.medal-silver { --medal-outer: #455c6d; --medal-inner: #61798a; }
 .medal-bronze { --medal-outer: #dc9453; --medal-inner: #ad5d23; }
-.medal-dark { --medal-outer: #455c6d; --medal-inner: #61798a; }
+.medal-dark { --medal-outer: #0284c7; --medal-inner: #60a5fa; }
+.medal-dark .medal-label { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45)); }
 .medal-details { position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); width: 175px; background: white; border: 1px solid #ead4dc; border-radius: 10px; padding: 12px; box-shadow: 0 8px 24px #17203320; font-size: 12px; text-align: left; opacity: 0; visibility: hidden; pointer-events: none; z-index: 20; }
 .medal-details strong { display: block; margin-bottom: 5px; }
 .medal-button:hover .medal-details, .medal-button:focus .medal-details { opacity: 1; visibility: visible; }

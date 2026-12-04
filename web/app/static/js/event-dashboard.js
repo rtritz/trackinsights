@@ -33,9 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const distributionAxisTitle = (data) => isFieldEvent
     ? 'Distance'
-    : data.distributionUsesMinutes
-      ? 'Time (min)'
-      : 'Time (seconds)';
+    : 'Time';
   const trendAxisTitle = isFieldEvent
     ? 'Median distance (inches)'
     : 'Median time (seconds)';
@@ -80,27 +78,33 @@ document.addEventListener('DOMContentLoaded', () => {
       return {x: distributionCoordinate(rawValue, data), y: Number(count)};
     }).sort((a, b) => a.x - b.x);
   };
-  const distributionTickStep = (data) => {
+  const distributionScaleBounds = (data) => {
     const points = distributionPoints(data);
-    if (points.length < 2) return 1;
-    const range = points[points.length - 1].x - points[0].x;
+    if (!points.length) return {min: 0, max: 1};
+    let min = points[0].x;
+    let max = points[points.length - 1].x;
+    const focusMin = data.distribution.focus_min;
+    const focusMax = data.distribution.focus_max;
+    if (data.lowerIsBetter && Number.isFinite(focusMin) && Number.isFinite(focusMax)) {
+      const focusCoordinates = [
+        distributionCoordinate(focusMin, data),
+        distributionCoordinate(focusMax, data),
+      ];
+      min = Math.min(...focusCoordinates);
+      max = Math.max(...focusCoordinates);
+    }
+    if (max <= min) return {min: min - 0.5, max: max + 0.5};
+    return {min, max};
+  };
+  const distributionTickStep = (data) => {
+    const bounds = distributionScaleBounds(data);
+    const range = bounds.max - bounds.min;
     if (range <= 0) return 1;
     const targetStep = range / 12;
     const magnitude = 10 ** Math.floor(Math.log10(targetStep));
     const normalized = targetStep / magnitude;
     const factor = [1, 2, 2.5, 5, 10].find((value) => value >= normalized) || 10;
     return factor * magnitude;
-  };
-  const distributionScaleBounds = (data, step = distributionTickStep(data)) => {
-    const points = distributionPoints(data);
-    if (!points.length) return {min: 0, max: 1};
-    let min = points[0].x;
-    let max = points[points.length - 1].x;
-    if (max <= min) {
-      min -= step / 2;
-      max += step / 2;
-    }
-    return {min, max};
   };
   const distributionCanvas = document.getElementById('event-distribution-chart');
   const distributionFrame = document.getElementById('distribution-chart-frame');
@@ -286,8 +290,16 @@ document.addEventListener('DOMContentLoaded', () => {
             callbacks: {
               title: (items) => {
                 const axisValue = Number(items[0].parsed.x);
-                const rawValue = currentData.lowerIsBetter ? -axisValue : axisValue;
-                return `${markLabel(rawValue * (!isFieldEvent && currentData.distributionUsesMinutes ? 60 : 1))}${isFieldEvent ? ' in' : currentData.distributionUsesMinutes ? ' min' : ' sec'}`;
+                const axisMark = currentData.lowerIsBetter ? -axisValue : axisValue;
+                const rawValue = axisMark * (!isFieldEvent && currentData.distributionUsesMinutes ? 60 : 1);
+                if (isFieldEvent) return `${markLabel(rawValue)} in`;
+                if (rawValue >= 60) {
+                  const wholeSeconds = Math.round(rawValue);
+                  const minutes = Math.floor(wholeSeconds / 60);
+                  const seconds = String(wholeSeconds % 60).padStart(2, '0');
+                  return `${minutes}:${seconds} min`;
+                }
+                return `${rawValue.toFixed(2)} sec`;
               },
               label: (item) => `${item.formattedValue} athlete${Number(item.raw.y) === 1 ? '' : 's'}`,
             },
@@ -343,7 +355,7 @@ document.addEventListener('DOMContentLoaded', () => {
         : distribution.counts;
       yAxis = distributionYAxis(distributionCounts);
       xAxisStep = distributionTickStep(data);
-      const nextXAxisBounds = distributionScaleBounds(data, xAxisStep);
+      const nextXAxisBounds = distributionScaleBounds(data);
 
       const percentileCards = data.percentiles.map((percentile) => {
         const card = document.createElement('div');

@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   const normalizeEventSearch = value => value.toLowerCase().replace(/×/g, 'x').replace(/\s+/g, '');
+  const searchWords = value => String(value || '').toLowerCase().replace(/×/g, 'x').match(/[a-z0-9]+/g) || [];
   const eventCatalog = Array.from(document.querySelectorAll('.events-dropdown [data-event-name]'))
     .map(link => ({
       type: 'event',
@@ -77,6 +78,19 @@ document.addEventListener('DOMContentLoaded', function () {
         const matchingEvents = eventCatalog
           .filter(item => item.searchName.includes(normalizedQuery) && !knownUrls.has(item.url));
         data.push(...matchingEvents);
+        const queryWords = searchWords(query);
+        const exactWordMatch = (item) => {
+          const resultWords = new Set(searchWords(`${item.name || ''} ${item.school || ''} ${item.event || ''}`));
+          return queryWords.length > 0 && queryWords.every(word => resultWords.has(word));
+        };
+        data.sort((left, right) => {
+          const exactDifference = Number(exactWordMatch(right)) - Number(exactWordMatch(left));
+          if (exactDifference) return exactDifference;
+          return String(left.name || '').localeCompare(String(right.name || ''), undefined, {
+            sensitivity: 'base',
+            numeric: true,
+          });
+        });
         currentResults = data; // Store results for Enter key handling
         if (data.length === 0) {
           resultsDiv.innerHTML = '<div class="no-results">No results found for "' + escapeHtml(query) + '"</div>';
