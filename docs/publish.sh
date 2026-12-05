@@ -27,6 +27,18 @@ set -euo pipefail
 TAG=cache-latest
 CACHE=web/data/dashboard_cache.db
 
+# The project's own Python (the pre-push hook passes the one it chose), so the
+# check below behaves the same with or without the venv activated.
+if [ -z "${PYTHON:-}" ]; then
+  if [ -x .venv/Scripts/python.exe ]; then
+    PYTHON="$(pwd)/.venv/Scripts/python.exe"
+  elif [ -x .venv/bin/python ]; then
+    PYTHON="$(pwd)/.venv/bin/python"
+  else
+    PYTHON=python
+  fi
+fi
+
 ASSUME_YES=no
 [ "${1:-}" = "--yes" ] && ASSUME_YES=yes
 
@@ -74,7 +86,7 @@ STATE="$(git rev-parse --git-dir)/last-published-cache"
 # built from a different Track.db than the one you are about to push gives the
 # server two halves that do not agree -- which deploy.sh will refuse, after you
 # have already pushed.
-( cd web && python -m app.jobs.build_all --check ) || {
+( cd web && "$PYTHON" -m app.jobs.build_all --check ) || {
   echo
   echo "ABORTING: the precomputed data is not in step with web/data/Track.db."
   echo "  Rebuild first: cd web && python -m app.jobs.build_all"

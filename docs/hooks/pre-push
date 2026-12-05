@@ -25,6 +25,28 @@ set -euo pipefail
 CACHE=web/data/dashboard_cache.db
 STATE="$(git rev-parse --git-dir)/last-published-cache"
 
+# Everything the hook prints also goes to .git/pre-push.log (the last push
+# only). An editor's Push button hides hook output, so without this a skipped
+# publish leaves no trace -- which is how a run of pushes once went out with
+# the cache never published and nobody could tell why.
+LOG="$(git rev-parse --git-dir)/pre-push.log"
+exec > >(tee "$LOG") 2>&1
+echo "pre-push: $(date '+%Y-%m-%d %H:%M:%S')"
+
+# The project's own Python, not whichever one is first on PATH. A push from an
+# editor or a terminal without the venv activated would otherwise run the check
+# below with a Python that cannot import the app, fail it, and skip the publish.
+# Exported so docs/publish.sh uses the same one.
+if [ -x .venv/Scripts/python.exe ]; then
+  PYTHON="$(pwd)/.venv/Scripts/python.exe"
+elif [ -x .venv/bin/python ]; then
+  PYTHON="$(pwd)/.venv/bin/python"
+else
+  PYTHON=python
+fi
+export PYTHON
+echo "pre-push: using $PYTHON"
+
 # Any branch, not just main.
 #
 # This used to fire only on a push of refs/heads/main, which was wrong for how
@@ -58,6 +80,7 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
 done
 
 if [ "$pushing_a_branch" != yes ]; then
+  echo "pre-push: no branch in this push; nothing to publish."
   exit 0
 fi
 
@@ -77,7 +100,7 @@ fi
 # release, and blocking a template fix because the data is mid-rebuild would be
 # out of proportion. This only makes sure it is said while it is still cheap to
 # act on.
-if ! ( cd web && python -m app.jobs.build_all --check >/dev/null 2>&1 ); then
+if ! ( cd web && "$PYTHON" -m app.jobs.build_all --check >/dev/null 2>&1 ); then
   echo
   echo "pre-push: WARNING -- the precomputed data does not match web/data/Track.db."
   echo "  You have probably committed a results change without rebuilding."
@@ -85,7 +108,7 @@ if ! ( cd web && python -m app.jobs.build_all --check >/dev/null 2>&1 ); then
   # `|| true` because --check exits non-zero by design here, and the script runs
   # under `set -e` with pipefail -- without it this warning would kill the hook
   # and block the push, which is the opposite of what it is for.
-  ( cd web && python -m app.jobs.build_all --check 2>&1 | sed 's/^/    /' ) || true
+  ( cd web && "$PYTHON" -m app.jobs.build_all --check 2>&1 | sed 's/^/    /' ) || true
   echo
   echo "  Fix before deploying:  cd web && python -m app.jobs.build_all"
   echo "  then commit and push again. Deploying now would abort on this."
@@ -109,6 +132,7 @@ fi
 # a typo in a template, a docs edit -- would re-upload 12MB for no reason.
 current="$(sha256sum "$CACHE" | cut -d' ' -f1)"
 if [ -f "$STATE" ] && [ "$current" = "$(cat "$STATE")" ]; then
+  echo "pre-push: cache unchanged since the last publish; nothing to publish."
   exit 0
 fi
 
