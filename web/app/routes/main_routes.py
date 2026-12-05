@@ -415,8 +415,16 @@ def _card_image_response(theRender, theCard, theDesign, theDownloadName):
 @main_bp.route('/card/<int:athlete_id>/<int:meet_id>/<path:event_name>.png')
 def card_png(athlete_id, meet_id, event_name):
     theDesign = _card_design()
+    theLayer = request.args.get('layer')
+    if cards.is_layer(theDesign, theLayer) == False:
+        abort(400, 'layer must be photo, on the Blackout design')
     theCard = _card_or_404(athlete_id, meet_id, event_name)
-    return _card_image_response(cards.render_png, theCard, theDesign, cards.download_name(theCard, theDesign))
+    theRender = cards.render_png
+    theName = cards.download_name(theCard, theDesign)
+    if theLayer is not None:
+        theRender = lambda theCard, theDesign: cards.render_png(theCard, theDesign, theLayer)
+        theName = 'layer-' + theName
+    return _card_image_response(theRender, theCard, theDesign, theName)
 
 
 @main_bp.route('/card/<int:athlete_id>/<int:meet_id>/<path:event_name>/sticker.png')

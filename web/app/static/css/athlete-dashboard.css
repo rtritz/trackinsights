@@ -98,12 +98,17 @@
 .athlete-card-face { position: relative; }
 .athlete-card-photo-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .athlete-card-extras { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: var(--athlete-card-width); margin-top: 10px; }
-.athlete-card-extra { flex: 1 1 0; min-width: 0; border: 1px solid #e0e4eb; border-radius: 999px; padding: 7px 10px; font-size: 12px; font-weight: 600; color: #a60942; background: white; cursor: pointer; white-space: nowrap; transition: background-color 150ms ease; }
+.athlete-card-extra { flex: 1 1 auto; min-width: max-content; border: 1px solid #e0e4eb; border-radius: 999px; padding: 7px 10px; font-size: 12px; font-weight: 600; color: #a60942; background: white; cursor: pointer; white-space: nowrap; transition: background-color 150ms ease; }
 .athlete-card-extra:hover { background: #f3e3e9; }
 .athlete-card-extra[aria-pressed="true"] { background: #f3e3e9; border-color: #e7bccb; }
 .athlete-card-extra:disabled { opacity: 0.5; cursor: default; }
 .athlete-card-extra:focus-visible { outline: 2px solid var(--athlete-accent); outline-offset: 2px; }
-.athlete-card-extra[hidden] { display: none; }
+.athlete-card-extra[hidden], .athlete-card-extras[hidden] { display: none; }
+.athlete-card-stack-adjusting { touch-action: none; cursor: move; }
+.athlete-card-stack-adjusting .athlete-card-face { outline: 3px dashed var(--athlete-accent); outline-offset: 3px; }
+.athlete-card-zoom { display: flex; align-items: center; gap: 10px; width: var(--athlete-card-width); margin-top: 10px; font-size: 12px; font-weight: 600; color: #52617a; }
+.athlete-card-zoom[hidden] { display: none; }
+.athlete-card-zoom input { flex: 1; accent-color: var(--athlete-accent); }
 .athlete-card-photo-note { width: var(--athlete-card-width); margin: 6px 0 0; font-size: 11.5px; line-height: 1.35; color: #52617a; text-align: center; }
 .athlete-card-option:focus-visible { outline: 2px solid var(--athlete-accent); outline-offset: 4px; }
 .athlete-card-option-deep { visibility: hidden; pointer-events: none; }

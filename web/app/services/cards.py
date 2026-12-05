@@ -29,6 +29,8 @@ theCardWidth = 1080
 theCardHeight = 1350
 theDesignCodes = ("E", "B", "A")
 theDefaultDesign = "E"
+thePhotoDesign = "E"
+thePhotoLayer = "photo"
 theFontFiles = {
     "oswald500": "fonts/oswald-latin-500-normal.woff2",
     "oswald700": "fonts/oswald-latin-700-normal.woff2",
@@ -52,7 +54,7 @@ theFlatAlpha = 250
 theKnockoutNear = 30
 theKnockoutFar = 90
 theRenderGate = threading.BoundedSemaphore(2)
-theTemplateVersion = "11"
+theTemplateVersion = "15"
 theSilhouetteWidth = 1200
 theSmallLogo = 400
 theUpscaledLogo = 600
@@ -449,13 +451,14 @@ def _urls(card):
     thePng = {}
     theShare = {}
     theNames = {}
+    thePhoto = url_for("main.card_png", athlete_id=card["athlete_id"], meet_id=card["meet_id"], event_name=card["event"], design=thePhotoDesign, layer=thePhotoLayer, v=theTemplateVersion)
     for n in range(len(theDesignCodes)):
         theDesign = theDesignCodes[n]
         theHtml[theDesign] = url_for("main.card_page", athlete_id=card["athlete_id"], meet_id=card["meet_id"], event_name=card["event"], design=theDesign, v=theTemplateVersion)
         thePng[theDesign] = url_for("main.card_png", athlete_id=card["athlete_id"], meet_id=card["meet_id"], event_name=card["event"], design=theDesign, v=theTemplateVersion)
         theShare[theDesign] = url_for("main.card_share_page", athlete_id=card["athlete_id"], meet_id=card["meet_id"], event_name=card["event"], design=theDesign, _external=True)
         theNames[theDesign] = download_name(card, theDesign)
-    return {"html_url": theHtml, "png_url": thePng, "share_url": theShare, "download_name": theNames}
+    return {"html_url": theHtml, "png_url": thePng, "share_url": theShare, "download_name": theNames, "photo_url": thePhoto}
 
 
 def card_summary(card):
@@ -494,7 +497,7 @@ def card_html(card, design, embed=False):
     return card_templates.cardHtml(design, theFull, _assets(embed))
 
 
-def render_key(card, design):
+def render_key(card, design, layer=None):
     theParts = [
         str(card["athlete_id"]),
         str(card["meet_id"]),
@@ -505,6 +508,7 @@ def render_key(card, design):
         str(card["acc2"]),
         str(card["school_id"]),
         design,
+        str(layer),
         theTemplateVersion,
     ]
     return hashlib.sha1("|".join(theParts).encode("utf-8")).hexdigest()[:16]
@@ -580,14 +584,20 @@ def paint_problem():
     return None
 
 
-def _paint(card, design):
+def _paint(card, design, layer=None):
     theFull = dict(card)
     theFull["school"] = _school_block(card, True)
-    return _painter().paint(theFull, design, _files())
+    return _painter().paint(theFull, design, _files(), layer)
 
 
-def render_png(card, design):
-    theKey = render_key(card, design)
+def is_layer(design, layer):
+    if layer is None:
+        return True
+    return layer == thePhotoLayer and design == thePhotoDesign
+
+
+def render_png(card, design, layer=None):
+    theKey = render_key(card, design, layer)
     theData = _recall(theKey)
     if theData is not None:
         return theData
@@ -595,7 +605,7 @@ def render_png(card, design):
         theData = _recall(theKey)
         if theData is not None:
             return theData
-        theData = _paint(card, design)
+        theData = _paint(card, design, layer)
     _remember(theKey, theData)
     return theData
 

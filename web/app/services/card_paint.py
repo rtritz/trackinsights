@@ -100,6 +100,10 @@ def _paint_text(theCanvas, theItems, theColor, theOpacity=1.0, theShadow=None):
         _paste_color(theCanvas, theBlack, theBlur, 0.35, (0, theSoftShadowDrop))
     elif theShadow == "hard":
         _paste_color(theCanvas, theBlack, theMask, 0.3, (0, theHardShadowDrop))
+    elif theShadow == "photo":
+        theBlur = theMask.filter(ImageFilter.GaussianBlur(theSoftShadowBlur))
+        _paste_color(theCanvas, theBlack, theBlur, 0.45, (0, theSoftShadowDrop))
+        _paste_color(theCanvas, theBlack, theMask, 0.8, (0, theHardShadowDrop))
     _paste_color(theCanvas, theColor, theMask, theOpacity)
 
 
@@ -221,7 +225,7 @@ def _chip(theCanvas, theSchool, theRight, theBottom):
     return theChipWidth
 
 
-def _school_row(theCanvas, theFiles, theTop, theLeft, theName, theAccent, theColor, theOpacity, theBarWidth, theBarHeight, theGap, theCentered):
+def _school_row(theCanvas, theFiles, theTop, theLeft, theName, theAccent, theColor, theOpacity, theBarWidth, theBarHeight, theGap, theCentered, theShadow=None):
     theFont, theSpacing, theTextWidth = _fit([theName], theFiles["fonts"]["mono700"], 28, 16, theMonoSpacing, 700)
     theRowHeight = _normal_height(theFont)
     theTotal = theBarWidth * 2 + theGap * 2 + theTextWidth
@@ -232,15 +236,19 @@ def _school_row(theCanvas, theFiles, theTop, theLeft, theName, theAccent, theCol
     theDraw = ImageDraw.Draw(theCanvas)
     theDraw.rectangle((theStart, theMiddle - theBarHeight / 2.0, theStart + theBarWidth, theMiddle + theBarHeight / 2.0), fill=theAccent)
     theTextX = theStart + theBarWidth + theGap
-    _paint_text(theCanvas, [(theTextX, theTop + theFont.getmetrics()[0], theName, theFont, theSpacing)], theColor, theOpacity)
+    _paint_text(theCanvas, [(theTextX, theTop + theFont.getmetrics()[0], theName, theFont, theSpacing)], theColor, theOpacity, theShadow)
     theSecond = theTextX + theTextWidth + theGap
     theDraw.rectangle((theSecond, theMiddle - theBarHeight / 2.0, theSecond + theBarWidth, theMiddle + theBarHeight / 2.0), fill=theAccent)
     return theRowHeight
 
 
-def _rail_card(theCard, theFiles, theBackground, theAccent, theTagInk, theWash, theLogoOpacity, theInk):
+def _rail_card(theCard, theFiles, theBackground, theAccent, theTagInk, theWash, theLogoOpacity, theInk, theLayer=None):
     theSchool = theCard["school"]
-    theCanvas = Image.new("RGB", (theWidth, theHeight), _rgb(theBackground))
+    thePhotoLayer = theLayer == "photo"
+    if thePhotoLayer == True:
+        theCanvas = Image.new("RGBA", (theWidth, theHeight), (0, 0, 0, 0))
+    else:
+        theCanvas = Image.new("RGB", (theWidth, theHeight), _rgb(theBackground))
     theLight = theInk != "#ffffff"
     theInkColor = _rgb(theInk)
     theAccentColor = _rgb(theAccent)
@@ -253,7 +261,10 @@ def _rail_card(theCard, theFiles, theBackground, theAccent, theTagInk, theWash, 
         theFaint = ((17, 17, 17), 0.7)
         theSoft = None
         theHard = None
-    if theWash == "dark":
+    theQuiet = None
+    if thePhotoLayer == True:
+        theQuiet = "soft"
+    elif theWash == "dark":
         _horizontal_wash(theCanvas, theBlack, 0.45, 0.55)
         _vertical_wash(theCanvas, theBlack, 0.5, 0.5)
     elif theWash == "light":
@@ -264,11 +275,12 @@ def _rail_card(theCard, theFiles, theBackground, theAccent, theTagInk, theWash, 
         _vertical_wash(theCanvas, theBlack, 0.5, 0.5)
     theLogoBox = 1250
     theLogoBytes = theSchool.get("whiteBytes")
-    if theLogoBytes is not None:
+    if theLogoBytes is not None and thePhotoLayer == False:
         theLogoImage = Image.open(io.BytesIO(theLogoBytes))
         theLogoHeight = theLogoBox * theLogoImage.size[1] / float(theLogoImage.size[0])
         _watermark(theCanvas, theLogoBytes, theLogoBox, (theWidth + 380 - theLogoBox / 2.0, 120 + theLogoHeight / 2.0), theLogoOpacity, 8, theLight)
-    _grain(theCanvas)
+    if thePhotoLayer == False:
+        _grain(theCanvas)
     ImageDraw.Draw(theCanvas).rectangle((0, 0, 30, theHeight), fill=theAccentColor)
     _ti_block(theCanvas, theFiles, 90, 56, theInkColor)
     _tag(theCanvas, theFiles, 1020, 56, theAccentColor, _rgb(theTagInk), theCard["year"], theCard["cardId"], theFaint[0], theFaint[1])
@@ -281,18 +293,21 @@ def _rail_card(theCard, theFiles, theBackground, theAccent, theTagInk, theWash, 
         theItems.append((90, _baseline(280 + n * theLineHeight, theLineHeight, theFont), theLines[n], theFont, theSpacing))
     _paint_text(theCanvas, theItems, theInkColor, 1.0, theSoft)
     theRowTop = 280 + len(theLines) * theLineHeight + 26
-    _school_row(theCanvas, theFiles, theRowTop, 90, theSchool["name"].upper(), theAccentColor, theMuted[0], theMuted[1], 70, 4, 20, False)
+    _school_row(theCanvas, theFiles, theRowTop, 90, theSchool["name"].upper(), theAccentColor, theMuted[0], theMuted[1], 70, 4, 20, False, theQuiet)
     theAccLines = _two_lines(theCard["acc1"])
     theFont, theSpacing, theWide = _fit(theAccLines, theFiles["fonts"]["oswald700"], 124, 64, -0.01, theLimit)
     theLineHeight = theFont.size * 0.88
     theItems = []
     for n in range(len(theAccLines)):
         theItems.append((90, _baseline(690 + n * theLineHeight, theLineHeight, theFont), theAccLines[n], theFont, theSpacing))
-    _paint_text(theCanvas, theItems, theAccentColor, 1.0, theHard)
+    theAccentShadow = theHard
+    if thePhotoLayer == True:
+        theAccentShadow = "photo"
+    _paint_text(theCanvas, theItems, theAccentColor, 1.0, theAccentShadow)
     if theCard["acc2"] != "":
         theTop = 690 + len(theAccLines) * theLineHeight + 16
         theFont, theSpacing, theWide = _fit([theCard["acc2"].upper()], theFiles["fonts"]["oswald700"], 62, 36, 0.04, theLimit)
-        _paint_text(theCanvas, [(90, theTop + theFont.getmetrics()[0], theCard["acc2"].upper(), theFont, theSpacing)], theInkColor)
+        _paint_text(theCanvas, [(90, theTop + theFont.getmetrics()[0], theCard["acc2"].upper(), theFont, theSpacing)], theInkColor, 1.0, theQuiet)
     theBottom = theHeight - 64
     theChipWidth = _chip(theCanvas, theSchool, 1020, theBottom - 10)
     theColumn = theLimit
@@ -302,7 +317,7 @@ def _rail_card(theCard, theFiles, theBackground, theAccent, theTagInk, theWash, 
     theResultHeight = theResultFont.size * 0.86
     theEventFont, theEventSpacing, theWide = _fit([(theCard["gender"] + " " + theCard["event"]).upper()], theFiles["fonts"]["mono700"], 30, 18, theMonoSpacing, theColumn)
     theEventTop = theBottom - theResultHeight - 8 - _normal_height(theEventFont)
-    _paint_text(theCanvas, [(90, theEventTop + theEventFont.getmetrics()[0], (theCard["gender"] + " " + theCard["event"]).upper(), theEventFont, theEventSpacing)], theMuted[0], theMuted[1])
+    _paint_text(theCanvas, [(90, theEventTop + theEventFont.getmetrics()[0], (theCard["gender"] + " " + theCard["event"]).upper(), theEventFont, theEventSpacing)], theMuted[0], theMuted[1], theQuiet)
     _paint_text(theCanvas, [(90, _baseline(theBottom - theResultHeight, theResultHeight, theResultFont), theCard["result"].upper(), theResultFont, theResultSpacing)], theInkColor, 1.0, theSoft)
     return theCanvas
 
@@ -322,12 +337,12 @@ def _rail(theCard, theFiles):
     return _rail_card(theCard, theFiles, "#f2f2f3", "#111111", "#ffffff", "light", 0.07, "#111111")
 
 
-def _blackout(theCard, theFiles):
+def _blackout(theCard, theFiles, theLayer=None):
     theGlow = theCard["school"]["glow"]
     theInk = "#111111"
     if theGlow == "#ffffff":
         theInk = "#0b0b0f"
-    return _rail_card(theCard, theFiles, "#0b0b0f", theGlow, theInk, "radial", 0.1, "#ffffff")
+    return _rail_card(theCard, theFiles, "#0b0b0f", theGlow, theInk, "radial", 0.1, "#ffffff", theLayer)
 
 
 def _rotated_layer(theDrawFn, theCenterY, theAngle):
@@ -431,8 +446,11 @@ def _stack(theCard, theFiles):
 thePainters = {"B": _rail, "E": _blackout, "A": _stack}
 
 
-def paint(theCard, theDesign, theFiles):
-    theCanvas = thePainters[theDesign](theCard, theFiles)
+def paint(theCard, theDesign, theFiles, theLayer=None):
+    if theLayer == "photo":
+        theCanvas = _blackout(theCard, theFiles, theLayer)
+    else:
+        theCanvas = thePainters[theDesign](theCard, theFiles)
     theBuffer = io.BytesIO()
     theCanvas.save(theBuffer, format="PNG", optimize=True)
     return theBuffer.getvalue()

@@ -124,6 +124,14 @@
                     <button type="button" id="athlete-card-photo" class="athlete-card-extra" aria-pressed="false">Add your photo</button>
                     <input type="file" id="athlete-card-photo-input" accept="image/*" hidden>
                 </div>
+                <div id="athlete-card-photo-tools" class="athlete-card-extras" hidden>
+                    <button type="button" id="athlete-card-photo-adjust" class="athlete-card-extra" aria-pressed="false">Adjust photo</button>
+                    <button type="button" id="athlete-card-photo-reset" class="athlete-card-extra">Reset</button>
+                </div>
+                <label id="athlete-card-zoom-wrap" class="athlete-card-zoom" hidden>
+                    <span>Zoom</span>
+                    <input type="range" id="athlete-card-zoom" min="1" max="3" step="0.05" value="1">
+                </label>
                 <p id="athlete-card-photo-note" class="athlete-card-photo-note" hidden></p>
             </div>
             <div class="athlete-card-share-info">
@@ -184,5 +192,7 @@
 <div id="snapchat-share-anchor" hidden></div>
 
 <script src="{{ url_for('static', filename='js/athlete-card-vendor/qrcode.js') }}?v={{ asset_version('js/athlete-card-vendor/qrcode.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/athlete-card-vendor/smartcrop.js') }}?v={{ asset_version('js/athlete-card-vendor/smartcrop.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/card-photo.js') }}?v={{ asset_version('js/card-photo.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/athlete-dashboard.js') }}?v={{ asset_version('js/athlete-dashboard.js') }}" defer></script>
 {% endblock %}

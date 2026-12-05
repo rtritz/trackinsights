@@ -598,3 +598,33 @@ def test_a_cards_db_from_an_older_card_version_counts_as_stale(app, tmp_path):
         theConnection.commit()
         theConnection.close()
         assert cards_status()["stale"] is True
+
+
+def test_the_photo_layer_is_a_see_through_blackout_card(client):
+    import io
+    from PIL import Image
+
+    theResponse = client.get("/card/102/4/100 Meters.png?design=E&layer=photo")
+    assert theResponse.status_code == 200
+    assert theResponse.mimetype == "image/png"
+    theImage = Image.open(io.BytesIO(theResponse.data))
+    assert theImage.mode == "RGBA"
+    assert theImage.size == (1080, 1350)
+    theAlpha = theImage.getchannel("A")
+    assert theAlpha.getpixel((700, 1000)) == 0
+    assert theAlpha.getpixel((10, 600)) == 255
+    thePlain = Image.open(io.BytesIO(client.get("/card/102/4/100 Meters.png?design=E").data))
+    assert thePlain.mode == "RGB"
+
+
+def test_the_photo_layer_only_exists_for_blackout(client):
+    assert client.get("/card/102/4/100 Meters.png?design=B&layer=photo").status_code == 400
+    assert client.get("/card/102/4/100 Meters.png?design=E&layer=poster").status_code == 400
+
+
+def test_every_card_lists_its_photo_layer(client):
+    theCards = client.get("/api/athletes/102/cards").get_json()["cards"]
+    assert len(theCards) > 0
+    for n in range(len(theCards)):
+        assert "design=E" in theCards[n]["photo_url"]
+        assert "layer=photo" in theCards[n]["photo_url"]

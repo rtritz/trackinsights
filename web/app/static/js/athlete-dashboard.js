@@ -115,6 +115,11 @@ const shareStatus = document.getElementById('share-dashboard-status');
         const photoButton = document.getElementById('athlete-card-photo');
         const photoInput = document.getElementById('athlete-card-photo-input');
         const photoNote = document.getElementById('athlete-card-photo-note');
+        const photoTools = document.getElementById('athlete-card-photo-tools');
+        const adjustButton = document.getElementById('athlete-card-photo-adjust');
+        const resetButton = document.getElementById('athlete-card-photo-reset');
+        const zoomWrap = document.getElementById('athlete-card-zoom-wrap');
+        const zoomInput = document.getElementById('athlete-card-zoom');
         const designButtons = [...document.querySelectorAll('.athlete-card-design')];
         const imageButtons = ['athlete-card-instagram', 'athlete-card-snapchat', 'athlete-card-download']
             .map(id => document.getElementById(id));
@@ -134,6 +139,8 @@ const shareStatus = document.getElementById('share-dashboard-status');
         let sharingImage = false;
         let photo = null;
         let photoVersion = 0;
+        let adjusting = false;
+        let photoSharpness = 'sharp';
 
         // Only the latest season and the PR cards show at first; older seasons
         // wait in the archive.
@@ -241,7 +248,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
                 face.appendChild(frame);
                 button.appendChild(face);
                 button.addEventListener('click', () => {
-                    if (Date.now() < suppressClickUntil) return;
+                    if (adjusting || Date.now() < suppressClickUntil) return;
                     // Only the top card can be clicked to step forward.
                     if (index !== selectedCard || cards.length < 2) return;
                     selectCard((selectedCard + 1) % cards.length);
@@ -289,22 +296,62 @@ const shareStatus = document.getElementById('share-dashboard-status');
             setStatus(showArchive ? 'Showing every season.' : 'Showing the latest season and PRs.');
         });
 
+        // The card as a transparent layer of type and logos, drawn over the photo.
+        const photoLayers = new Map();
+        function loadPhotoLayer(card) {
+            if (!photoLayers.has(card.card_id)) {
+                const pending = fetch(card.photo_url).then(response => {
+                    if (!response.ok) throw new Error(`Card layer request failed (${response.status}).`);
+                    return response.blob();
+                }).then(async blob => {
+                    const objectUrl = URL.createObjectURL(blob);
+                    try {
+                        return await loadImage(objectUrl);
+                    } finally {
+                        URL.revokeObjectURL(objectUrl);
+                    }
+                });
+                pending.catch(() => photoLayers.delete(card.card_id));
+                photoLayers.set(card.card_id, pending);
+            }
+            return photoLayers.get(card.card_id);
+        }
+
+        let previewFrame = 0;
         function showPhotoPreview() {
+            cancelAnimationFrame(previewFrame);
+            previewFrame = requestAnimationFrame(drawPhotoPreview);
+        }
+
+        async function drawPhotoPreview() {
+            const card = cards[selectedCard];
             cardButtons.forEach((button, index) => {
-                const face = button.querySelector('.athlete-card-face');
-                const old = face.querySelector('.athlete-card-photo-preview');
-                const image = cardImages.get(imageKey(index));
-                if (index !== selectedCard || !usesPhoto() || !image?.previewUrl) {
-                    if (old) old.remove();
-                    return;
-                }
-                if (old && old.src === image.previewUrl) return;
-                const preview = old || document.createElement('img');
-                preview.className = 'athlete-card-photo-preview';
-                preview.alt = '';
-                preview.src = image.previewUrl;
-                if (!old) face.appendChild(preview);
+                if (index === selectedCard && usesPhoto()) return;
+                button.querySelector('.athlete-card-photo-preview')?.remove();
             });
+            if (!card || !usesPhoto()) return;
+            let layer;
+            try {
+                layer = await loadPhotoLayer(card);
+            } catch (error) {
+                console.warn('Photo layer unavailable', error);
+                setStatus('The photo card could not be drawn right now. Try again in a moment.');
+                return;
+            }
+            if (!usesPhoto() || cards[selectedCard] !== card) return;
+            const face = cardButtons[selectedCard].querySelector('.athlete-card-face');
+            let preview = face.querySelector('.athlete-card-photo-preview');
+            if (!preview) {
+                preview = document.createElement('canvas');
+                preview.className = 'athlete-card-photo-preview';
+                preview.width = 540;
+                preview.height = 675;
+                face.appendChild(preview);
+            }
+            const result = window.CardPhoto.render(photo.image, layer, photo.plan, photo.adjust, 0.5);
+            preview.getContext('2d').drawImage(result.canvas, 0, 0, preview.width, preview.height);
+            photoSharpness = result.sharpness;
+            updatePhotoButton();
         }
 
         function selectCard(index) {
@@ -332,6 +379,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
         function setDesign(next) {
             if (next === design || !designs.includes(next)) return;
             design = next;
+            if (design !== PHOTO_DESIGN) adjusting = false;
             designButtons.forEach(button => {
                 button.setAttribute('aria-pressed', String(button.dataset.design === design));
             });
@@ -357,14 +405,36 @@ const shareStatus = document.getElementById('share-dashboard-status');
         // Swipe through the deck on touch screens and with a mouse drag.
         let dragStartX = null;
         let dragPointer = null;
+        let photoDrag = null;
         stack.addEventListener('pointerdown', event => {
-            if (cards.length < 2) return;
             if (event.button !== undefined && event.button !== 0) return;
+            if (adjusting && usesPhoto()) {
+                // In adjust mode a drag moves the photo inside the card.
+                photoDrag = {x: event.clientX, y: event.clientY, pointer: event.pointerId, adjust: photo.adjust};
+                stack.setPointerCapture(event.pointerId);
+                event.preventDefault();
+                return;
+            }
+            if (cards.length < 2) return;
             dragStartX = event.clientX;
             dragPointer = event.pointerId;
             stack.classList.add('athlete-card-stack-dragging');
         });
+        stack.addEventListener('pointermove', event => {
+            if (!photoDrag || event.pointerId !== photoDrag.pointer) return;
+            const box = stack.getBoundingClientRect();
+            photo.adjust = window.CardPhoto.nudge(photo.plan, photoDrag.adjust,
+                (event.clientX - photoDrag.x) / box.width, (event.clientY - photoDrag.y) / box.height);
+            showPhotoPreview();
+        });
+        const endPhotoDrag = event => {
+            if (!photoDrag || event.pointerId !== photoDrag.pointer) return false;
+            photoDrag = null;
+            commitPhotoChange();
+            return true;
+        };
         const endDrag = event => {
+            if (endPhotoDrag(event)) return;
             if (dragStartX === null || event.pointerId !== dragPointer) return;
             const distance = event.clientX - dragStartX;
             dragStartX = null;
@@ -377,7 +447,8 @@ const shareStatus = document.getElementById('share-dashboard-status');
             suppressClickUntil = Date.now() + 350;
         };
         stack.addEventListener('pointerup', endDrag);
-        stack.addEventListener('pointercancel', () => {
+        stack.addEventListener('pointercancel', event => {
+            endPhotoDrag(event);
             dragStartX = null;
             dragPointer = null;
             stack.classList.remove('athlete-card-stack-dragging');
@@ -386,7 +457,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
         // A horizontal wheel or trackpad swipe steps too, one card per gesture.
         let wheelBusyUntil = 0;
         stack.addEventListener('wheel', event => {
-            if (cards.length < 2) return;
+            if (adjusting || cards.length < 2) return;
             if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || Math.abs(event.deltaX) < 12) return;
             event.preventDefault();
             const now = Date.now();
@@ -402,44 +473,15 @@ const shareStatus = document.getElementById('share-dashboard-status');
             image.src = src;
         });
 
-        // The photo never leaves the browser: it is blended under the Blackout
-        // card here, so the server never receives or stores it.
-        async function blendPhoto(cardBlob) {
-            const cardUrl = URL.createObjectURL(cardBlob);
-            try {
-                const cardImage = await loadImage(cardUrl);
-                const width = cardImage.naturalWidth;
-                const height = cardImage.naturalHeight;
-                const canvas = document.createElement('canvas');
-                canvas.width = width;
-                canvas.height = height;
-                const context = canvas.getContext('2d');
-                context.fillStyle = '#000';
-                context.fillRect(0, 0, width, height);
-                const scale = Math.max(width / photo.image.naturalWidth, height / photo.image.naturalHeight);
-                const drawWidth = photo.image.naturalWidth * scale;
-                const drawHeight = photo.image.naturalHeight * scale;
-                context.drawImage(photo.image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
-                // Darken the photo so the white type on the card stays readable.
-                context.fillStyle = 'rgba(0, 0, 0, 0.5)';
-                context.fillRect(0, 0, width, height);
-                const shade = context.createLinearGradient(0, 0, 0, height);
-                shade.addColorStop(0, 'rgba(0, 0, 0, 0.35)');
-                shade.addColorStop(0.3, 'rgba(0, 0, 0, 0)');
-                shade.addColorStop(0.55, 'rgba(0, 0, 0, 0)');
-                shade.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
-                context.fillStyle = shade;
-                context.fillRect(0, 0, width, height);
-                // Lighten keeps whichever is brighter: the card's type and
-                // accents win, its near-black background lets the photo through.
-                context.globalCompositeOperation = 'lighten';
-                context.drawImage(cardImage, 0, 0, width, height);
-                return await new Promise((resolve, reject) => {
-                    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Photo card could not be made.'))), 'image/png');
-                });
-            } finally {
-                URL.revokeObjectURL(cardUrl);
-            }
+        // The photo never leaves the browser: card-photo.js crops it, evens out
+        // its exposure and darkens it behind the type, then the card's own
+        // transparent layer goes on top. The server never receives the photo.
+        async function renderPhotoCard(card) {
+            const layer = await loadPhotoLayer(card);
+            const result = window.CardPhoto.render(photo.image, layer, photo.plan, photo.adjust, 1);
+            return new Promise((resolve, reject) => {
+                result.canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Photo card could not be made.'))), 'image/png');
+            });
         }
 
         function prepareCardImage(index) {
@@ -448,7 +490,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
             const withPhoto = usesPhoto();
             let image = cardImages.get(key);
             if (image) return image.pending;
-            image = {blob: null, file: null, previewUrl: null, pending: null};
+            image = {blob: null, file: null, pending: null};
             cardImages.set(key, image);
             const card = cards[index];
             const filename = withPhoto
@@ -456,13 +498,15 @@ const shareStatus = document.getElementById('share-dashboard-status');
                 : card.download_name[thisDesign];
             // Fetch before a tap: awaiting the download inside the click handler
             // can lose the transient activation required by iOS Safari's share sheet.
-            image.pending = fetch(card.png_url[thisDesign]).then(response => {
-                if (!response.ok) throw new Error(`Card image request failed (${response.status}).`);
-                return response.blob();
-            }).then(blob => (withPhoto ? blendPhoto(blob) : blob)).then(blob => {
+            const source = withPhoto
+                ? renderPhotoCard(card)
+                : fetch(card.png_url[thisDesign]).then(response => {
+                    if (!response.ok) throw new Error(`Card image request failed (${response.status}).`);
+                    return response.blob();
+                });
+            image.pending = source.then(blob => {
                 image.blob = blob;
                 image.file = typeof File === 'function' ? new File([blob], filename, {type: 'image/png'}) : null;
-                if (withPhoto) image.previewUrl = URL.createObjectURL(blob);
             }).catch(error => {
                 console.warn('Card image unavailable:', error);
                 cardImages.delete(key);
@@ -475,35 +519,83 @@ const shareStatus = document.getElementById('share-dashboard-status');
 
         function forgetPhotoImages() {
             cardImages.forEach((image, key) => {
-                if (!key.includes('-photo')) return;
-                if (image.previewUrl) URL.revokeObjectURL(image.previewUrl);
-                cardImages.delete(key);
+                if (key.includes('-photo')) cardImages.delete(key);
             });
+        }
+
+        // A finished drag, zoom or reset makes the full-size card again.
+        function commitPhotoChange() {
+            photoVersion += 1;
+            forgetPhotoImages();
+            prepareCardImage(selectedCard);
+            showPhotoPreview();
+            updateImageButtons();
         }
 
         function updatePhotoButton() {
             photoButton.textContent = photo ? 'Remove photo' : 'Add your photo';
             photoButton.setAttribute('aria-pressed', String(Boolean(photo)));
+            photoTools.hidden = !photo || design !== PHOTO_DESIGN;
+            adjustButton.textContent = adjusting ? 'Done' : 'Adjust photo';
+            adjustButton.setAttribute('aria-pressed', String(adjusting));
+            zoomWrap.hidden = !adjusting;
+            stack.classList.toggle('athlete-card-stack-adjusting', adjusting && usesPhoto());
             photoNote.hidden = !photo;
-            photoNote.textContent = design === PHOTO_DESIGN
-                ? 'Your photo stays on this device. It is never uploaded.'
-                : 'Photos show on the Blackout design. Switch back to Blackout to use it.';
+            if (!photo) return;
+            if (design !== PHOTO_DESIGN) {
+                photoNote.textContent = 'Photos show on the Blackout design. Switch back to Blackout to use it.';
+                return;
+            }
+            const parts = [];
+            if (adjusting) parts.push('Drag the card to move your photo.');
+            if (photoSharpness === 'blurry') parts.push('This photo is small, so the card may look blurry. A bigger photo will look sharper.');
+            else if (photoSharpness === 'soft') parts.push('Zoomed in this far, the photo looks a little soft.');
+            parts.push('Your photo stays on this device. It is never uploaded.');
+            photoNote.textContent = parts.join(' ');
         }
+
+        function setAdjusting(next) {
+            adjusting = next && usesPhoto();
+            zoomInput.value = String(photo ? photo.adjust.zoom : 1);
+            updatePhotoButton();
+        }
+
+        adjustButton.addEventListener('click', () => {
+            setAdjusting(!adjusting);
+            setStatus(adjusting ? 'Drag the card to move your photo, and use Zoom to frame it.' : 'Photo placed.');
+        });
+
+        zoomInput.addEventListener('input', () => {
+            if (!photo) return;
+            photo.adjust = window.CardPhoto.nudge(photo.plan, {...photo.adjust, zoom: Number(zoomInput.value)}, 0, 0);
+            showPhotoPreview();
+        });
+        zoomInput.addEventListener('change', () => {
+            if (photo) commitPhotoChange();
+        });
+
+        resetButton.addEventListener('click', () => {
+            if (!photo) return;
+            photo.adjust = window.CardPhoto.newAdjust();
+            zoomInput.value = '1';
+            commitPhotoChange();
+            setStatus('Photo back to the automatic placement.');
+        });
 
         photoButton.addEventListener('click', () => {
             if (!photo) {
                 photoInput.click();
                 return;
             }
-            URL.revokeObjectURL(photo.url);
             photo = null;
             forgetPhotoImages();
-            updatePhotoButton();
+            setAdjusting(false);
             prepareCardImage(selectedCard);
             showPhotoPreview();
             updateImageButtons();
             setStatus('Photo removed.');
         });
+
 
         photoInput.addEventListener('change', async () => {
             const file = photoInput.files && photoInput.files[0];
@@ -513,24 +605,29 @@ const shareStatus = document.getElementById('share-dashboard-status');
                 setStatus('Choose a photo file, like a JPG or PNG.');
                 return;
             }
-            const url = URL.createObjectURL(file);
+            if (!window.CardPhoto) {
+                setStatus('The photo tool did not load. Refresh the page and try again.');
+                return;
+            }
+            const objectUrl = URL.createObjectURL(file);
+            setStatus('Finding you in the photo...');
             try {
-                const image = await loadImage(url);
-                if (photo) URL.revokeObjectURL(photo.url);
+                const image = await loadImage(objectUrl);
+                const plan = await window.CardPhoto.analyze(image);
                 forgetPhotoImages();
-                photo = {url, image};
+                photo = {image, plan, adjust: window.CardPhoto.newAdjust()};
                 photoVersion += 1;
                 setDesign(PHOTO_DESIGN);
-                updatePhotoButton();
-                setStatus('Adding your photo to the card...');
+                setAdjusting(false);
                 await prepareCardImage(selectedCard);
                 showPhotoPreview();
                 updateImageButtons();
-                setStatus('Photo added. Download or share to keep it.');
+                setStatus('Photo added. Use Adjust photo to move or zoom it.');
             } catch (error) {
-                URL.revokeObjectURL(url);
                 console.warn('Photo could not be used', error);
                 setStatus('That photo could not be opened. Try a JPG or PNG.');
+            } finally {
+                URL.revokeObjectURL(objectUrl);
             }
         });
 
