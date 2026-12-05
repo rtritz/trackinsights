@@ -127,7 +127,11 @@ def search_bar(query_text: str):
                 (f"{gender} {event_page['label']} {event_page['event']} "
                  + " ".join(event_page['search_terms'])).lower().replace('×', 'x').split()
             )
-            if all(any(_is_close_word(word, candidate) for candidate in searchable_words)
+            # Distances like 100m and 200m differ by one character, so a word
+            # with a digit must match exactly instead of as a typo.
+            if all(any(word == candidate if any(ch.isdigit() for ch in word)
+                       else _is_close_word(word, candidate)
+                       for candidate in searchable_words)
                    for word in event_words):
                 results.append({
                     "type": "event",

@@ -300,7 +300,10 @@ def test_event_dashboard_gender_defaults_and_track_filters(client):
 
     assert hurdles.status_code == 200
     assert b'Girls 100 Hurdles' in hurdles.data
-    assert b'15.20' in hurdles.data
+    assert b'15.05' in hurdles.data
+    assert b'15.20' not in hurdles.data
+    with_repeats = client.get('/100h?include_duplicates=true')
+    assert b'15.20' in with_repeats.data
     assert filtered.status_code == 200
     table_rows = filtered.data.split(b'<tbody>', 1)[1].split(b'</tbody>', 1)[0]
     assert b'22.00' in table_rows
