@@ -96,17 +96,25 @@ const shareStatus = document.getElementById('share-dashboard-status');
         shareButton.addEventListener('click', handleShareButtonClick);
     }
 
-    function initializeAthleteCard(athlete, cards, problem) {
-        // Share the public dashboard so scanned codes work away from this computer.
-        const url = `https://www.trackinsights.org/athlete-dashboard/${athleteId}`;
+    function initializeAthleteCard(athlete, allCards, problem) {
+        // Links point at the public site so they work away from this computer;
+        // a tunnel or the deployed site shares its own address.
+        const isLocalHost = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
+        const siteOrigin = isLocalHost ? 'https://www.trackinsights.org' : window.location.origin;
+        const dashboardUrl = `${siteOrigin}/athlete-dashboard/${athleteId}`;
         const name = athlete.full_name || 'Athlete';
         const status = document.getElementById('athlete-card-share-status');
         const setStatus = message => { status.textContent = message; };
+        const section = document.getElementById('athlete-cards');
         const detail = document.getElementById('athlete-card-detail');
         const stack = document.getElementById('athlete-card-stack');
         const position = document.getElementById('athlete-card-position');
         const previousButton = document.getElementById('athlete-card-previous');
         const nextButton = document.getElementById('athlete-card-next');
+        const archiveButton = document.getElementById('athlete-card-archive');
+        const photoButton = document.getElementById('athlete-card-photo');
+        const photoInput = document.getElementById('athlete-card-photo-input');
+        const photoNote = document.getElementById('athlete-card-photo-note');
         const designButtons = [...document.querySelectorAll('.athlete-card-design')];
         const imageButtons = ['athlete-card-instagram', 'athlete-card-snapchat', 'athlete-card-download']
             .map(id => document.getElementById(id));
@@ -117,11 +125,24 @@ const shareStatus = document.getElementById('share-dashboard-status');
             downloadButton.classList.add('athlete-card-mobile');
             downloadButton.querySelector('span').textContent = 'Add to Photos';
         }
-        // Each card comes in two designs; the server renders the PNG once and caches it.
+        // The server paints each card once per design; the browser keeps the PNGs.
         const cardImages = new Map();
-        let design = 'B';
+        const designs = designButtons.map(button => button.dataset.design);
+        const PHOTO_DESIGN = 'E';
+        let design = 'E';
         let selectedCard = 0;
         let sharingImage = false;
+        let photo = null;
+        let photoVersion = 0;
+
+        // Only the latest season and the PR cards show at first; older seasons
+        // wait in the archive.
+        const seasonYears = allCards.filter(card => card.kind !== 'pr').map(card => card.year);
+        const latestYear = seasonYears.length ? Math.max(...seasonYears) : null;
+        const currentCards = allCards.filter(card => card.kind === 'pr' || card.year === latestYear);
+        const archivedCount = allCards.length - currentCards.length;
+        let showArchive = false;
+        let cards = currentCards;
 
         const titleCase = value => String(value || '').toLowerCase()
             .replace(/(^|[\s'\-(])([a-z])/g, (match, lead, letter) => lead + letter.toUpperCase());
@@ -129,20 +150,26 @@ const shareStatus = document.getElementById('share-dashboard-status');
         document.getElementById('athlete-card-caption').textContent =
             `Share ${displayFirst}'s athlete cards.`;
 
+        function cardLink(card) {
+            if (!card) return `${dashboardUrl}#athlete-cards`;
+            return `${dashboardUrl}?card=${encodeURIComponent(card.card_id)}&design=${design}#athlete-cards`;
+        }
+
         document.getElementById('athlete-card-copy').addEventListener('click', async () => {
-            const copied = await copyTextToClipboard(url);
-            setStatus(copied ? 'Athlete link copied!' : `Copy this link: ${url}`);
+            const link = cardLink(cards[selectedCard]);
+            const copied = await copyTextToClipboard(link);
+            setStatus(copied ? 'Link copied. It opens this card on the athlete page.' : `Copy this link: ${link}`);
         });
 
         function updateImageButtons() {
-            const image = cardImages.get(imageKey(selectedCard));
+            const image = cards.length ? cardImages.get(imageKey(selectedCard)) : null;
             imageButtons.forEach(button => {
                 const needsImage = button.id === 'athlete-card-download';
                 button.disabled = !cards.length || sharingImage || (needsImage && !image?.blob);
             });
         }
 
-        if (problem || !cards.length) {
+        if (problem || !allCards.length) {
             const emptyMessage = problem
                 ? 'Athlete cards cannot be drawn on this server yet: ' + problem
                 : 'No postseason cards yet. Place at a sectional, regional, or state meet to earn one.';
@@ -154,7 +181,9 @@ const shareStatus = document.getElementById('share-dashboard-status');
             previousButton.disabled = true;
             nextButton.disabled = true;
             designButtons.forEach(button => { button.disabled = true; });
+            photoButton.disabled = true;
             detail.textContent = '';
+            cards = [];
             updateImageButtons();
             return;
         }
@@ -165,13 +194,18 @@ const shareStatus = document.getElementById('share-dashboard-status');
         }
 
         function cardDetail(card) {
-            const second = card.acc2 ? ` \u00b7 ${card.acc2}` : '';
-            const meet = `${card.year} ${card.meet_type} \u00b7 ${card.event} \u00b7 ${card.result}`;
+            const second = card.acc2 ? ` · ${card.acc2}` : '';
+            const meet = card.kind === 'pr'
+                ? `${card.event} · ${card.result}`
+                : `${card.year} ${card.meet_type} · ${card.event} · ${card.result}`;
             return `<strong>${escapeHtml(card.acc1)}${escapeHtml(second)}</strong>${escapeHtml(meet)}`;
         }
 
+        const usesPhoto = () => Boolean(photo) && design === PHOTO_DESIGN;
+
         function imageKey(index) {
-            return `${index}-${design}`;
+            const photoTag = usesPhoto() ? `photo${photoVersion}` : 'plain';
+            return `${cards[index].card_id}-${design}-${photoTag}`;
         }
 
         // The card HTML is 1080px wide; scale it down to whatever width the deck has.
@@ -186,43 +220,92 @@ const shareStatus = document.getElementById('share-dashboard-status');
         }
 
         let suppressClickUntil = 0;
-        const cardButtons = cards.map((card, index) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'athlete-card-option';
-            button.setAttribute('aria-label', cardLabel(card));
-            const face = document.createElement('span');
-            face.className = 'athlete-card-face';
-            face.setAttribute('aria-hidden', 'true');
-            const frame = document.createElement('iframe');
-            frame.src = card.html_url[design];
-            frame.title = cardLabel(card);
-            frame.loading = 'lazy';
-            frame.tabIndex = -1;
-            frame.setAttribute('scrolling', 'no');
-            face.appendChild(frame);
-            button.appendChild(face);
-            button.addEventListener('click', () => {
-                if (Date.now() < suppressClickUntil) return;
-                // Only the top card can be clicked to step forward.
-                if (index !== selectedCard || cards.length < 2) return;
-                selectCard((selectedCard + 1) % cards.length);
+        let cardButtons = [];
+
+        function buildDeck(selectId) {
+            stack.replaceChildren();
+            cardButtons = cards.map((card, index) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'athlete-card-option';
+                button.setAttribute('aria-label', cardLabel(card));
+                const face = document.createElement('span');
+                face.className = 'athlete-card-face';
+                face.setAttribute('aria-hidden', 'true');
+                const frame = document.createElement('iframe');
+                frame.src = card.html_url[design];
+                frame.title = cardLabel(card);
+                frame.loading = 'lazy';
+                frame.tabIndex = -1;
+                frame.setAttribute('scrolling', 'no');
+                face.appendChild(frame);
+                button.appendChild(face);
+                button.addEventListener('click', () => {
+                    if (Date.now() < suppressClickUntil) return;
+                    // Only the top card can be clicked to step forward.
+                    if (index !== selectedCard || cards.length < 2) return;
+                    selectCard((selectedCard + 1) % cards.length);
+                });
+                button.addEventListener('keydown', event => {
+                    let next;
+                    if (event.key === 'ArrowRight') next = (selectedCard + 1) % cards.length;
+                    if (event.key === 'ArrowLeft') next = (selectedCard - 1 + cards.length) % cards.length;
+                    if (event.key === 'Home') next = 0;
+                    if (event.key === 'End') next = cards.length - 1;
+                    if (next === undefined) return;
+                    event.preventDefault();
+                    selectCard(next);
+                    cardButtons[next].focus();
+                });
+                stack.appendChild(button);
+                return button;
             });
-            button.addEventListener('keydown', event => {
-                let next;
-                if (event.key === 'ArrowRight') next = (selectedCard + 1) % cards.length;
-                if (event.key === 'ArrowLeft') next = (selectedCard - 1 + cards.length) % cards.length;
-                if (event.key === 'Home') next = 0;
-                if (event.key === 'End') next = cards.length - 1;
-                if (next === undefined) return;
-                event.preventDefault();
-                selectCard(next);
-                cardButtons[next].focus();
-            });
-            stack.appendChild(button);
-            return button;
+            scaleFaces();
+            const single = cards.length < 2;
+            previousButton.disabled = single;
+            nextButton.disabled = single;
+            const found = cards.findIndex(card => card.card_id === selectId);
+            selectCard(found >= 0 ? found : 0);
+        }
+
+        function updateArchiveButton() {
+            archiveButton.hidden = archivedCount === 0;
+            archiveButton.setAttribute('aria-pressed', String(showArchive));
+            archiveButton.textContent = showArchive ? 'Hide archive' : `Archive (${archivedCount})`;
+            archiveButton.setAttribute('aria-label', showArchive
+                ? 'Hide cards from older seasons'
+                : `Show ${archivedCount} card${archivedCount === 1 ? '' : 's'} from older seasons`);
+        }
+
+        function setArchive(show, selectId) {
+            showArchive = show;
+            cards = show ? allCards : currentCards;
+            updateArchiveButton();
+            buildDeck(selectId);
+        }
+        archiveButton.addEventListener('click', () => {
+            const keep = cards[selectedCard]?.card_id;
+            setArchive(!showArchive, keep);
+            setStatus(showArchive ? 'Showing every season.' : 'Showing the latest season and PRs.');
         });
-        scaleFaces();
+
+        function showPhotoPreview() {
+            cardButtons.forEach((button, index) => {
+                const face = button.querySelector('.athlete-card-face');
+                const old = face.querySelector('.athlete-card-photo-preview');
+                const image = cardImages.get(imageKey(index));
+                if (index !== selectedCard || !usesPhoto() || !image?.previewUrl) {
+                    if (old) old.remove();
+                    return;
+                }
+                if (old && old.src === image.previewUrl) return;
+                const preview = old || document.createElement('img');
+                preview.className = 'athlete-card-photo-preview';
+                preview.alt = '';
+                preview.src = image.previewUrl;
+                if (!old) face.appendChild(preview);
+            });
+        }
 
         function selectCard(index) {
             selectedCard = index;
@@ -236,7 +319,8 @@ const shareStatus = document.getElementById('share-dashboard-status');
             });
             position.textContent = `${index + 1} / ${cards.length}`;
             detail.innerHTML = cardDetail(cards[index]);
-            prepareCardImage(index);
+            prepareCardImage(index).then(showPhotoPreview);
+            showPhotoPreview();
             // Warm the neighbours so the next step is instant.
             if (cards.length > 1) {
                 prepareCardImage((index + 1) % cards.length);
@@ -246,7 +330,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
         }
 
         function setDesign(next) {
-            if (next === design) return;
+            if (next === design || !designs.includes(next)) return;
             design = next;
             designButtons.forEach(button => {
                 button.setAttribute('aria-pressed', String(button.dataset.design === design));
@@ -254,89 +338,223 @@ const shareStatus = document.getElementById('share-dashboard-status');
             cardButtons.forEach((button, index) => {
                 button.querySelector('iframe').src = cards[index].html_url[design];
             });
-            prepareCardImage(selectedCard);
+            prepareCardImage(selectedCard).then(showPhotoPreview);
+            showPhotoPreview();
+            updatePhotoButton();
             updateImageButtons();
         }
         designButtons.forEach(button => {
             button.addEventListener('click', () => setDesign(button.dataset.design));
         });
 
-        const stepCard = delta => selectCard((selectedCard + delta + cards.length) % cards.length);
-
-        selectCard(0);
-        if (cards.length === 1) {
-            previousButton.disabled = true;
-            nextButton.disabled = true;
-        }
+        const stepCard = delta => {
+            if (cards.length < 2) return;
+            selectCard((selectedCard + delta + cards.length) % cards.length);
+        };
         previousButton.addEventListener('click', () => stepCard(-1));
         nextButton.addEventListener('click', () => stepCard(1));
 
-        if (cards.length > 1) {
-            // Swipe through the deck on touch screens and with a mouse drag.
-            let dragStartX = null;
-            let dragPointer = null;
-            stack.addEventListener('pointerdown', event => {
-                if (event.button !== undefined && event.button !== 0) return;
-                dragStartX = event.clientX;
-                dragPointer = event.pointerId;
-                stack.classList.add('athlete-card-stack-dragging');
-            });
-            const endDrag = event => {
-                if (dragStartX === null || event.pointerId !== dragPointer) return;
-                const distance = event.clientX - dragStartX;
-                dragStartX = null;
-                dragPointer = null;
-                stack.classList.remove('athlete-card-stack-dragging');
-                if (Math.abs(distance) < 40) return;
-                event.preventDefault();
-                stepCard(distance < 0 ? 1 : -1);
-                // A swipe must not also count as a tap on the card underneath.
-                suppressClickUntil = Date.now() + 350;
-            };
-            stack.addEventListener('pointerup', endDrag);
-            stack.addEventListener('pointercancel', () => {
-                dragStartX = null;
-                dragPointer = null;
-                stack.classList.remove('athlete-card-stack-dragging');
-            });
+        // Swipe through the deck on touch screens and with a mouse drag.
+        let dragStartX = null;
+        let dragPointer = null;
+        stack.addEventListener('pointerdown', event => {
+            if (cards.length < 2) return;
+            if (event.button !== undefined && event.button !== 0) return;
+            dragStartX = event.clientX;
+            dragPointer = event.pointerId;
+            stack.classList.add('athlete-card-stack-dragging');
+        });
+        const endDrag = event => {
+            if (dragStartX === null || event.pointerId !== dragPointer) return;
+            const distance = event.clientX - dragStartX;
+            dragStartX = null;
+            dragPointer = null;
+            stack.classList.remove('athlete-card-stack-dragging');
+            if (Math.abs(distance) < 40) return;
+            event.preventDefault();
+            stepCard(distance < 0 ? 1 : -1);
+            // A swipe must not also count as a tap on the card underneath.
+            suppressClickUntil = Date.now() + 350;
+        };
+        stack.addEventListener('pointerup', endDrag);
+        stack.addEventListener('pointercancel', () => {
+            dragStartX = null;
+            dragPointer = null;
+            stack.classList.remove('athlete-card-stack-dragging');
+        });
 
-            // A horizontal wheel or trackpad swipe steps too, one card per gesture.
-            let wheelBusyUntil = 0;
-            stack.addEventListener('wheel', event => {
-                if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || Math.abs(event.deltaX) < 12) return;
-                event.preventDefault();
-                const now = Date.now();
-                if (now < wheelBusyUntil) return;
-                wheelBusyUntil = now + 450;
-                stepCard(event.deltaX > 0 ? 1 : -1);
-            }, {passive: false});
+        // A horizontal wheel or trackpad swipe steps too, one card per gesture.
+        let wheelBusyUntil = 0;
+        stack.addEventListener('wheel', event => {
+            if (cards.length < 2) return;
+            if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || Math.abs(event.deltaX) < 12) return;
+            event.preventDefault();
+            const now = Date.now();
+            if (now < wheelBusyUntil) return;
+            wheelBusyUntil = now + 450;
+            stepCard(event.deltaX > 0 ? 1 : -1);
+        }, {passive: false});
+
+        const loadImage = src => new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image);
+            image.onerror = () => reject(new Error('Image could not be read.'));
+            image.src = src;
+        });
+
+        // The photo never leaves the browser: it is blended under the Blackout
+        // card here, so the server never receives or stores it.
+        async function blendPhoto(cardBlob) {
+            const cardUrl = URL.createObjectURL(cardBlob);
+            try {
+                const cardImage = await loadImage(cardUrl);
+                const width = cardImage.naturalWidth;
+                const height = cardImage.naturalHeight;
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const context = canvas.getContext('2d');
+                context.fillStyle = '#000';
+                context.fillRect(0, 0, width, height);
+                const scale = Math.max(width / photo.image.naturalWidth, height / photo.image.naturalHeight);
+                const drawWidth = photo.image.naturalWidth * scale;
+                const drawHeight = photo.image.naturalHeight * scale;
+                context.drawImage(photo.image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+                // Darken the photo so the white type on the card stays readable.
+                context.fillStyle = 'rgba(0, 0, 0, 0.5)';
+                context.fillRect(0, 0, width, height);
+                const shade = context.createLinearGradient(0, 0, 0, height);
+                shade.addColorStop(0, 'rgba(0, 0, 0, 0.35)');
+                shade.addColorStop(0.3, 'rgba(0, 0, 0, 0)');
+                shade.addColorStop(0.55, 'rgba(0, 0, 0, 0)');
+                shade.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
+                context.fillStyle = shade;
+                context.fillRect(0, 0, width, height);
+                // Lighten keeps whichever is brighter: the card's type and
+                // accents win, its near-black background lets the photo through.
+                context.globalCompositeOperation = 'lighten';
+                context.drawImage(cardImage, 0, 0, width, height);
+                return await new Promise((resolve, reject) => {
+                    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Photo card could not be made.'))), 'image/png');
+                });
+            } finally {
+                URL.revokeObjectURL(cardUrl);
+            }
         }
 
         function prepareCardImage(index) {
             const key = imageKey(index);
             const thisDesign = design;
+            const withPhoto = usesPhoto();
             let image = cardImages.get(key);
             if (image) return image.pending;
-            image = {blob: null, file: null, pending: null};
+            image = {blob: null, file: null, previewUrl: null, pending: null};
             cardImages.set(key, image);
             const card = cards[index];
-            const filename = card.download_name[thisDesign];
+            const filename = withPhoto
+                ? card.download_name[thisDesign].replace(/\.png$/, '-photo.png')
+                : card.download_name[thisDesign];
             // Fetch before a tap: awaiting the download inside the click handler
             // can lose the transient activation required by iOS Safari's share sheet.
             image.pending = fetch(card.png_url[thisDesign]).then(response => {
                 if (!response.ok) throw new Error(`Card image request failed (${response.status}).`);
                 return response.blob();
-            }).then(blob => {
+            }).then(blob => (withPhoto ? blendPhoto(blob) : blob)).then(blob => {
                 image.blob = blob;
                 image.file = typeof File === 'function' ? new File([blob], filename, {type: 'image/png'}) : null;
+                if (withPhoto) image.previewUrl = URL.createObjectURL(blob);
             }).catch(error => {
                 console.warn('Card image unavailable:', error);
                 cardImages.delete(key);
-                if (selectedCard === index && design === thisDesign) {
+                if (cards[selectedCard] === card && design === thisDesign) {
                     setStatus('The card image is not available right now. Try again in a moment.');
                 }
             }).finally(updateImageButtons);
             return image.pending;
+        }
+
+        function forgetPhotoImages() {
+            cardImages.forEach((image, key) => {
+                if (!key.includes('-photo')) return;
+                if (image.previewUrl) URL.revokeObjectURL(image.previewUrl);
+                cardImages.delete(key);
+            });
+        }
+
+        function updatePhotoButton() {
+            photoButton.textContent = photo ? 'Remove photo' : 'Add your photo';
+            photoButton.setAttribute('aria-pressed', String(Boolean(photo)));
+            photoNote.hidden = !photo;
+            photoNote.textContent = design === PHOTO_DESIGN
+                ? 'Your photo stays on this device. It is never uploaded.'
+                : 'Photos show on the Blackout design. Switch back to Blackout to use it.';
+        }
+
+        photoButton.addEventListener('click', () => {
+            if (!photo) {
+                photoInput.click();
+                return;
+            }
+            URL.revokeObjectURL(photo.url);
+            photo = null;
+            forgetPhotoImages();
+            updatePhotoButton();
+            prepareCardImage(selectedCard);
+            showPhotoPreview();
+            updateImageButtons();
+            setStatus('Photo removed.');
+        });
+
+        photoInput.addEventListener('change', async () => {
+            const file = photoInput.files && photoInput.files[0];
+            photoInput.value = '';
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                setStatus('Choose a photo file, like a JPG or PNG.');
+                return;
+            }
+            const url = URL.createObjectURL(file);
+            try {
+                const image = await loadImage(url);
+                if (photo) URL.revokeObjectURL(photo.url);
+                forgetPhotoImages();
+                photo = {url, image};
+                photoVersion += 1;
+                setDesign(PHOTO_DESIGN);
+                updatePhotoButton();
+                setStatus('Adding your photo to the card...');
+                await prepareCardImage(selectedCard);
+                showPhotoPreview();
+                updateImageButtons();
+                setStatus('Photo added. Download or share to keep it.');
+            } catch (error) {
+                URL.revokeObjectURL(url);
+                console.warn('Photo could not be used', error);
+                setStatus('That photo could not be opened. Try a JPG or PNG.');
+            }
+        });
+
+        // A copied link opens this page at the card it was copied from.
+        const linkParams = new URLSearchParams(window.location.search);
+        const linkedId = linkParams.get('card');
+        const linkedDesign = (linkParams.get('design') || '').toUpperCase();
+        if (designs.includes(linkedDesign)) {
+            design = linkedDesign;
+        }
+        designButtons.forEach(button => {
+            button.setAttribute('aria-pressed', String(button.dataset.design === design));
+        });
+        updatePhotoButton();
+        const linkedArchived = linkedId && !currentCards.some(card => card.card_id === linkedId)
+            && allCards.some(card => card.card_id === linkedId);
+        setArchive(Boolean(linkedArchived), linkedId);
+        if (linkedId || window.location.hash === '#athlete-cards') {
+            // The sections above fill in as their data arrives, so wait a beat
+            // before scrolling or the card lands off screen.
+            setTimeout(() => {
+                const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                section.scrollIntoView({behavior: calm ? 'auto' : 'smooth', block: 'center'});
+            }, 200);
         }
 
         function downloadCardImage(image, filename) {
@@ -351,9 +569,9 @@ const shareStatus = document.getElementById('share-dashboard-status');
             setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
         }
 
-        // Snapchat's Creative Kit: no registration needed. Its SDK wires any
-        // element with the snapchat-share-button class and deep links into
-        // Snapchat with the share page attached (card as sticker, athlete link).
+        // Snapchat's Creative Kit is the fallback when a phone browser cannot
+        // hand files to the share sheet: it deep links into Snapchat with the
+        // share page attached (card as sticker, athlete link).
         const SNAP_SDK_ID = 'snapkit-creative-kit-sdk';
         if (!document.getElementById(SNAP_SDK_ID)) {
             const first = document.getElementsByTagName('script')[0];
@@ -386,9 +604,8 @@ const shareStatus = document.getElementById('share-dashboard-status');
         const handoffLink = document.getElementById('athlete-card-handoff-link');
         const handoffText = document.getElementById('athlete-card-handoff-text');
         function showHandoff(platform, url) {
-            handoffText.textContent = platform === 'Instagram'
-                ? 'Instagram stories can only be posted from the app. Scan this with your phone\'s camera, then tap "Add to Instagram Story".'
-                : 'Scan this with your phone\'s camera, then tap "Send to Snapchat" to open the card in Snapchat.';
+            const tap = platform === 'Instagram' ? 'Add to Instagram Story' : 'Send to Snapchat';
+            handoffText.textContent = `${platform} stories can only be posted from the app. Scan this with your phone's camera, then tap "${tap}".`;
             handoffLink.href = url;
             try {
                 const code = qrcode(0, 'M');
@@ -411,7 +628,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
             updateImageButtons();
             try {
                 let image = cardImages.get(imageKey(selectedCard));
-                if (isMobile && platform === 'Instagram' && !image?.file) {
+                if (isMobile && !image?.file) {
                     // The image is usually prefetched; if a tap beats it, wait
                     // for it rather than bouncing to another page. The share
                     // sheet still opens inside the browser's activation window.
@@ -421,26 +638,30 @@ const shareStatus = document.getElementById('share-dashboard-status');
                 }
                 const canShareFile = Boolean(isMobile && image?.file && navigator.share && navigator.canShare
                     && navigator.canShare({files: [image.file]}));
-                if (platform === 'Snapchat') {
-                    const kitButton = /^https:/.test(shareUrl) ? snapKitButton(shareUrl) : null;
-                    if (kitButton) {
-                        // Snap's handler lives on this node; clicking it inside our
-                        // tap keeps the user activation it needs to open the app.
-                        kitButton.click();
-                        setStatus(isMobile ? 'Opening Snapchat with your card.' : 'Scan the Snapcode with Snapchat to open the card there.');
-                        return;
-                    }
-                }
                 if (canShareFile) {
                     // The share sheet hands the image straight to the app; the
-                    // story composer is the next tap. This is the most direct
-                    // route a web page is allowed to take.
+                    // story composer is the next tap. Snapchat and Instagram both
+                    // take images this way on iPhone and Android.
                     await navigator.share({files: [image.file], title: `${name} - Track Insights`});
                     setStatus(`Pick ${platform} in the sheet, then ${platform === 'Instagram' ? 'Your Story' : 'Story'} to post it.`);
                     return;
                 }
+                if (isMobile && platform === 'Snapchat' && !usesPhoto()) {
+                    const kitButton = /^https:/.test(shareUrl) ? snapKitButton(shareUrl) : null;
+                    if (kitButton) {
+                        // Snap's handler lives on its own button inside this node.
+                        const target = kitButton.querySelector('button, a, [role="button"]') || kitButton;
+                        target.click();
+                        setStatus('Opening Snapchat with your card.');
+                        return;
+                    }
+                }
                 if (isMobile) {
                     window.location.href = shareUrl;
+                    return;
+                }
+                if (usesPhoto()) {
+                    setStatus(`Your photo stays on this computer, so download the card and post it to ${platform} from your phone.`);
                     return;
                 }
                 showHandoff(platform, shareUrl);
@@ -505,7 +726,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
             if (saveToPhotos(image)) return;
             if (isMobile) { showPhotoSave(image); return; }
             try {
-                downloadCardImage(image, cards[selectedCard].download_name[design]);
+                downloadCardImage(image, image.file?.name || cards[selectedCard].download_name[design]);
                 setStatus('Athlete card downloaded.');
             } catch {
                 setStatus('Unable to download the card. Please try again.');

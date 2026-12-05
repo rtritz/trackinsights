@@ -3,9 +3,9 @@
  * One card, one screen, built for a phone: hand the image to Instagram or
  * Snapchat in as few taps as the platforms allow. Neither app lets a web page
  * post a story by itself, so the Instagram route is the system share sheet with
- * the image attached (Instagram is one tap away, "Your Story" the next), and the
- * Snapchat route is Snap's own Creative Kit, which deep links into Snapchat with
- * the card attached as a sticker and the athlete's page as the link.
+ * the image attached (Instagram or Snapchat is one tap away, the story the next).
+ * Snap's Creative Kit is only the fallback for phones whose browser cannot share
+ * files, because its web button does not open reliably.
  */
 
 // @ts-nocheck
@@ -121,16 +121,27 @@
         if (window.snap && window.snap.creativekit) ensureSnapKitButton();
 
         snapchatButton.addEventListener('click', async () => {
-            const kitButton = ensureSnapKitButton();
-            if (kitButton && /^https:/.test(shareUrl)) {
-                // Snap's handler is on this element; a click inside our tap
-                // keeps the user activation it needs to open the app.
-                kitButton.click();
-                setStatus(isMobile ? 'Opening Snapchat with your card.' : 'Scan the Snapcode with Snapchat to open the card there.');
+            if (!isMobile) {
+                setStatus('Snapchat sharing works from a phone. Open this page on your phone and tap again.');
                 return;
             }
-            if (await shareImage('Snapchat')) return;
-            setStatus('Snapchat sharing works from a phone. Open this page on your phone and tap again.');
+            snapchatButton.disabled = true;
+            try {
+                // The share sheet is the dependable road: Snapchat takes the
+                // image straight into a new Snap on iPhone and Android.
+                if (await shareImage('Snapchat')) return;
+                const kitButton = /^https:/.test(shareUrl) ? ensureSnapKitButton() : null;
+                if (kitButton) {
+                    const target = kitButton.querySelector('button, a, [role="button"]') || kitButton;
+                    target.click();
+                    setStatus('Opening Snapchat with your card.');
+                    return;
+                }
+                document.getElementById('card-share-download').click();
+                setStatus('Card saved. Open Snapchat and pick it from your camera roll.');
+            } finally {
+                snapchatButton.disabled = false;
+            }
         });
 
         const downloadLink = document.getElementById('card-share-download');

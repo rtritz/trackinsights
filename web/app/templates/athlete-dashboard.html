@@ -105,11 +105,11 @@
         </section>
         {% endif %}
 
-        <section class="athlete-section athlete-card-share" aria-labelledby="athlete-card-share-title">
+        <section id="athlete-cards" class="athlete-section athlete-card-share" aria-labelledby="athlete-card-share-title">
             <div id="athlete-card-preview" class="athlete-card-deck" role="group" aria-label="Athlete cards">
                 <div class="athlete-card-designs" role="group" aria-label="Card design">
-                    <button type="button" class="athlete-card-design" data-design="B" aria-pressed="true">Color</button>
-                    <button type="button" class="athlete-card-design" data-design="E" aria-pressed="false">Blackout</button>
+                    <button type="button" class="athlete-card-design" data-design="E" aria-pressed="true">Blackout</button>
+                    <button type="button" class="athlete-card-design" data-design="B" aria-pressed="false">Color</button>
                     <button type="button" class="athlete-card-design" data-design="A" aria-pressed="false">Banner</button>
                 </div>
                 <div id="athlete-card-stack" class="athlete-card-stack"></div>
@@ -119,6 +119,12 @@
                     <button type="button" id="athlete-card-next" aria-label="Next athlete card">&#8594;</button>
                 </div>
                 <p id="athlete-card-detail" class="athlete-card-detail" aria-live="polite"></p>
+                <div class="athlete-card-extras">
+                    <button type="button" id="athlete-card-archive" class="athlete-card-extra" aria-pressed="false" hidden>Archive</button>
+                    <button type="button" id="athlete-card-photo" class="athlete-card-extra" aria-pressed="false">Add your photo</button>
+                    <input type="file" id="athlete-card-photo-input" accept="image/*" hidden>
+                </div>
+                <p id="athlete-card-photo-note" class="athlete-card-photo-note" hidden></p>
             </div>
             <div class="athlete-card-share-info">
                 <h2 id="athlete-card-share-title" class="athlete-card-share-title font-impact">Share Athlete Cards</h2>

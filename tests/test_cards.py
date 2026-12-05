@@ -11,6 +11,7 @@ from app.queries.cards import (
     cards_status,
     get_card_data,
     list_cards_for_athlete,
+    record_card_id,
 )
 from app.services.school_colors import normalize_hex
 
@@ -87,6 +88,7 @@ def test_athlete_cards_follow_the_fixture_results(app):
             (2024, "Regional", "4 x 100 Relay", "Regional Champion", "State Qualifier", "accolade"),
             (2024, "Regional", "100 Meters", "State Qualifier", "", "accolade"),
             (2024, "Sectional", "100 Meters", "Regional Qualifier", "", "accolade"),
+            (2024, "Regional", "100 Meters", "Personal Record", "Set at 2024 Regional", "pr"),
             (2023, "Sectional", "100 Meters", "Sectional Finalist", "10th Place", "season"),
         ]
         assert theCards[0]["cardId"].startswith("TI24-REG-")
@@ -107,7 +109,8 @@ def test_a_season_with_an_accolade_gets_no_extra_season_card(app):
     with app.app_context():
         theCards = list_cards_for_athlete(111)
         assert len(theCards) >= 2
-        assert all(c["year"] == 2024 and c["kind"] == "accolade" for c in theCards)
+        assert all(c["year"] == 2024 and c["kind"] in ("accolade", "pr") for c in theCards)
+        assert not any(c["kind"] == "season" for c in theCards)
 
 
 def test_stored_cards_db_is_read_when_it_matches_the_results(app, tmp_path):
@@ -125,7 +128,8 @@ def test_stored_cards_db_is_read_when_it_matches_the_results(app, tmp_path):
         assert theStatus["count"] == theTotal
         list_cards_for_athlete.cache_clear()
         theStored = list_cards_for_athlete(102)
-        assert [c["acc1"] for c in theStored] == ["Regional Champion", "Regional Runner-Up", "Sectional Runner-Up"]
+        assert [c["acc1"] for c in theStored] == ["Regional Champion", "Regional Runner-Up", "Sectional Runner-Up", "Personal Record"]
+        assert theStored[3]["meet_id"] == 0
         assert theStored[1]["cardId"] == card_id(102, 5, "100 Meters", 2024, "Regional")
 
 
@@ -196,7 +200,9 @@ def test_cards_api_lists_urls_per_design(client):
     theResponse = client.get("/api/athletes/102/cards")
     assert theResponse.status_code == 200
     theCards = theResponse.get_json()["cards"]
-    assert len(theCards) == 3
+    assert len(theCards) == 4
+    assert [c["kind"] for c in theCards] == ["accolade", "accolade", "accolade", "pr"]
+    assert theCards[3]["download_name"]["E"] == "blake-sprinter-2024-pr-100-meters-e.png"
     theCard = theCards[2]
     assert theCard["meet_type"] == "Sectional"
     assert "?design=B&v=" in theCard["html_url"]["B"]
@@ -343,7 +349,7 @@ def test_cards_come_newest_season_and_latest_round_first(app):
     with app.app_context():
         theCards = list_cards_for_athlete(101)
         theOrder = [(c["year"], c["meet_type"], c["place"]) for c in theCards]
-        assert theOrder == [(2024, "Regional", 1), (2024, "Regional", 3), (2024, "Sectional", 4), (2023, "Sectional", 10)]
+        assert theOrder == [(2024, "Regional", 1), (2024, "Regional", 3), (2024, "Sectional", 4), (2024, "Regional", 3), (2023, "Sectional", 10)]
 
 
 def test_a_stale_cards_db_is_ignored_in_favour_of_live_results(app, tmp_path):
@@ -372,7 +378,7 @@ def test_card_ids_carry_the_season_and_round(app):
     with app.app_context():
         theCards = list_cards_for_athlete(101)
         theIds = [c["cardId"][:8] for c in theCards]
-        assert theIds == ["TI24-REG", "TI24-REG", "TI24-SEC", "TI23-SEC"]
+        assert theIds == ["TI24-REG", "TI24-REG", "TI24-SEC", "TI24-PR-", "TI23-SEC"]
 
 
 def test_relay_legs_earn_cards_too(app):
@@ -533,3 +539,62 @@ def test_the_cards_api_reports_a_painter_problem(client, app):
     app.config["CARDS_RENDER_PROBLEM"] = "card assets could not be loaded (cannot open resource /srv/secret/path.ttf)"
     theThird = client.get("/api/athletes/102/cards").get_json()["problem"]
     assert "/srv" not in theThird and "cannot open" not in theThird
+
+
+def test_a_pr_card_holds_the_best_mark_from_two_or_more_meets(app):
+    with app.app_context():
+        theCards = list_cards_for_athlete(101)
+        theRecords = [c for c in theCards if c["kind"] == "pr"]
+        assert len(theRecords) == 1
+        assert theRecords[0]["event"] == "100 Meters"
+        assert theRecords[0]["result"] == "10.80"
+        assert theRecords[0]["meet_id"] == 0
+        assert theRecords[0]["cardId"] == record_card_id(101, "100 Meters", 2024)
+        assert get_card_data(101, 0, "100 Meters")["acc1"] == "Personal Record"
+
+
+def test_one_meet_in_an_event_earns_no_pr_card(app):
+    with app.app_context():
+        theCards = list_cards_for_athlete(105)
+        assert not any(c["kind"] == "pr" for c in theCards)
+
+
+def test_relays_never_get_a_pr_card(app):
+    with app.app_context():
+        for theAthlete in (101, 102, 111):
+            theCards = list_cards_for_athlete(theAthlete)
+            assert not any(c["kind"] == "pr" and "Relay" in c["event"] for c in theCards)
+
+
+def test_pr_card_pages_and_images_render(client):
+    assert client.get("/card/101/0/100 Meters").status_code == 200
+    theImage = client.get("/card/101/0/100 Meters.png")
+    assert theImage.status_code == 200
+    assert theImage.mimetype == "image/png"
+    theShare = client.get("/card/101/0/100 Meters/share")
+    assert theShare.status_code == 200
+    assert b"Personal Record" in theShare.data
+
+
+def test_blackout_is_the_default_design(client):
+    from app.services import cards as theCardService
+
+    assert theCardService.theDefaultDesign == "E"
+    theShare = client.get("/card/102/4/100 Meters/share").get_data(as_text=True)
+    assert "100%20Meters.png?design=E" in theShare
+
+
+def test_a_cards_db_from_an_older_card_version_counts_as_stale(app, tmp_path):
+    import sqlite3
+    from app.jobs.precompute_cards import build_cards_db
+
+    with app.app_context():
+        thePath = str(tmp_path / "cards.db")
+        app.config["CARDS_DB_PATH"] = thePath
+        build_cards_db(thePath)
+        assert cards_status()["stale"] is False
+        theConnection = sqlite3.connect(thePath)
+        theConnection.execute("update card_build set value = '1' where key = 'card_version'")
+        theConnection.commit()
+        theConnection.close()
+        assert cards_status()["stale"] is True

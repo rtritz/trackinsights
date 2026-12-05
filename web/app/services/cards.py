@@ -27,7 +27,8 @@ from .school_colors import school_colors
 
 theCardWidth = 1080
 theCardHeight = 1350
-theDesignCodes = ("B", "E", "A")
+theDesignCodes = ("E", "B", "A")
+theDefaultDesign = "E"
 theFontFiles = {
     "oswald500": "fonts/oswald-latin-500-normal.woff2",
     "oswald700": "fonts/oswald-latin-700-normal.woff2",
@@ -51,7 +52,7 @@ theFlatAlpha = 250
 theKnockoutNear = 30
 theKnockoutFar = 90
 theRenderGate = threading.BoundedSemaphore(2)
-theTemplateVersion = "10"
+theTemplateVersion = "11"
 theSilhouetteWidth = 1200
 theSmallLogo = 400
 theUpscaledLogo = 600
@@ -437,7 +438,10 @@ def _slug(text):
 
 
 def download_name(card, design):
-    return _slug(card["name"]) + "-" + str(card["year"]) + "-" + _slug(card["meet_type"]) + "-" + _slug(card["event"]) + "-" + design.lower() + ".png"
+    theStage = _slug(card["meet_type"])
+    if card.get("kind") == "pr":
+        theStage = "pr"
+    return _slug(card["name"]) + "-" + str(card["year"]) + "-" + theStage + "-" + _slug(card["event"]) + "-" + design.lower() + ".png"
 
 
 def _urls(card):
@@ -466,6 +470,7 @@ def card_summary(card):
         "acc1": card["acc1"],
         "acc2": card["acc2"],
         "card_id": card["cardId"],
+        "kind": card["kind"],
     }
     theSummary.update(_urls(card))
     return theSummary

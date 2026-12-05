@@ -375,9 +375,9 @@ def athlete_dashboard(athlete_id):
 
 
 def _card_design():
-    theDesign = request.args.get('design', 'B').upper()
+    theDesign = request.args.get('design', cards.theDefaultDesign).upper()
     if cards.is_design(theDesign) == False:
-        abort(400, 'design must be B or E')
+        abort(400, 'design must be E, B or A')
     return theDesign
 
 

@@ -3,7 +3,8 @@
 One row per card for every athlete who has a postseason result: the accolade
 cards (champions, runners-up, qualifiers, state medalists) and, for any season
 an athlete competed without earning one of those, a single season card for their
-best result. The site reads this file; when it is missing or was built from a
+best result, plus a PR card for each individual event they ran or threw at two
+or more postseason meets. The site reads this file; when it is missing or was built from a
 different Track.db, the queries compute the same answer live.
 
     cd web
@@ -28,6 +29,7 @@ from app.queries.cards import (
     cards_status,
     list_cards_for_athlete,
     theCardColumns,
+    theCardsVersion,
 )
 
 
@@ -74,6 +76,7 @@ def build_cards_db(path):
         theInsert = "insert into card (" + ", ".join(theCardColumns) + ", sort_order) values (" + ", ".join(["?"] * (len(theCardColumns) + 1)) + ")"
         theTotal = 0
         theSeason = 0
+        theRecords = 0
         theBatch = []
         for n in range(len(theIds)):
             theCards = _compute_cards_for_athlete(theIds[n])
@@ -85,6 +88,8 @@ def build_cards_db(path):
                 theBatch.append(tuple(theRow))
                 if theCards[i]["kind"] == "season":
                     theSeason = theSeason + 1
+                if theCards[i]["kind"] == "pr":
+                    theRecords = theRecords + 1
             theTotal = theTotal + len(theCards)
             if len(theBatch) >= 2000:
                 theConnection.executemany(theInsert, theBatch)
@@ -100,13 +105,15 @@ def build_cards_db(path):
             ("athletes", str(len(theIds))),
             ("cards", str(theTotal)),
             ("season_cards", str(theSeason)),
+            ("pr_cards", str(theRecords)),
+            ("card_version", theCardsVersion),
         ]
         theConnection.executemany("insert into card_build (key, value) values (?, ?)", theMeta)
         theConnection.commit()
     finally:
         theConnection.close()
     os.replace(theTemp, path)
-    print("we wrote " + str(theTotal) + " cards (" + str(theSeason) + " season cards) for " + str(len(theIds)) + " athletes to " + path + " in " + str(int(time.time() - theStart)) + "s")
+    print("we wrote " + str(theTotal) + " cards (" + str(theSeason) + " season cards, " + str(theRecords) + " PR cards) for " + str(len(theIds)) + " athletes to " + path + " in " + str(int(time.time() - theStart)) + "s")
     return theTotal
 
 

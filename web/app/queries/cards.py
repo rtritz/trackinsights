@@ -49,6 +49,10 @@ theStateMedalDepth = 9
 
 theKindAccolade = "accolade"
 theKindSeason = "season"
+theKindRecord = "pr"
+theRecordMeetId = 0
+theRecordMinMeets = 2
+theCardsVersion = "2"
 
 
 class _RelayRow:
@@ -125,6 +129,12 @@ def card_id(athlete_id, meet_id, event, year, meet_type):
     theHash = hashlib.md5(theKey.encode("utf-8")).hexdigest()[:4].upper()
     theYear = str(year)[-2:]
     return "TI" + theYear + "-" + theTierCode[meet_type] + "-" + theHash
+
+
+def record_card_id(athlete_id, event, year):
+    theKey = str(athlete_id) + "|PR|" + str(event)
+    theHash = hashlib.md5(theKey.encode("utf-8")).hexdigest()[:4].upper()
+    return "TI" + str(year)[-2:] + "-PR-" + theHash
 
 
 def card_result(result):
@@ -333,6 +343,62 @@ def _season_card(athlete, athlete_id, rows, year, prelims):
     return _card_row(athlete, athlete_id, theResult, theMeet, theKindSeason, theMeet.meet_type + " Competitor", "", theMark)
 
 
+def _record_key(result, meet, lower_is_better):
+    theValue = result.result2
+    if lower_is_better == False:
+        theValue = -theValue
+    theFinal = 1
+    if result.result_type == CONST.RESULT_TYPE.FINAL:
+        theFinal = 0
+    return (theValue, -_stage_rank(meet.meet_type), theFinal, -meet.year, meet.meet_id)
+
+
+def _record_cards(athlete, athlete_id, rows):
+    theBest = {}
+    theMeets = {}
+    for n in range(len(rows)):
+        theResult = rows[n][0]
+        theMeet = rows[n][1]
+        theType = rows[n][2] or CONST.EVENT_TYPE.TRACK
+        if theType == CONST.EVENT_TYPE.RELAY:
+            continue
+        if _is_valid_postseason_mark(theResult.result2, theType) == False:
+            continue
+        theEvent = theResult.event
+        if theEvent not in theMeets:
+            theMeets[theEvent] = set()
+        theMeets[theEvent].add(theMeet.meet_id)
+        theKey = _record_key(theResult, theMeet, _is_lower_better(theType))
+        if theEvent not in theBest or theKey < theBest[theEvent][0]:
+            theBest[theEvent] = (theKey, theResult, theMeet)
+    theCards = []
+    for theEvent in theBest:
+        if len(theMeets[theEvent]) < theRecordMinMeets:
+            continue
+        theResult = theBest[theEvent][1]
+        theMeet = theBest[theEvent][2]
+        theAcc2 = "Set at " + str(theMeet.year) + " " + theMeet.meet_type
+        theCard = _card_row(athlete, athlete_id, theResult, theMeet, theKindRecord, "Personal Record", theAcc2, card_result(theResult.result))
+        theCard["meet_id"] = theRecordMeetId
+        theCard["cardId"] = record_card_id(athlete_id, theEvent, theMeet.year)
+        theCards.append(theCard)
+    theCards.sort(key=lambda card: (-card["year"], card["event"]))
+    return theCards
+
+
+def _with_records(cards, records):
+    if len(records) == 0:
+        return cards
+    if len(cards) == 0:
+        return records
+    theLatest = cards[0]["year"]
+    theSplit = 0
+    for n in range(len(cards)):
+        if cards[n]["year"] == theLatest:
+            theSplit = n + 1
+    return cards[:theSplit] + records + cards[theSplit:]
+
+
 def _compute_cards_for_athlete(athlete_id):
     theAthlete = (
         Athlete.query.options(joinedload(Athlete.school))
@@ -418,7 +484,7 @@ def _compute_cards_for_athlete(athlete_id):
         if theSeasonCard is not None:
             theCards.append(theSeasonCard)
     theCards.sort(key=_deck_order)
-    return theCards
+    return _with_records(theCards, _record_cards(theAthlete, athlete_id, theRows))
 
 
 def _deck_order(card):
@@ -462,7 +528,7 @@ def cards_status():
             theConnection.close()
     except sqlite3.Error:
         return {"built": False, "stale": True, "path": thePath, "generated_at": None, "count": 0}
-    theStale = theMeta.get("db_fingerprint") != _db_fingerprint()
+    theStale = theMeta.get("db_fingerprint") != _db_fingerprint() or theMeta.get("card_version") != theCardsVersion
     return {
         "built": True,
         "stale": theStale,
