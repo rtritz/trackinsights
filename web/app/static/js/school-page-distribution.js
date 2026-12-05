@@ -107,9 +107,12 @@
             ? config.binSize : (range || Math.abs(min) || 1) / 12;
         // Bound allocation while retaining the actual width in the tooltip.
         if (range / binSize > 199) binSize = range / 199;
-        const start = min - binSize / 2;
-        const binCount = Math.max(1, Math.ceil((max - start) / binSize));
-        const end = start + binCount * binSize;
+        // Bins are anchored at the good end, so the state's best mark sits
+        // exactly on the chart's right edge (and any athlete who holds it is
+        // drawn there too, not half a bin in).
+        const binCount = Math.max(1, Math.ceil(range / binSize));
+        const start = config.lowerIsBetter ? min : max - binCount * binSize;
+        const end = config.lowerIsBetter ? min + binCount * binSize : max;
         const counts = Array(binCount).fill(0);
         const shownSamples = samples.filter(value => value >= start && value <= end);
         shownSamples.forEach(value => { counts[Math.min(binCount - 1, Math.floor((value - start) / binSize))]++; });
@@ -143,9 +146,13 @@
         // Median, not mean: these fields are skewed by a long tail of slower
         // marks, and the median is the mark half the state beat.
         const middle = quantile(0.5);
+        // The state's best mark sits at the far right: the axis never clips the
+        // good end, so it is always on the chart.
+        const best = config.lowerIsBetter ? hardMin : hardMax;
         const axisItems = [{ name: 'State median', value: middle, mark: formatMark(middle, config.unit), color: 'currentColor' }]
             .concat(cutoffs.map(entry => ({ name: entry.name === 'Regional' ? 'Reg. cut' : 'State cut', value: entry.item.value,
-                mark: entry.item.mark ?? formatMark(entry.item.value, config.unit), color: entry.color })));
+                mark: entry.item.mark ?? formatMark(entry.item.value, config.unit), color: entry.color })))
+            .concat([{ name: 'State best', value: best, mark: formatMark(best, config.unit), color: 'var(--color-primary)' }]);
 
         const top = 16 + laneEnds.length * rowHeight;
         const plotHeight = width < 480 ? 150 : 180;
@@ -186,6 +193,7 @@
         const binDescription = `Each bin spans approximately ${number(binSize)} ${unit}; the curve connects bin counts.`;
         const details = [`${samples.length} statewide ${countLabel}. Better results are toward the right.`, binDescription, 'The axis clips only poor/slow-end outliers beyond the one-sided 1.5-IQR fence.'];
         cutoffs.forEach(entry => details.push(`${entry.name} cut: ${entry.item.mark ?? entry.item.value}.`));
+        details.push(`State best: ${formatMark(best, config.unit)}.`);
         markers.forEach(item => details.push(`${item.fullName || item.name || 'Marker'}${item.year ? ` (${item.year})` : ''}: ${item.mark ?? item.value}.`));
 
         const gridStep = Math.max(1, Math.ceil(maxCount / 4));

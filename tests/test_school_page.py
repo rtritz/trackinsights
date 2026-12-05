@@ -210,8 +210,8 @@ def test_a_team_with_no_results_yet_this_season_is_all_pending(app, client):
     assert service._pending_stages('Boys', 2025) == ['Sectional', 'Regional', 'State']
     assert 'Sectional' not in service._pending_stages('Boys', 2024)
     page = client.get('/school-dashboard/1/Boys/2025').get_data(as_text=True)
-    assert '2025 playoff results are pending.' in page and page.count('Results not in yet') == 4
-    assert 'no boys entries' not in page and 'Top Statewide Marks' not in page
+    assert '2025 playoff results are pending.' in page and page.count('Results not in yet') == 3
+    assert 'no boys entries' not in page and 'Best Marks' not in page
 
 
 def test_cache_not_used_for_another_database(app, monkeypatch):
@@ -257,7 +257,14 @@ def test_summary_places_team_points_and_qualifier_details(app):
                                  result_type='Final', result='10.75', result2=10.75, place=9, grade='SR'))
     db.session.commit()
     summary = service.build_payload(1, 'Boys', 2024)['summary']
-    assert summary['sectional_team'] == {'meet_id': 4, 'rank': 1, 'total_teams': 3, 'points': 40.0}
+    team = summary['sectional_team']
+    assert {k: team[k] for k in ('meet_id', 'rank', 'total_teams', 'points')} == {
+        'meet_id': 4, 'rank': 1, 'total_teams': 3, 'points': 40.0}
+    # Where the points came from: the 100m holds a tie for 2nd ((8+6)/2 = 7) plus a 4th (5).
+    assert team['points_by_event'] == {'100 Meters': 12.0, '200 Meters': 10.0, 'High Jump': 10.0, '4 x 100 Relay': 8.0}
+    assert team['margin'] == 19.0 and team['behind'] is None
+    assert [(r['name'], r['points'], r['rank']) for r in team['standings']] == [
+        ('Alpha High', 40.0, 1), ('Beta High', 21.0, 2), ('Gamma High', 20.0, 3)]
     assert summary['sectional_placers'] == 5
     assert summary['regional_entries'] == 3 and summary['regional_placers'] == 3
     assert summary['state_entries'] == 2 and summary['state_placers'] == 1
@@ -265,6 +272,20 @@ def test_summary_places_team_points_and_qualifier_details(app):
     assert [(r['name'], r['place'], r['prelim'], r['placer']) for r in details] == [
         ('Aaron Sprinter', 5, True, False), ('Blake Sprinter', 9, False, True)]
     assert summary['sentence'] == '1 state medalist'
+
+
+def test_scorers_add_up_to_each_events_points(app):
+    """The "who scored these" lists behind each points cell sum to that cell."""
+    summary = service.build_payload(1, 'Boys', 2024)['summary']
+    rows = [r for r in service._school_rows(1, 'Boys')[0] if r['year'] == 2024]
+    scorers = service._scorers(rows)
+    by_event = summary['sectional_team']['points_by_event']
+    assert {event: round(sum(e['points'] for e in entries), 1)
+            for event, entries in scorers['Sectional'].items()} == by_event
+    # The tie for 2nd in the 100m splits (8+6)/2 = 7, plus a 4th for 5.
+    hundred = scorers['Sectional']['100 Meters']
+    assert [(e['place'], e['points']) for e in hundred] == [(2, 7.0), (4, 5.0)]
+    assert all(e['mark'] and e['name'] for e in hundred)
 
 
 def test_covered_seasons_no_school_participation_and_gender_filters(app, client, template):
@@ -694,3 +715,113 @@ def test_pr_is_a_playoff_best_that_beats_every_earlier_mark():
     assert reg['pr'] and reg['pr_mark'] == '10.90'
     assert not state.get('pr')                    # slower than Regionals
     assert jump2['pr'] and not jump1.get('pr')    # field events: farther is better
+
+
+def test_standings_share_ranks_on_tied_points():
+    table = {sid: {'school_name': f'School {sid:02d}', 'points': pts}
+             for sid, pts in enumerate([50, 40, 40, 30, 20, 10, 9, 8, 7, 6, 5, 4, 0, 0, 0], start=1)}
+    rows = service._standings(table, 14)
+    assert [r['rank'] for r in rows[:5]] == [1, 2, 2, 4, 5]
+    # Zero-point teams tie, not ranked by spelling.
+    assert {r['rank'] for r in rows if r['points'] == 0} == {13}
+
+
+def test_team_result_reports_gap_to_team_ahead(app):
+    """Beta High is 2nd at the 2024 sectional, 19 behind Alpha: its card says so."""
+    summary = service.build_payload(2, 'Boys', 2024)['summary']
+    team = summary['sectional_team']
+    assert team['rank'] == 2 and team['margin'] is None
+    assert (team['behind']['name'], team['behind']['gap']) == ('Alpha High', 19.0)
+
+
+def test_group_ranks_rank_each_event_area_statewide():
+    rows = [{'school_id': 1, 'groups': {'Sprints': 80.0, 'Throws': 10.0}},
+            {'school_id': 2, 'groups': {'Sprints': 90.0, 'Throws': 10.0}},
+            {'school_id': 3, 'groups': {'Sprints': 70.0}},
+            {'school_id': 4}]  # an older cache row without area scores
+    assert service._group_ranks(rows, 1) == {
+        'Sprints': {'score': 80.0, 'rank': 2, 'of': 3},
+        'Throws': {'score': 10.0, 'rank': 1, 'of': 2}}
+    assert service._group_ranks(rows, 4) == {}
+    assert service._group_ranks([], 1) == {}
+
+
+def test_group_ranks_count_only_teams_with_a_mark():
+    # The cache stores 0 for a team with no mark in an area; those don't count.
+    rows = [{'school_id': 1, 'groups': {'Hurdles': 50.0, 'Throws': 0.0}},
+            {'school_id': 2, 'groups': {'Hurdles': 70.0, 'Throws': 30.0}},
+            {'school_id': 3, 'groups': {'Hurdles': 0.0, 'Throws': 20.0}}]
+    assert service._group_ranks(rows, 1) == {
+        'Hurdles': {'score': 50.0, 'rank': 2, 'of': 2},
+        'Throws': {'score': 0.0, 'rank': 3, 'of': 3}}
+
+
+def test_outlook_points_split_ties_and_add_up_to_the_team_total(app):
+    payload = service.build_payload(1, 'Boys', 2024)
+    rows, _ = service._school_rows(1, 'Boys')
+    points = service._entry_points(rows)
+    blake = next(r for r in rows if r['athlete_id'] == 102 and r['meet_id'] == 4 and r['event'] == '100 Meters')
+    assert points[id(blake)] == 7.0  # tied for 2nd: (8 + 6) / 2
+    sectional = payload['outlook']['points']['Sectional']
+    assert sectional['total'] == payload['summary']['sectional_team']['points'] == 40.0
+    # Every Alpha athlete is a senior; the relay's points belong to no one.
+    assert (sectional['graduating'], sectional['relay'], sectional['returning']) == (32.0, 8.0, 0.0)
+
+
+def test_strengths_sort_areas_and_events_best_first():
+    rank_rows = [
+        {'school_id': 1, 'rank': 2, 'groups': {'Sprints': 60.0, 'Distance': 90.0},
+         'events': {'100 Meters': 40.0, '200 Meters': 80.0, '800 Meters': 90.0}},
+        {'school_id': 2, 'rank': 1, 'groups': {'Sprints': 95.0, 'Distance': 50.0},
+         'events': {'100 Meters': 95.0, '200 Meters': 70.0, '800 Meters': 10.0}},
+    ]
+    summary = {'rank': {'rank': 2}, 'ranked_schools': 2}
+    out = service._strengths(summary, rank_rows, 1, 'Boys', {'100 Meters', '200 Meters', '800 Meters'})
+    assert (out['overall']['rank'], out['overall']['of']) == (2, 2)
+    distance, sprints = out['areas'][0], out['areas'][1]
+    assert (distance['name'], distance['rank'], distance['percentile']) == ('Distance', 1, 1.0)
+    assert (sprints['name'], sprints['rank'], sprints['of']) == ('Sprints', 2, 2)
+    # Within an area: best standing first; events without an entry last.
+    assert [e['name'] for e in sprints['events']] == ['200 Meters', '100 Meters', '400 Meters']
+    assert sprints['events'][-1]['entered'] is False
+    # Areas with no entry at all sort after every entered area.
+    assert not out['areas'][-1]['entered']
+    assert service._strengths({}, [], 1, 'Boys', set()) is None
+
+
+def test_strengths_add_up_points_by_round():
+    rank_rows = [{'school_id': 1, 'rank': 1, 'groups': {'Sprints': 60.0}, 'events': {'100 Meters': 40.0}}]
+    summary = {'rank': {'rank': 1}, 'ranked_schools': 1,
+               'sectional_team': {'points_by_event': {'100 Meters': 10.0, '200 Meters': 4.5, 'Discus': 8.0}},
+               'regional_team': {'points_by_event': {'200 Meters': 2.0}}, 'state_team': None}
+    out = service._strengths(summary, rank_rows, 1, 'Boys', {'100 Meters', '200 Meters'})
+    sprints = next(a for a in out['areas'] if a['name'] == 'Sprints')
+    assert sprints['points'] == {'Sectional': 14.5, 'Regional': 2.0, 'State': 0}
+    hundred = next(e for e in sprints['events'] if e['name'] == '100 Meters')
+    assert hundred['points'] == {'Sectional': 10.0, 'Regional': 0, 'State': 0}
+
+
+def test_program_ranking_is_a_hypothetical_statewide_meet(app):
+    """The ranking does what the school page says: with N marks in an event,
+    1st earns N/N and last 1/N; a team scores its best two athletes per event
+    and its relay; its score is the sum, and the most points ranks 1st."""
+    from app.queries import program_rankings as pr
+    assert pr._place_points(1, 4) == 1 and pr._place_points(4, 4) == 0.25 and pr._place_points(None, 4) == 0
+    pr._build_statewide_program_rankings.cache_clear()
+    table = pr._build_statewide_program_rankings('Boys', 2024)
+    assert table['leaderboard']
+    for row in table['leaderboard']:
+        for ev in row['event_scores']:
+            relay = ev['event'] in ('4 x 100 Relay', '4 x 400 Relay', '4 x 800 Relay')
+            assert len(ev['slots']) == (1 if relay else 2)
+            for slot in ev['slots']:
+                rank = slot['statewide_rank']
+                expected = (ev['total_marks'] - rank + 1) / ev['total_marks'] if rank else 0
+                assert slot['statewide_score'] == pytest.approx(expected, abs=1e-4)
+            assert ev['event_score'] == pytest.approx(sum(s['statewide_score'] for s in ev['slots']), abs=1e-3)
+        assert row['composite_score'] == pytest.approx(sum(e['event_score'] for e in row['event_scores']), abs=1e-3)
+        for group, total in row['group_scores'].items():
+            assert total == pytest.approx(sum(e['event_score'] for e in row['event_scores'] if e['group'] == group), abs=1e-3)
+    scores = [r['composite_score'] for r in table['leaderboard']]
+    ranks = [r['rank'] for r in table['leaderboard']]
+    assert all(ranks[i] == 1 + sum(1 for s in scores if s > scores[i]) for i in range(len(scores)))

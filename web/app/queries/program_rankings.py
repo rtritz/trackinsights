@@ -40,12 +40,24 @@ from .school_dashboard import (
 
 
 
-def _normalize_rank_to_score(rank: Optional[int], total_marks: int) -> float:
+# How a program is ranked -- a hypothetical statewide meet. This is the
+# explanation on the school page ("How the ranking works"); keep the two in step.
+#
+#   * Every athlete and relay is entered with their best playoff mark of the
+#     season (any round, prelims included).
+#   * In each event, with N marks statewide, 1st place earns N/N = 1 point,
+#     2nd earns (N-1)/N, ... and last earns 1/N. Ties share the higher place.
+#   * A team scores its best two athletes in each individual event and its
+#     relay in each relay -- every entry counts the same. An entry with no
+#     mark scores 0.
+#   * Team score = the sum of those points; the most points ranks 1st. Event
+#     area and event scores are the same sum over just those events.
+
+def _place_points(rank: Optional[int], total_marks: int) -> float:
+    """Points for finishing `rank` of `total_marks`: N/N for 1st down to 1/N for last."""
     if rank is None or total_marks <= 0:
         return 0.0
-    if total_marks == 1:
-        return 100.0
-    return round(((total_marks - rank) / (total_marks - 1)) * 100, 1)
+    return (total_marks - rank + 1) / total_marks
 
 @lru_cache(maxsize=32)
 def _build_statewide_program_rankings(gender: str, year: int):
@@ -178,7 +190,7 @@ def _build_statewide_program_rankings(gender: str, year: int):
             if event_name in relay_events:
                 relay_ranked = relay_rank_lookup.get((event_name, school_id_value))
                 total_marks = len(relay_event_rows.get(event_name, []))
-                event_score = _normalize_rank_to_score(relay_ranked.get("rank"), total_marks) if relay_ranked else 0.0
+                event_score = round(_place_points(relay_ranked.get("rank"), total_marks), 4) if relay_ranked else 0.0
                 event_payload = {
                     "event": event_name,
                     "group": group_name,
@@ -214,7 +226,7 @@ def _build_statewide_program_rankings(gender: str, year: int):
                 total_marks = len(event_school_rows.get(event_name, []))
                 for item in sorted_entries:
                     ranked_row = event_rank_lookup.get((event_name, item["athlete_id"]))
-                    score = _normalize_rank_to_score(ranked_row.get("rank"), total_marks) if ranked_row else 0.0
+                    score = _place_points(ranked_row.get("rank"), total_marks) if ranked_row else 0.0
                     slots.append(
                         {
                             "entry_type": "individual",
@@ -236,7 +248,7 @@ def _build_statewide_program_rankings(gender: str, year: int):
                             "statewide_score": 0.0,
                         }
                     )
-                event_score = round(sum(slot["statewide_score"] for slot in slots) / 2, 1)
+                event_score = round(sum(slot["statewide_score"] for slot in slots), 4)
                 event_payload = {
                     "event": event_name,
                     "group": group_name,
@@ -248,9 +260,9 @@ def _build_statewide_program_rankings(gender: str, year: int):
             group_accumulator.setdefault(group_name, []).append(event_payload["event_score"])
             event_results.append(event_payload)
 
-        composite_score = round(sum(item["event_score"] for item in event_results) / len(events), 1) if events else 0.0
+        composite_score = round(sum(item["event_score"] for item in event_results), 4)
         group_scores = {
-            group_name: round(sum(values) / len(values), 1)
+            group_name: round(sum(values), 4)
             for group_name, values in group_accumulator.items()
             if values
         }

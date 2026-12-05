@@ -208,15 +208,48 @@ def hypothetical_result_detail():
     )
 
 
+@main_bp.route('/meets')
+def meets_page():
+    """One season's tournament for one gender: State, then each Regional with
+    the Sectionals that feed it. ?season=2026&gender=girls picks the view."""
+    from ..queries.meet_results import GENDER_SLUGS, meet_seasons, meets_index
+
+    seasons = meet_seasons()
+    season = request.args.get('season', type=int)
+    if season not in seasons:
+        season = seasons[0] if seasons else None
+    gender = GENDER_SLUGS.get((request.args.get('gender') or '').lower(), 'Boys')
+    index = meets_index(season, gender) if season else None
+    return render_template('meets.html', index=index, seasons=seasons, season=season, gender=gender)
+
+
+@main_bp.route('/meets/<int:year>/<gender>/<meet_type>/<int:num>')
+def meet_page(year, gender, meet_type, num):
+    """One meet: team scores, then results event by event."""
+    from flask import abort
+    from ..queries.meet_results import GENDER_SLUGS, TYPE_SLUGS, meet_detail, meets_index
+
+    gender_name = GENDER_SLUGS.get(gender.lower())
+    type_name = TYPE_SLUGS.get(meet_type.lower())
+    if not gender_name or not type_name:
+        abort(404)
+    detail = meet_detail(year, gender_name, type_name, num)
+    if detail is None:
+        abort(404)
+    # The season's bracket feeds the title's meet switcher.
+    return render_template('meet.html', d=detail, index=meets_index(year, gender_name))
+
+
 @main_bp.route('/school-dashboard/<int:school_id>')
 @main_bp.route('/school-dashboard/<int:school_id>/<gender>/<season>')
 def school_dashboard(school_id, gender=None, season=None):
     from flask import abort
     from ..services.school_page import page_html
+    from ..services.school_story import season_story
 
     def render(payload, charts):
         return render_template('school-page.html', payload=payload, school_id=school_id,
-                               chart_events=charts)
+                               chart_events=charts, story=season_story(payload))
 
     try:
         # The finished page, cached (compressed) until Track.db or the rankings

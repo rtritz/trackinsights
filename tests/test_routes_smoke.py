@@ -27,6 +27,9 @@ PARAMS = {
     'event_name': '100 Meters',
     'gender': 'Boys',
     'season': '2024',
+    'year': 2024,
+    'meet_type': 'sectional',
+    'num': 1,
 }
 
 # Query strings for routes that need them. Supplying real arguments exercises

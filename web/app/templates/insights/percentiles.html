@@ -1,129 +1,71 @@
 {% extends 'base.html' %}
 
 {% block title %}Track & Field Percentiles - Track Insights{% endblock %}
-{% block meta_description %}Query percentile rankings for Indiana high school track and field events. See where any performance falls across all sectionals, regionals, and state meets.{% endblock %}
+{% block meta_description %}How fast, high or far Indiana high school athletes need to go to rank in every track and field event, for boys and girls, by grade and by meet.{% endblock %}
 
 {% block content %}
-<div class="min-h-screen bg-white pt-20 sm:pt-24 pb-5 px-3 sm:px-6">
-  <div class="relative max-w-6xl mx-auto">
-    <div
-      class="absolute inset-0 -z-10 mx-0 sm:mx-[-40px] rounded-[48px] bg-gradient-to-b from-primary/5 via-transparent to-base-200/40 blur-3xl opacity-80 pointer-events-none">
-    </div>
-    <div class="relative space-y-8">
-      <header class="text-center space-y-4">
-        <h1 class="font-impact italic text-4xl sm:text-5xl text-primary">
-          Query: Track & Field Percentiles
-        </h1>
-
+{# Sections -- Track, Field, Relays -- each open with a gray band that names
+   the section and carries the column labels (Top 75% .. Top 5%), so the labels
+   sit right above the numbers wherever you are in the table.
+   One table, with its controls in its own header bar: a Boys/Girls switch
+   where the table names its gender, the scope beside it, and a Grade
+   dropdown and print icon on the right. Grade is the one filter: "is this
+   good for a freshman?" is the common second question, and every grade has
+   plenty of marks. (A meet-type filter added little -- Sectional matched the
+   full pool -- and grade x meet ran too thin to report.) The 75th is about
+   what it takes to reach Regionals, the 95th about State. #}
+<style>
+  @media print {
+    nav, footer, .no-print { display: none !important; }
+    .print-sheet { padding-top: 0 !important; }
+    #table-card { box-shadow: none !important; border: 0 !important; }
+    #pct-table tr { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+<div class="print-sheet min-h-screen bg-white pt-20 sm:pt-24 pb-10 px-3 sm:px-6">
+  <div class="relative max-w-2xl mx-auto">
+    <div class="no-print absolute inset-0 -z-10 mx-0 sm:mx-[-40px] rounded-[48px] bg-gradient-to-b from-primary/5 via-transparent to-base-200/40 blur-3xl opacity-80 pointer-events-none"></div>
+    <div class="relative space-y-6">
+      <header class="no-print text-center space-y-2">
+        <h1 class="font-impact italic text-4xl sm:text-5xl text-primary">Percentiles</h1>
+        <p class="text-sm sm:text-base text-base-content/70 sm:-mx-16 lg:whitespace-nowrap">Across all grades, a Top 25% mark is roughly a Regional qualifier and a Top 5% mark a State qualifier.</p>
       </header>
 
-      <div class="rounded-[32px] bg-white/90 ring-1 ring-base-200 shadow-[0_25px_70px_rgba(15,23,42,0.08)] p-4 sm:p-6">
-        <div class="flex flex-wrap lg:flex-nowrap gap-6 items-stretch">
-          <section
-            class="bg-white border border-base-200/80 rounded-2xl shadow-lg shadow-base-300/40 w-full lg:w-[22rem] xl:w-[24rem] shrink-0 flex flex-col">
-            <div class="gap-0 p-4 flex-1 flex flex-col" id="percentile-filter-card">
-              <div class="flex items-center justify-between">
-                <div></div>
-                <button type="button" id="clear-all" class="btn btn-ghost btn-sm text-sm">Reset filters</button>
-              </div>
-
-              <fieldset class="space-y-2">
-                <legend class="sr-only">Events</legend>
-                <div class="flex items-center justify-between text-[11px] uppercase tracking-wide text-gray-500">
-                  <span>Events</span>
-                </div>
-                <div id="event-chip-group" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5"></div>
-              </fieldset>
-
-              <fieldset class="space-y-2">
-                <legend class="sr-only">Meet types</legend>
-                <div class="flex items-center justify-between text-[11px] uppercase tracking-wide text-gray-500">
-                  <span class="mt-3">Meet Types</span>
-                </div>
-                <div id="meet-chip-group" class="flex flex-wrap gap-1.5"></div>
-              </fieldset>
-
-              <fieldset class="space-y-2">
-                <legend class="sr-only">Grade levels</legend>
-                <div class="flex items-center justify-between text-[11px] uppercase tracking-wide text-gray-500">
-                  <span class="mt-3">Grade Levels</span>
-                </div>
-                <div id="grade-chip-group" class="flex flex-wrap gap-1.5"></div>
-              </fieldset>
-
-              <fieldset class="space-y-2">
-                <legend class="sr-only">Seasons</legend>
-                <div class="flex items-center justify-between text-[11px] uppercase tracking-wide text-gray-500">
-                  <span class="mt-3">Seasons</span>
-                </div>
-                <div id="year-chip-group" class="flex flex-wrap gap-1.5"></div>
-              </fieldset>
-
-              <div class="mt-auto pt-4">
-                <a href="{{ url_for('static', filename='reports/percentiles_by10_readable.pdf') }}" download="TrackInsights_Percentiles_Summary.pdf" class="btn btn-primary w-full">
-                  <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                  Download Summary PDF
-                </a>
-              </div>
+      <section id="table-card" class="bg-white border border-base-200/80 rounded-2xl shadow-xl shadow-base-300/30">
+        <div class="p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <div id="gender-group" class="no-print inline-flex items-center rounded-lg border border-base-300 bg-base-200/60 p-0.5" role="group" aria-label="Gender"></div>
+              <h2 class="text-lg font-semibold text-base-content"><span id="gender-title" class="hidden print:inline">Boys</span><span id="scope" class="text-sm font-normal text-base-content/55"></span></h2>
             </div>
-          </section>
-
-          <section
-            class="bg-white border border-base-200/80 rounded-2xl shadow-xl shadow-base-300/30 min-h-[520px] flex-1 min-w-0 lg:max-w-[48rem] flex flex-col">
-            <div class="space-y-4 p-4 flex-1 flex flex-col">
-              <div class="flex flex-wrap items-center justify-between gap-3 text-sm text-gray-600">
-                <div id="results-summary" class="hidden">Select an event to view percentiles…</div>
-                <button type="button" id="copy-query" class="btn btn-xs btn-outline">Copy query URL</button>
-              </div>
-
-              <div id="results-error" class="hidden alert alert-error">
-                <span id="results-error-message">Something went wrong.</span>
-              </div>
-
-              <div class="relative flex-1 flex flex-col">
-                <div id="results-loading" class="hidden absolute inset-0 bg-white/80 z-10">
-                  <div class="flex flex-col items-center justify-center h-full text-center">
-                    <span class="loading loading-spinner loading-lg text-primary"></span>
-                    <p class="mt-3 text-sm text-gray-500">Crunching numbers…</p>
-                  </div>
-                </div>
-                <div class="overflow-x-auto overflow-y-auto max-h-[25rem] border border-base-200 rounded-lg flex-1">
-                  <table class="table text-sm bg-white">
-                    <thead id="results-head"></thead>
-                    <tbody id="results-body"></tbody>
-                  </table>
-                </div>
-                <div id="sample-size-display" class="hidden mt-3 p-3 bg-base-100 border border-base-200 rounded-lg">
-                  <p class="text-sm text-gray-600 font-medium">Sample Size</p>
-                  <div id="sample-size-content" class="text-sm text-gray-500 mt-1"></div>
-                </div>
-                <div class="mt-4 space-y-2">
-                  <div class="flex items-center justify-between text-[11px] uppercase tracking-wide text-gray-500">
-                    <span>Percentile Granularity</span>
-                    <span id="percentile-slider-value" class="text-sm font-semibold text-primary">Every 25%</span>
-                  </div>
-                  <input type="range" id="percentile-slider" min="0" max="5" step="1" value="3"
-                    class="range range-primary range-xs w-full" aria-label="Percentile granularity selector"
-                    draggable="false">
-                  <div class="flex justify-between text-[11px] text-gray-500 font-medium w-full">
-                    <span>1%</span>
-                    <span>5%</span>
-                    <span>10%</span>
-                    <span>25%</span>
-                    <span>33%</span>
-                    <span>50%</span>
-                  </div>
-                </div>
-                <p id="results-status" class="text-[12px] text-gray-500 mt-3">
-                  Filters update automatically. Boys and Girls are compared side-by-side.
-                </p>
-              </div>
+            <div class="no-print flex items-center gap-2">
+              <label for="view-select" class="text-sm text-base-content/60">Grade</label>
+              <select id="view-select" class="select select-bordered select-sm w-36 bg-white focus:border-primary focus:outline-none focus-visible:outline-none">
+                <option value="">All grades</option>
+                <option value="grade:FR">Freshmen</option>
+                <option value="grade:SO">Sophomores</option>
+                <option value="grade:JR">Juniors</option>
+                <option value="grade:SR">Seniors</option>
+              </select>
+              <button type="button" id="export-btn" class="shrink-0 rounded-md p-1.5 text-base-content/45 transition hover:bg-base-200 hover:text-base-content" aria-label="Download as a spreadsheet (CSV)" title="Download as a spreadsheet (CSV)">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+              </button>
+              <button type="button" id="print-btn" class="shrink-0 rounded-md p-1.5 text-base-content/45 transition hover:bg-base-200 hover:text-base-content" aria-label="Print table" title="Print table">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>
+              </button>
             </div>
-          </section>
+          </div>
+
+          <div id="results-error" class="hidden alert alert-error text-sm"><span id="results-error-message"></span></div>
+
+          <div class="overflow-x-auto rounded-lg">
+            <table id="pct-table" class="table table-sm w-full table-fixed bg-white tabular-nums [&_tbody_tr]:border-base-200/70 [&_td]:py-1.5 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4">
+              <colgroup><col class="w-32 sm:w-36"><col><col><col><col></colgroup>
+              <tbody id="pct-body"></tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      </section>
     </div>
   </div>
 </div>

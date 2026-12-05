@@ -1,0 +1,24 @@
+{# The top three teams of a meet, shared by the Meets page (State Finals card)
+   and every meet page (Team Scores) so they always match.
+
+   Information, not buttons: each place sits in a slot with a faint darker
+   background that marks where one team ends and the next begins (no border,
+   no shadow, no hover). Only the school -- logo and name -- is a link, to its
+   season page. The champion's place is red. Points sit at the slot's right.
+
+   teams: rows with rank, school_id, name, logo, points. #}
+{% macro podium(teams, gender, season) %}
+<ol class="grid gap-2 sm:grid-cols-3">
+  {% for t in teams[:3] %}
+  {% set champ = t.rank == 1 and t.points > 0 %}
+  <li class="flex min-w-0 items-center gap-2.5 rounded-lg bg-base-content/[0.045] px-3 py-2">
+    <span class="w-8 shrink-0 text-xs font-bold tabular-nums {{ 'text-primary' if champ else 'text-base-content/55' }}">{{ t.rank | ordinal }}</span>
+    <a href="{{ url_for('main.school_dashboard', school_id=t.school_id, gender=gender, season=season) }}" class="group/school flex min-w-0 flex-1 items-center gap-2.5">
+      {% if t.logo %}<img src="{{ t.logo }}" alt="" class="h-7 w-7 shrink-0 object-contain" loading="lazy">{% endif %}
+      <span class="min-w-0 truncate text-sm font-semibold text-base-content transition group-hover/school:text-primary group-hover/school:underline">{{ t.name }}</span>
+    </a>
+    <span class="shrink-0 text-sm tabular-nums text-base-content/60">{{ '%g' % t.points }} pts</span>
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}

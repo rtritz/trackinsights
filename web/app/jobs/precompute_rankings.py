@@ -93,15 +93,20 @@ def build_rankings(gender, season):
         'title': 'Statewide Program Rankings',
         'subtitle': '%s %s \u2014 %d ranked programs' % (
             gender, year, len(table['leaderboard'])),
-        'columns': ['Rank', 'School', 'Composite', 'Enrollment'],
+        'columns': ['Rank', 'School', 'Points', 'Enrollment'],
         'rows': [
             {
                 'rank': row['rank'],
                 'school_id': row['school_id'],
                 'name': row['school_name'],
-                'value': round(row['composite_score'], 1)
+                'value': round(row['composite_score'], 2)
                 if isinstance(row.get('composite_score'), (int, float)) else None,
                 'enrollment': enrollments.get(row['school_id']),
+                # Points per event area (Sprints, Distance, ...), scored like
+                # the team score: the school page ranks each area from these.
+                'groups': row.get('group_scores') or {},
+                # And per event, for the drill-down beneath each area.
+                'events': {e['event']: e['event_score'] for e in row.get('event_scores') or []},
             }
             for row in table['leaderboard']
         ],

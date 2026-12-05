@@ -15,6 +15,16 @@
         });
     });
 
+    // Info icons (e.g. "How the ranking works"): show or hide their panel.
+    root.querySelectorAll('[data-toggle-panel]').forEach(btn => {
+        const panel = document.getElementById(btn.dataset.togglePanel);
+        if (!panel) return;
+        btn.addEventListener('click', () => {
+            panel.hidden = !panel.hidden;
+            btn.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+        });
+    });
+
     // Results tables: the pinned name column shows its edge only while the
     // table is scrolled sideways (phones), when marks slide under the names.
     root.querySelectorAll('[data-scroll-edge]').forEach(box => {
@@ -35,11 +45,37 @@
         });
     });
 
-    // Stage and outlook cards open their server-rendered list.
+    // A two-way switch inside a dialog (Qualifiers / Team scores).
+    function selectTab(container, key) {
+        const buttons = Array.from(container.querySelectorAll('[data-tab]'));
+        const panels = Array.from(container.querySelectorAll('[data-tab-panel]'));
+        if (!panels.some(panel => panel.dataset.tabPanel === key)) key = panels.length ? panels[0].dataset.tabPanel : key;
+        buttons.forEach(button => {
+            const on = button.dataset.tab === key;
+            button.setAttribute('aria-pressed', String(on));
+            ['bg-white', 'font-semibold', 'text-primary', 'shadow-sm'].forEach(c => button.classList.toggle(c, on));
+            ['font-medium', 'text-base-content/60', 'hover:text-base-content'].forEach(c => button.classList.toggle(c, !on));
+        });
+        panels.forEach(panel => { panel.hidden = panel.dataset.tabPanel !== key; });
+        // Team scores: bring this team's row into view.
+        const own = container.querySelector(`[data-tab-panel="${key}"] [data-own-row]`);
+        if (own) own.scrollIntoView({ block: 'center' });
+    }
+    root.querySelectorAll('[data-tabs]').forEach(container => {
+        container.querySelectorAll('[data-tab]').forEach(button => {
+            button.addEventListener('click', () => selectTab(container, button.dataset.tab));
+        });
+    });
+
+    // Stage and outlook cards open their server-rendered list; data-open-tab
+    // picks the dialog's tab (the list itself by default).
     root.querySelectorAll('[data-open-list]').forEach(card => {
         card.addEventListener('click', () => {
             const dialog = document.getElementById(card.dataset.openList);
-            if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
+            if (!dialog || typeof dialog.showModal !== 'function') return;
+            dialog.showModal();
+            const tabs = dialog.querySelector('[data-tabs]');
+            if (tabs) selectTab(tabs, card.dataset.openTab || 'list');
         });
     });
 
@@ -96,17 +132,21 @@
         return n + (['th', 'st', 'nd', 'rd'][(v - 20) % 10] || ['th', 'st', 'nd', 'rd'][v] || 'th');
     }
 
-    // "all" ranks against every program; "group" against same-size schools.
+    // "all" ranks against every program; "group" against same-size schools;
+    // "sectional" plots the team's finish at its Sectional.
     let standingScope = 'all';
 
     function drawStanding() {
         if (!standingBox || !standing.length) return;
         const grouped = standingScope === 'group';
-        // Each season on the chosen scale; seasons without a size-group rank drop out.
+        const sectional = standingScope === 'sectional';
+        // Each season on the chosen scale; seasons without that rank drop out.
         const series = standing
             .map(pt => grouped
                 ? (pt.g_rank && pt.g_of ? { ...pt, shownRank: pt.g_rank, shownOf: pt.g_of, p: 1 - (pt.g_rank - 1) / pt.g_of } : null)
-                : { ...pt, shownRank: pt.rank, shownOf: pt.of })
+                : sectional
+                    ? (pt.s_rank && pt.s_of ? { ...pt, shownRank: pt.s_rank, shownOf: pt.s_of, p: 1 - (pt.s_rank - 1) / pt.s_of } : null)
+                    : (pt.rank && pt.of ? { ...pt, shownRank: pt.rank, shownOf: pt.of } : null))
             .filter(Boolean);
         if (!series.length) { standingBox.replaceChildren(); return; }
         const NS = 'http://www.w3.org/2000/svg';
@@ -124,18 +164,21 @@
         const inset = Math.min(56, plotW / 8);   // keeps end labels off the axis text
         const n = series.length;
         const x = i => left + (n === 1 ? plotW / 2 : inset + i * (plotW - 2 * inset) / (n - 1));
+        // One frame in every view (All / size group / Sectional): Best at the
+        // top, Last at the bottom, halves shaded -- toggling never rescales.
         const y = p => top + (1 - p) * plotH;
         const svg = el('svg', { viewBox: `0 0 ${width} ${height}`, width, height, class: 'block text-base-content', 'font-size': 12, role: 'img', 'aria-label': 'Team rank by season' });
         // Two halves, shaded, so "which half of the state?" reads at a glance:
         // a faint maroon top half and a faint grey bottom half, labelled at the right.
+        const zoneLabel = (label, p, color, opacity) =>
+            svg.append(el('text', { x: width - right + 10, y: y(p) + 4, fill: color, 'fill-opacity': opacity, 'font-size': 10, 'font-weight': 700, 'letter-spacing': '0.06em' }, label.toUpperCase()));
         svg.append(el('rect', { x: left, y: y(1), width: plotW, height: y(0.5) - y(1), fill: 'var(--color-primary)', 'fill-opacity': 0.05 }));
         svg.append(el('rect', { x: left, y: y(0.5), width: plotW, height: y(0) - y(0.5), fill: 'currentColor', 'fill-opacity': 0.035 }));
-        [['Top half', 0.75, 'var(--color-primary)', 0.6], ['Bottom half', 0.25, 'currentColor', 0.45]].forEach(([label, p, color, opacity]) => {
-            svg.append(el('text', { x: width - right + 10, y: y(p) + 4, fill: color, 'fill-opacity': opacity, 'font-size': 10, 'font-weight': 700, 'letter-spacing': '0.06em' }, label.toUpperCase()));
-        });
+        zoneLabel('Top half', 0.75, 'var(--color-primary)', 0.6);
+        zoneLabel('Bottom half', 0.25, 'currentColor', 0.45);
         // Plain words: best, the median (where the halves meet), last.
-        [[1, 'Best'], [0.5, 'Median'], [0, 'Last']].forEach(([p, label]) => {
-            svg.append(el('line', { x1: left, x2: width - right, y1: y(p), y2: y(p), stroke: 'currentColor', 'stroke-opacity': p === 0 ? 0.25 : (p === 0.5 ? 0.22 : 0.08) }));
+        [[1, 'Best'], [0.5, 'Median'], [0, 'Last']].forEach(([p, label], i) => {
+            svg.append(el('line', { x1: left, x2: width - right, y1: y(p), y2: y(p), stroke: 'currentColor', 'stroke-opacity': i === 2 ? 0.25 : (i === 1 ? 0.22 : 0.08) }));
             if (label) svg.append(el('text', { x: left - 12, y: y(p) + 4, 'text-anchor': 'end', fill: 'currentColor', 'fill-opacity': 0.5 }, label));
         });
         // Top half: "Top X%". Bottom half: "Bottom X%" (the share ranked at or below it).
@@ -149,7 +192,9 @@
             const g = el('g', {});
             g.append(el('title', {}, grouped
                 ? `${pt.year}: ${ordinal(pt.shownRank)} of ${pt.shownOf} ${pt.group} schools (${standingLabel(pt).toLowerCase()}) · ${ordinal(pt.rank)} of ${pt.of} overall`
-                : `${pt.year}: ${ordinal(pt.rank)} of ${pt.of} programs (${standingLabel(pt).toLowerCase()})`));
+                : sectional
+                    ? `${pt.year}: ${ordinal(pt.s_rank)} of ${pt.s_of} at Sectionals${pt.s_pts != null ? ` · ${pt.s_pts} pts` : ''}`
+                    : `${pt.year}: ${ordinal(pt.rank)} of ${pt.of} programs (${standingLabel(pt).toLowerCase()})`));
             g.append(el('circle', { cx: pt.cx, cy: pt.cy, r: 4.5, fill: '#fff', stroke: 'var(--color-primary)', 'stroke-width': 2.5 }));
             // The rank only; the shaded halves give the standing, the tooltip the
             // exact share. Below the point when it is near the top.
@@ -176,6 +221,11 @@
                 other.setAttribute('aria-pressed', String(on));
                 ['bg-white', 'font-semibold', 'text-primary', 'shadow-sm'].forEach(c => other.classList.toggle(c, on));
                 ['font-medium', 'text-base-content/60'].forEach(c => other.classList.toggle(c, !on));
+            });
+            // The size-group note explains that button except on the Sectional
+            // view, which has its own note.
+            root.querySelectorAll('[data-standing-note]').forEach(note => {
+                note.hidden = note.dataset.standingNote === 'sectional' ? standingScope !== 'sectional' : standingScope === 'sectional';
             });
             drawStanding();
         });
@@ -289,6 +339,15 @@
         });
     }
     buttons.forEach(button => button.addEventListener('click', () => selectEvent(Number(button.dataset.eventIndex))));
+    // Events in the Close Calls list open that event, as its picker button does.
+    root.querySelectorAll('[data-jump-event]').forEach(link => link.addEventListener('click', () => {
+        const index = Number(link.dataset.jumpEvent);
+        const dialog = link.closest('dialog');
+        if (dialog) dialog.close();
+        selectEvent(index);
+        const picker = buttons.find(button => Number(button.dataset.eventIndex) === index);
+        if (picker) picker.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }));
     const initial = buttons.find(button => button.getAttribute('aria-pressed') === 'true');
     if (initial) selectEvent(Number(initial.dataset.eventIndex));
 

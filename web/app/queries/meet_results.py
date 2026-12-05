@@ -1,0 +1,296 @@
+"""Meet results: the Meets index (one season's tournament) and one meet's page.
+
+The index is laid out as the tournament runs: State, then each Regional with
+the Sectionals that feed it. The feed is not stored anywhere, so it is read
+from the results -- a Sectional feeds the Regional where most of its schools
+competed next. Every season so far has 32 Sectionals, 8 Regionals and one
+State, but nothing here assumes those counts; the meets come from the table.
+
+Team scores use the same rules as the rest of the site (see
+``meets._compute_team_scores_for_meet``): Sectional/Regional score the top 8
+(10-8-6-5-4-3-2-1), State the top 9 (10-8-7-6-5-4-3-2-1), and ties split the
+points of the places they cover. Here they are computed for a whole season in
+one pass, because the index needs every meet's winner at once.
+"""
+
+from collections import Counter, defaultdict
+from typing import Any, Dict, List, Optional
+
+from sqlalchemy import text as sqlalchemy_text
+
+from .. import db
+from common.const import CONST
+
+from .formatting import _format_result_display, _ordinal
+from .shared import (
+    _PLACE_POINTS,
+    _STATE_PLACE_POINTS,
+    _display_sectional_host,
+    _is_valid_postseason_mark,
+    _schools_with_logos,
+)
+from .meets import _available_meet_years
+from ..jobs.precompute_rankings import _person_name
+
+
+GENDER_SLUGS = {'boys': 'Boys', 'girls': 'Girls'}
+TYPE_SLUGS = {'sectional': 'Sectional', 'regional': 'Regional', 'state': 'State'}
+TYPE_ORDER = {'State': 0, 'Regional': 1, 'Sectional': 2}
+
+# One fixed order, the same as the percentiles page. Short hurdles differ by
+# gender; whichever exists for the meet is shown.
+EVENT_ORDER = [
+    '100 Meters', '200 Meters', '400 Meters', '800 Meters', '1600 Meters', '3200 Meters',
+    '100 Hurdles', '110 Hurdles', '300 Hurdles',
+    '4 x 100 Relay', '4 x 400 Relay', '4 x 800 Relay',
+    'High Jump', 'Long Jump', 'Pole Vault', 'Shot Put', 'Discus',
+]
+EVENT_LABELS = {
+    '100 Meters': '100m', '200 Meters': '200m', '400 Meters': '400m', '800 Meters': '800m',
+    '1600 Meters': '1600m', '3200 Meters': '3200m', '100 Hurdles': '100m Hurdles',
+    '110 Hurdles': '110m Hurdles', '300 Hurdles': '300m Hurdles', '4 x 100 Relay': '4x100 Relay',
+    '4 x 400 Relay': '4x400 Relay', '4 x 800 Relay': '4x800 Relay',
+}
+
+
+def meet_title(meet_type: str, meet_num: Optional[int]) -> str:
+    return 'State Finals' if meet_type == 'State' else f'{meet_type} {meet_num}'
+
+
+def meet_slug(meet) -> Dict[str, Any]:
+    """url_for arguments for a meet row: year, gender, meet_type, num."""
+    return dict(year=meet['year'], gender=meet['gender'].lower(),
+                meet_type=meet['meet_type'].lower(), num=meet['meet_num'])
+
+
+def _logo(school_id) -> Optional[str]:
+    if school_id in _schools_with_logos():
+        return f"/static/{CONST.SCHOOL_LOGO_STATIC_SUBDIR}/{school_id}.{CONST.SCHOOL_LOGO_EXT}"
+    return None
+
+
+def _rows(sql, **params):
+    return [dict(r._mapping) for r in db.session.execute(sqlalchemy_text(sql), params)]
+
+
+def _season_meets(year: int, gender: str) -> List[Dict[str, Any]]:
+    meets = _rows("select meet_id, host, meet_type, meet_num, gender, year from meet "
+                  "where year = :year and gender = :gender", year=year, gender=gender)
+    for m in meets:
+        m['host'] = (_display_sectional_host(m['host'], m['meet_num'], year, gender)
+                     if m['meet_type'] == 'Sectional' else (m['host'] or '').strip())
+        if m['host'].upper().startswith('IHSAA'):
+            m['host'] = ''   # "IHSAA Boys State Championships" names the meet, not a host
+        m['title'] = meet_title(m['meet_type'], m['meet_num'])
+    return sorted(meets, key=lambda m: (TYPE_ORDER.get(m['meet_type'], 9), m['meet_num'] or 0))
+
+
+def _placements(meet_ids):
+    """(meet_id, school_id, event, place) for every scoring-range finish."""
+    if not meet_ids:
+        return []
+    ids = ','.join(str(int(i)) for i in meet_ids)
+    individual = _rows(
+        f"select ar.meet_id, a.school_id, ar.event, ar.place from athlete_result ar "
+        f"join athlete a on a.athlete_id = ar.athlete_id "
+        f"where ar.meet_id in ({ids}) and ar.result_type = 'Final' and ar.place between 1 and 9")
+    relays = _rows(
+        f"select meet_id, school_id, event, place from relay_result "
+        f"where meet_id in ({ids}) and place between 1 and 9")
+    return individual + relays
+
+
+def _participants(meet_ids):
+    """{meet_id: {school_id, ...}} -- every school with an entry."""
+    out = defaultdict(set)
+    if not meet_ids:
+        return out
+    ids = ','.join(str(int(i)) for i in meet_ids)
+    for r in _rows(f"select distinct ar.meet_id, a.school_id from athlete_result ar "
+                   f"join athlete a on a.athlete_id = ar.athlete_id where ar.meet_id in ({ids}) "
+                   f"union select distinct meet_id, school_id from relay_result where meet_id in ({ids})"):
+        out[r['meet_id']].add(r['school_id'])
+    return out
+
+
+def _team_scores(meets, participants, names) -> Dict[int, List[Dict[str, Any]]]:
+    """{meet_id: [{school_id, name, points, rank, logo}, ...]} best first.
+
+    Ties in the team standings share a rank (two teams on 52 are both 3rd)."""
+    types = {m['meet_id']: m['meet_type'] for m in meets}
+    by_event = defaultdict(lambda: defaultdict(list))   # (meet, event) -> place -> [school]
+    for p in _placements(list(types)):
+        by_event[(p['meet_id'], p['event'])][p['place']].append(p['school_id'])
+
+    points = defaultdict(lambda: defaultdict(float))
+    for (meet_id, _event), by_place in by_event.items():
+        table = _STATE_PLACE_POINTS if types[meet_id] == 'State' else _PLACE_POINTS
+        for place, schools in by_place.items():
+            slots = [n for n in range(place, place + len(schools)) if n in table]
+            share = sum(table[n] for n in slots) / len(schools) if slots else 0
+            for school_id in schools:
+                points[meet_id][school_id] += share
+
+    out = {}
+    for m in meets:
+        meet_id = m['meet_id']
+        teams = sorted(participants.get(meet_id, ()),
+                       key=lambda s: (-points[meet_id].get(s, 0), names.get(s, '')))
+        ranked, last, last_rank = [], None, 0
+        for i, school_id in enumerate(teams, start=1):
+            pts = round(points[meet_id].get(school_id, 0), 1)
+            rank = last_rank if pts == last else i
+            last, last_rank = pts, rank
+            ranked.append(dict(school_id=school_id, name=names.get(school_id, ''), points=pts,
+                               rank=rank, tied=False, logo=_logo(school_id)))
+        counts = Counter(t['rank'] for t in ranked)
+        for t in ranked:
+            t['tied'] = counts[t['rank']] > 1
+        out[meet_id] = ranked
+    return out
+
+
+def _school_names(school_ids):
+    if not school_ids:
+        return {}
+    ids = ','.join(str(int(i)) for i in school_ids)
+    return {r['school_id']: r['school_name'] for r in
+            _rows(f"select school_id, school_name from school where school_id in ({ids})")}
+
+
+def _feeds(meets, participants) -> Dict[int, Optional[int]]:
+    """{meet_id: meet_id of the next round} -- the next-round meet that most of
+    this meet's schools also entered. State has no next round."""
+    next_type = {'Sectional': 'Regional', 'Regional': 'State'}
+    out = {}
+    for m in meets:
+        nxt = next_type.get(m['meet_type'])
+        candidates = [c for c in meets if c['meet_type'] == nxt]
+        mine = participants.get(m['meet_id'], set())
+        best = max(candidates, key=lambda c: (len(mine & participants.get(c['meet_id'], set())),
+                                              -(c['meet_num'] or 0)), default=None)
+        out[m['meet_id']] = best['meet_id'] if best and mine & participants.get(best['meet_id'], set()) else None
+    return out
+
+
+def _season(year: int, gender: str):
+    meets = _season_meets(year, gender)
+    participants = _participants([m['meet_id'] for m in meets])
+    names = _school_names({s for ss in participants.values() for s in ss})
+    scores = _team_scores(meets, participants, names)
+    feeds = _feeds(meets, participants)
+    return meets, participants, names, scores, feeds
+
+
+def meet_seasons() -> List[int]:
+    return sorted(_available_meet_years(), reverse=True)
+
+
+def meets_index(year: int, gender: str) -> Dict[str, Any]:
+    """The season's tournament: State, then each Regional with its Sectionals."""
+    meets, participants, names, scores, feeds = _season(year, gender)
+
+    def card(m):
+        teams = scores.get(m['meet_id'], [])
+        winners = [t for t in teams if t['rank'] == 1 and t['points'] > 0]
+        return dict(m, slug=meet_slug(m), winners=winners, top=teams[:3], team_count=len(teams),
+                    has_results=bool(teams),
+                    schools=sorted(names.get(s, '') for s in participants.get(m['meet_id'], ())))
+
+    state = next((card(m) for m in meets if m['meet_type'] == 'State'), None)
+    regionals = []
+    for r in (m for m in meets if m['meet_type'] == 'Regional'):
+        sectionals = [card(s) for s in meets if s['meet_type'] == 'Sectional' and feeds.get(s['meet_id']) == r['meet_id']]
+        regionals.append(dict(card(r), sectionals=sectionals))
+    placed = {s['meet_id'] for r in regionals for s in r['sectionals']}
+    unplaced = [card(s) for s in meets if s['meet_type'] == 'Sectional' and s['meet_id'] not in placed]
+    return dict(year=year, gender=gender, state=state, regionals=regionals, unplaced=unplaced,
+                has_results=any(scores.get(m['meet_id']) for m in meets))
+
+
+def meet_detail(year: int, gender: str, meet_type: str, num: int) -> Optional[Dict[str, Any]]:
+    meets, participants, names, scores, feeds = _season(year, gender)
+    meet = next((m for m in meets if m['meet_type'] == meet_type
+                 and (meet_type == 'State' or m['meet_num'] == num)), None)
+    if not meet:
+        return None
+    meet_id = meet['meet_id']
+    by_id = {m['meet_id']: m for m in meets}
+
+    # ---- Round links ----
+    nxt = by_id.get(feeds.get(meet_id))
+    feeders = [m for m in meets if feeds.get(m['meet_id']) == meet_id]
+    siblings = [m for m in meets if m['meet_type'] == meet_type]
+
+    # ---- Event results ----
+    event_types = {r['event']: r['event_type'] for r in _rows("select event, event_type from event")}
+    individual = _rows(
+        "select ar.athlete_id, a.first, a.last, ar.grade, a.school_id, s.school_name, ar.event, "
+        "ar.result_type, ar.result, ar.result2, ar.place from athlete_result ar "
+        "join athlete a on a.athlete_id = ar.athlete_id join school s on s.school_id = a.school_id "
+        "where ar.meet_id = :m", m=meet_id)
+    relays = _rows(
+        "select r.school_id, s.school_name, r.event, r.result, r.result2, r.place "
+        "from relay_result r join school s on s.school_id = r.school_id where r.meet_id = :m", m=meet_id)
+    table = _STATE_PLACE_POINTS if meet_type == 'State' else _PLACE_POINTS
+
+    def mark(row, event):
+        etype = event_types.get(event, 'Track')
+        field = etype == CONST.EVENT_TYPE.FIELD
+        valid = _is_valid_postseason_mark(row['result2'], CONST.EVENT_TYPE.FIELD if field else 'Track')
+        return (_format_result_display(row['result2'], 'Field' if field else 'Track') if valid
+                else (row['result'] or '—')), valid, field
+
+    def order_key(row, valid, field):
+        place = row['place'] if row['place'] and row['place'] > 0 else 999
+        value = row['result2'] if valid else None
+        return (place, 0 if valid else 1, (-value if field else value) if value is not None else 0)
+
+    events = defaultdict(lambda: dict(final=[], prelim=[]))
+    finals_by_event = defaultdict(set)
+    for r in individual:
+        if r['result_type'] == 'Final':
+            finals_by_event[r['event']].add(r['athlete_id'])
+    for r in individual:
+        text, valid, field = mark(r, r['event'])
+        is_final = r['result_type'] == 'Final'
+        if not is_final and r['athlete_id'] in finals_by_event[r['event']]:
+            continue   # made the final: the final row tells it
+        entry = dict(place=r['place'] if r['place'] and r['place'] > 0 else None,
+                     name=_person_name(f"{(r['first'] or '').strip()} {(r['last'] or '').strip()}".strip()),
+                     athlete_id=r['athlete_id'], grade=r['grade'], school_id=r['school_id'],
+                     school=r['school_name'], logo=_logo(r['school_id']), mark=text, valid=valid,
+                     _key=order_key(r, valid, field))
+        events[r['event']]['final' if is_final else 'prelim'].append(entry)
+    for r in relays:
+        text, valid, field = mark(r, r['event'])
+        events[r['event']]['final'].append(dict(
+            place=r['place'] if r['place'] and r['place'] > 0 else None, name=r['school_name'],
+            school_id=r['school_id'], school=r['school_name'], logo=_logo(r['school_id']), mark=text, valid=valid,
+            relay=True,   # runners left out: not every relay has them recorded
+            _key=order_key(r, valid, field)))
+
+    ordered = []
+    for event in EVENT_ORDER:
+        if event not in events:
+            continue
+        groups = events[event]
+        for key in ('final', 'prelim'):
+            groups[key].sort(key=lambda e: e['_key'])
+            for e in groups[key]:
+                e.pop('_key', None)
+                e['scoring'] = key == 'final' and e['place'] in table
+                e['place_label'] = _ordinal(e['place']) if e['place'] else '—'
+        ordered.append(dict(name=event, label=EVENT_LABELS.get(event, event),
+                            relay='Relay' in event, final=groups['final'], prelim=groups['prelim']))
+
+    return dict(
+        meet=dict(meet, slug=meet_slug(meet)),
+        year=year, gender=gender,
+        teams=scores.get(meet_id, []),
+        scoring_places=max(table),
+        events=ordered,
+        next_round=dict(nxt, slug=meet_slug(nxt)) if nxt else None,
+        feeders=[dict(m, slug=meet_slug(m)) for m in feeders],
+        siblings=[dict(m, slug=meet_slug(m)) for m in siblings],
+    )

@@ -10,7 +10,12 @@ athlete/event/year or relay/event/year, including no-marks. Top-level keys:
     year in which the school participated; is_all_time identifies the selection.
 * summary: result_units, athletes, sectional_placers, regional_entries,
     regional_placers, state_entries, state_placers, sectional_champions,
-    sectional_team (rank, total_teams, points, meet_id or None), program rank,
+    sectional_team, regional_team and state_team (rank, total_teams, points,
+    meet_id, points_by_event, behind, margin and full standings, or None;
+    history keeps only the totals),
+    program rank, strengths (season views: overall, then areas with their
+    events, each with rank, of, percentile and entered; sorted best first;
+    see _strengths),
     ranked_schools, rank_cache_missing, qualifier_details (Regional/State lists),
     sentence and top_performers. All-time counts sum season units; team and program
     ranks are None. Qualifiers are observed participants, not inferred scratches.
@@ -30,6 +35,7 @@ athlete/event/year or relay/event/year, including no-marks. Top-level keys:
 * outlook: latest school season roster, returning/graduating/unknown counts and
     regional_returners, state_returners, regional_graduating, state_graduating
     lists of named individuals with their events; relay legs are not inferred.
+    points maps each round to total/returning/graduating/unknown/relay team points.
 * history: every covered year with the summary counts, sectional team and
     cached program rank, even if the school did not participate. bests: every
     event with a possibly empty entries list of tied all-time bests.
@@ -101,7 +107,7 @@ from ..queries.school_dashboard import _covered_years, _event_groups
 from ..queries import scorecard
 from ..queries.meets import _compute_team_scores_for_meet
 from ..queries.shared import (
-    MIN_RECORDS_YEAR, REGIONAL_SECTIONAL_GROUPS, REGIONAL_TARGET_FIELD_SIZE, STATE_TARGET_FIELD_SIZE_BY_YEAR,
+    MIN_RECORDS_YEAR, REGIONAL_SECTIONAL_GROUPS, _PLACE_POINTS, _STATE_PLACE_POINTS, REGIONAL_TARGET_FIELD_SIZE, STATE_TARGET_FIELD_SIZE_BY_YEAR,
     _is_valid_postseason_mark, _resolve_school_enrollment_for_year,
     _school_logo_url, _select_preferred_result,
 )
@@ -544,6 +550,142 @@ def _pending_stages(gender, year):
     return _memo('pending_stages', (gender, year), build)
 
 
+def _standings(table, school_id):
+    """One meet's team scores, best first, competition-ranked (tied points
+    share a rank; the shared scorer breaks ties by name, which would rank a
+    0-point team 87th of 140 for its spelling)."""
+    rows = sorted(({'school_id': sid, 'name': row.get('school_name') or 'School', 'points': row['points']}
+                   for sid, row in table.items()), key=lambda r: (-r['points'], r['name']))
+    for index, row in enumerate(rows):
+        row['rank'] = rows[index - 1]['rank'] if index and row['points'] == rows[index - 1]['points'] else index + 1
+    counts = defaultdict(int)
+    for row in rows:
+        counts[row['rank']] += 1
+    for row in rows:
+        row['tied'] = counts[row['rank']] > 1
+    return rows
+
+
+def _group_ranks(rank_rows, school_id, field='groups'):
+    """This program's statewide rank in each event area (field='groups':
+    Sprints, Distance, ...) or event (field='events'), from the scores stored
+    with the program rankings. Competition-ranked among the programs with a
+    mark there -- the cache stores 0 for a program without one, and those are
+    not counted (a team with an entry but a 0 score ranks last); {} when the
+    cache predates those scores."""
+    mine = next((r for r in rank_rows if r.get('school_id') == school_id), None)
+    scores = (mine or {}).get(field)
+    if not isinstance(scores, dict):
+        return {}
+    out = {}
+    for name, score in scores.items():
+        if not isinstance(score, (int, float)):
+            continue
+        values = [r[field][name] for r in rank_rows
+                  if isinstance(r.get(field), dict) and isinstance(r[field].get(name), (int, float))
+                  and r[field][name] > 0]
+        if score > 0:
+            out[name] = dict(score=score, rank=1 + sum(1 for v in values if v > score), of=len(values))
+        else:
+            out[name] = dict(score=score, rank=len(values) + 1, of=len(values) + 1)
+    return out
+
+
+def _scorers(rows):
+    """Who scored the team's points, by round and event:
+    {'Sectional': {'800 Meters': [row, ...]}}, each row with name, athlete_id,
+    is_relay, event, place, mark and points (best place first). Built with
+    _entry_points, so an event's rows add up to its points_by_event value."""
+    scored = _entry_points(rows)
+    out = defaultdict(lambda: defaultdict(list))
+    for r in rows:
+        value = scored.get(id(r))
+        if not value:
+            continue
+        field = r['event_type'] == 'Field'
+        out[r['meet_type']][r['event']].append(dict(
+            name=r['name'], athlete_id=r['athlete_id'], is_relay=r['is_relay'], event=r['event'],
+            place=r['place'], points=round(value, 2),
+            mark=_format_result_display(r['result_value'], 'Field' if field else 'Track')
+            if _valid(r['result_value'], field) else r['result']))
+    for by_event in out.values():
+        for entries in by_event.values():
+            entries.sort(key=lambda e: (e['place'], e['name'] or ''))
+    return out
+
+
+def _strengths(summary, rank_rows, school_id, gender, entered, rows=()):
+    """Where the team's best marks rank statewide this season: overall, each
+    event area and each event (from the program rankings: against every
+    Indiana team), with the playoff points each area and event scored by round
+    ({'Sectional': 8.0, 'Regional': 2.0, 'State': 0.0}) and, from the season's
+    rows, who scored them (each event's 'scorers': {'Sectional': [...]}).
+    Areas, and events within an area, are sorted best first; events without an
+    entry go last. None when there is no rank to show."""
+    areas_rank = _group_ranks(rank_rows, school_id, 'groups')
+    events_rank = _group_ranks(rank_rows, school_id, 'events')
+    stages = (('Sectional', 'sectional_team'), ('Regional', 'regional_team'), ('State', 'state_team'))
+    by_event = {stage: (summary.get(key) or {}).get('points_by_event') or {} for stage, key in stages}
+
+    scorers = _scorers(rows)
+
+    def event_points(names):
+        return {stage: round(sum(by_event[stage].get(n) or 0 for n in names), 1) for stage, _ in stages}
+
+    def item(name, ranked, has_entry, names=()):
+        ranked = ranked or {}
+        rank, of = ranked.get('rank'), ranked.get('of')
+        return dict(name=name, rank=rank, of=of, entered=has_entry, points=event_points(names),
+                    percentile=1 - (rank - 1) / of if rank and of else None)
+
+    def best_first(items):
+        order = {item['name']: i for i, item in enumerate(items)}
+        return sorted(items, key=lambda i: (not i['entered'], -(i['percentile'] if i['percentile'] is not None else -1),
+                                            order[i['name']]))
+    areas = []
+    for group, names in _event_groups(gender):
+        area = item(group, areas_rank.get(group), any(n in entered for n in names), names)
+        area['events'] = best_first([item(n, events_rank.get(n), n in entered, (n,)) for n in names])
+        for ev in area['events']:
+            ev['scorers'] = {stage: scorers[stage][ev['name']] for stage, _ in stages
+                             if scorers.get(stage, {}).get(ev['name'])}
+        areas.append(area)
+    overall_rank = summary.get('rank') or {}
+    overall = item('Overall', dict(rank=overall_rank.get('rank'), of=summary.get('ranked_schools')), True)
+    if overall['rank'] is None and not areas_rank:
+        return None
+    return dict(overall=overall, areas=best_first(areas))
+
+
+def _entry_points(rows):
+    """Team points each row scored at its meet: finals only, top 8 (top 9 at
+    State), ties splitting the slots they occupy -- the same rule as
+    _compute_team_scores_for_meet, so a school's entries add up to its total."""
+    meet_ids = {r['meet_id'] for r in rows if r['result_type'] == 'Final' and r['place'] and r['place'] > 0}
+    if not meet_ids:
+        return {}
+    tied = defaultdict(int)
+    individual = (db.session.query(AthleteResult.meet_id, AthleteResult.event, AthleteResult.place, db.func.count())
+                  .filter(AthleteResult.meet_id.in_(meet_ids), AthleteResult.result_type == CONST.RESULT_TYPE.FINAL,
+                          AthleteResult.place > 0)
+                  .group_by(AthleteResult.meet_id, AthleteResult.event, AthleteResult.place).all())
+    relay = (db.session.query(RelayResult.meet_id, RelayResult.event, RelayResult.place, db.func.count())
+             .filter(RelayResult.meet_id.in_(meet_ids), RelayResult.place > 0)
+             .group_by(RelayResult.meet_id, RelayResult.event, RelayResult.place).all())
+    for meet_id, event, place, n in list(individual) + list(relay):
+        tied[(meet_id, event, place)] += n
+    points = {}
+    for r in rows:
+        if r['result_type'] != 'Final' or not r['place'] or r['place'] <= 0:
+            continue
+        table = _STATE_PLACE_POINTS if r['meet_type'] == 'State' else _PLACE_POINTS
+        n = tied.get((r['meet_id'], r['event'], r['place']), 1) or 1
+        value = sum(table.get(p, 0) for p in range(r['place'], r['place'] + n)) / n
+        if value:
+            points[id(r)] = value
+    return points
+
+
 def _season_summary(school_id, year, rows, ranking, with_teams=True):
     """Counts are athlete-events ("entries"). For display, *_athletes counts
     distinct individual athletes and *_relays counts relay entries: relay
@@ -573,10 +715,21 @@ def _season_summary(school_id, year, rows, ranking, with_teams=True):
             return None
         meet_id = next(iter(meet_ids))
         # The shared cache is keyed only by meet id, not database; bypass it here.
-        scored = _memo('team_scores', meet_id, lambda: _compute_team_scores_for_meet.__wrapped__(meet_id)).get(school_id)
+        table = _memo('team_scores', meet_id, lambda: _compute_team_scores_for_meet.__wrapped__(meet_id))
+        scored = table.get(school_id)
         if not scored:
             return None
-        return dict(meet_id=meet_id, rank=scored['rank'], total_teams=scored['total_teams'], points=scored['points'])
+        standings = _standings(table, school_id)
+        mine = next(row for row in standings if row['school_id'] == school_id)
+        above = [row for row in standings if row['points'] > mine['points']]
+        return dict(meet_id=meet_id, rank=mine['rank'], total_teams=scored['total_teams'], points=scored['points'],
+                    points_by_event=scored.get('points_by_event') or {},
+                    # The nearest team ahead, for "12 pts behind Carmel".
+                    behind=dict(above[-1], gap=round(above[-1]['points'] - mine['points'], 1)) if above else None,
+                    # The winner's margin, when this team won outright.
+                    margin=round(mine['points'] - standings[1]['points'], 1)
+                    if mine['rank'] == 1 and len(standings) > 1 and standings[1]['rank'] > 1 else None,
+                    standings=standings)
 
     sectional_team = team_for_stage('Sectional')
     regional_team = team_for_stage('Regional')
@@ -614,7 +767,10 @@ def _season_summary(school_id, year, rows, ranking, with_teams=True):
                 regional_entries=count('Regional'), regional_placers=count('Regional', 8),
                 regional_champions=regional_champions,
                 state_entries=count('State'), state_placers=medals, state_champions=state_champions,
+                sectional_entry_athletes=athletes('Sectional'), sectional_entry_relays=relays('Sectional'),
                 sectional_placer_athletes=athletes('Sectional', 8), sectional_placer_relays=relays('Sectional', 8),
+                regional_placer_athletes=athletes('Regional', 8), regional_placer_relays=relays('Regional', 8),
+                state_placer_athletes=athletes('State', 9), state_placer_relays=relays('State', 9),
                 regional_qualifier_athletes=athletes('Regional'), regional_qualifier_relays=relays('Regional'),
                 state_qualifier_athletes=athletes('State'), state_qualifier_relays=relays('State'),
                 sectional_team=sectional_team, regional_team=regional_team, state_team=state_team,
@@ -655,7 +811,9 @@ def _outlook(rows, grades, latest):
         grade = grades.get((latest, r['athlete_id']))
         person = people.setdefault(r['athlete_id'], dict(athlete_id=r['athlete_id'], name=r['name'],
                                   grade=grade, returning=grade in ('FR', 'SO', 'JR') if grade else None,
-                                  regional_events=[], state_events=[], events=[], furthest='Sectional'))
+                                  regional_events=[], state_events=[], events=[], furthest='Sectional',
+                                  # Individual team points by round, for the returners lists.
+                                  points={stage: 0.0 for stage in CONST.MEET_TYPE.ALL}))
         # Every postseason event, so sectional-only athletes still list theirs.
         if r['event'] not in person['events']:
             person['events'].append(r['event'])
@@ -673,6 +831,29 @@ def _outlook(rows, grades, latest):
     for stage in ('regional', 'state'):
         for label, returning in (('returners', True), ('graduating', False)):
             result[f'{stage}_{label}'] = [r for r in roster if r['returning'] is returning and r[stage + '_events']]
+    # Team points by round, split by who scored them: returning, graduating,
+    # unknown grade, or a relay (rosters are not recorded, so relay points
+    # cannot be credited to returners or graduates).
+    season_rows = [r for r in rows if r['year'] == latest]
+    scored = _entry_points(season_rows)
+    points = {}
+    for stage in CONST.MEET_TYPE.ALL:
+        split = dict(total=0.0, returning=0.0, graduating=0.0, unknown=0.0, relay=0.0)
+        for r in season_rows:
+            value = scored.get(id(r))
+            if r['meet_type'] != stage or not value:
+                continue
+            split['total'] += value
+            if r['is_relay']:
+                split['relay'] += value
+            else:
+                people[r['athlete_id']]['points'][stage] += value
+                status = people[r['athlete_id']]['returning']
+                split['returning' if status is True else 'graduating' if status is False else 'unknown'] += value
+        points[stage] = {key: round(value, 1) for key, value in split.items()}
+    result['points'] = points
+    for person in roster:
+        person['points'] = {stage: round(value, 1) for stage, value in person['points'].items()}
     return result
 
 
@@ -778,6 +959,18 @@ def build_payload(school_id, gender='Boys', season=None, with_results=True):
                        rank=None, ranked_schools=None, rank_cache_missing=False)
     else:
         summary = dict(next(h for h in history if h['year'] == int(selected)))
+    # Full standings and per-event points belong to the selected season only:
+    # history is copied into every stored page of the school, and a State meet
+    # alone has 150+ teams.
+    for h in history:
+        for stage_key in ('sectional_team', 'regional_team', 'state_team'):
+            if h.get(stage_key):
+                h[stage_key] = {k: v for k, v in h[stage_key].items() if k not in ('standings', 'points_by_event')}
+    if not all_time:
+        ranking = annual_cache.get(int(selected))
+        summary['strengths'] = _strengths(
+            summary, ranking['rows'] if isinstance(ranking, dict) and isinstance(ranking.get('rows'), list) else [],
+            school_id, gender, {r['event'] for r in current}, current)
     build_results = with_results or not all_time
     cuts_by_year = {year: _cutoffs(gender, year, [r for r in current if r['year'] == year])
                     for year in (selected_years if build_results else [])}
@@ -916,7 +1109,7 @@ _PAGE_CACHE_LOCK = threading.Lock()
 # identical for every school -- which are restored at request time from the
 # rankings already in memory. Bump PAGE_FORMAT whenever the payload's shape
 # changes: stored pages of another format are ignored (built live) until rebuilt.
-PAGE_FORMAT = '1'
+PAGE_FORMAT = '3'
 
 
 def allow_live_build(app):

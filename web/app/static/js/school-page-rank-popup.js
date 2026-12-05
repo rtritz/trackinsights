@@ -105,21 +105,9 @@
         const status = element('p', 'text-sm text-base-content/70');
         status.setAttribute('role', 'status');
         const body = element('div', 'overflow-auto max-h-[60vh] border border-base-200 rounded-lg');
-        // Team rankings only: how the team score is built, folded away until
-        // asked for. Mirrors queries/program_rankings.py; change both together.
-        const explain = element('details', 'hidden rounded-lg border border-base-200 bg-base-200/40 px-3 py-2 text-xs text-base-content/75');
-        const explainSummary = element('summary', 'cursor-pointer font-semibold text-base-content/70 hover:text-primary', 'How the team score works');
-        // Plain-language summary: a simulated meet, then points, then the team score.
-        const intro = element('p', 'mt-2 leading-relaxed', 'We simulate a statewide meet using every athlete’s and relay’s best playoff mark.');
-        const point = (label, text) => {
-            const line = element('p', 'mt-1.5 leading-relaxed');
-            line.append(element('span', 'font-semibold text-base-content', `${label}: `), document.createTextNode(text));
-            return line;
-        };
-        explain.append(explainSummary, intro,
-            point('Points', 'Everyone scores. First place earns 100 points, last place earns 0, and everyone else is in between based on their finishing position.'),
-            point('Team score', 'We total up each team’s points across all events. The highest total ranks 1st.'));
-        card.append(header, explain, controls, sizeNote, status, body);
+        // How the team score works is explained on the page itself (the
+        // Statewide Team Ranking section), not repeated here.
+        card.append(header, controls, sizeNote, status, body);
         dialog.appendChild(card);
         root.appendChild(dialog);
 
@@ -377,8 +365,22 @@
             ];
         }
 
+        // A team list for one event area (kind "groups", group "Sprints") or one
+        // event (kind "events", group "100 Meters"): the program list re-ranked
+        // by each team's score there, competition-ranked.
+        function areaPayload(payload, group, kind) {
+            const rows = (payload.rows || [])
+                .filter(row => row[kind] && typeof row[kind][group] === 'number')
+                .map(row => Object.assign({}, row, { value: row[kind][group] }));
+            rows.forEach(row => { row.rank = 1 + rows.filter(other => other.value > row.value).length; });
+            rows.sort((a, b) => a.rank - b.rank || String(a.name).localeCompare(String(b.name)));
+            return Object.assign({}, payload, { rows, group });
+        }
+
         async function show(trigger) {
             const eventName = trigger.dataset.event || '';
+            const group = trigger.dataset.group || '';
+            const kind = trigger.dataset.groupKind === 'events' ? 'events' : 'groups';
             const season = trigger.dataset.season || options.season;
             origin = { athlete: trigger.dataset.athlete || '', rank: trigger.dataset.rank || '', name: trigger.dataset.name || '' };
             lastFocused = trigger;
@@ -389,7 +391,6 @@
             size = '';
             title.textContent = eventName || 'Statewide Program Rankings';
             subtitle.textContent = 'Loading…';
-            explain.classList.add('hidden');
             status.textContent = '';
             body.replaceChildren();
             jump.disabled = true;
@@ -397,13 +398,19 @@
             close.focus();
             try {
                 const splitSeason = season === 'all-time' ? (options.latestSeason || season) : season;
-                const [payload, seasonSplit] = await Promise.all([getPayload(season, eventName), loadSplit(splitSeason)]);
+                const [loaded, seasonSplit] = await Promise.all([getPayload(season, eventName), loadSplit(splitSeason)]);
                 if (request !== generation || !dialog.open) return;
+                const payload = group ? areaPayload(loaded, group, kind) : loaded;
                 current = Object.assign({ season }, payload);
                 split = seasonSplit;
-                explain.classList.toggle('hidden', payload.kind !== 'program');
-                explain.open = false;
-                const [titleText, subtitleText] = listHeading(payload, eventName, season);
+                const teams = `${payload.rows.length.toLocaleString()} teams`;
+                const what = kind === 'events'
+                    ? (/relay/i.test(group) ? 'each team’s relay' : 'each team’s top two athletes')
+                    : `each team’s best marks in its ${group.toLowerCase()} events`;
+                const [titleText, subtitleText] = group
+                    ? [`${options.gender || ''} ${kind === 'events' ? shortEvent(group) : group} · Team Rankings`.trim(),
+                       `${season} playoffs · ${what}, scored like the team rankings · ${teams}`]
+                    : listHeading(payload, eventName, season);
                 title.textContent = titleText || title.textContent;
                 subtitle.textContent = subtitleText || '';
                 renderChips();

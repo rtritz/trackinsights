@@ -173,8 +173,34 @@ def _parse_multi_value(param_name, cast=str):
 
 @api_bp.route('/percentiles/options')
 def api_percentile_options():
+    # Precomputed by app/jobs/precompute_percentiles.py; live if not built.
+    stored = _serve_precomputed('percentiles_options')
+    if stored is not None:
+        return stored
     data = get_percentile_options()
+    data.pop('db_path', None)
     return jsonify(data)
+
+
+def _stored_percentiles_name(filters):
+    """The precomputed artifact for this request, or None to compute it live.
+
+    The Percentiles page asks for one gender, at most one grade, and the default
+    four percentiles over every season -- the ten views
+    app/jobs/precompute_percentiles.py stores. Anything else is computed live.
+    """
+    from ..jobs.precompute_percentiles import artifact_name
+    from ..queries.shared import DEFAULT_PERCENTILES
+    genders, grades, pcts = filters['genders'], filters['grade_levels'], filters['percentiles']
+    if filters['events'] or filters['years'] or filters['meet_types']:
+        return None
+    if not genders or len(genders) != 1 or genders[0].title() not in ('Boys', 'Girls'):
+        return None
+    if pcts and tuple(pcts) != tuple(DEFAULT_PERCENTILES):
+        return None
+    if grades and (len(grades) != 1 or grades[0] not in ('FR', 'SO', 'JR', 'SR')):
+        return None
+    return artifact_name(genders[0].title(), grades[0] if grades else None)
 
 
 @api_bp.route('/percentiles')
@@ -190,6 +216,12 @@ def api_percentiles():
         }
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
+
+    name = _stored_percentiles_name(filters)
+    if name:
+        stored = _serve_precomputed(name)
+        if stored is not None:
+            return stored
 
     try:
         payload = get_percentiles_report(**filters)

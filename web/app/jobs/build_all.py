@@ -57,6 +57,8 @@ JOBS = [
     ('regional_predictions', 'app.jobs.precompute_regional_predictions'),
     ('state_predictions', 'app.jobs.precompute_state_predictions'),
     ('state_qualifiers', 'app.jobs.precompute_state_qualifiers'),
+    # The Percentiles page: every gender x grade view, pooled over all seasons.
+    ('percentiles', 'app.jobs.precompute_percentiles'),
 ]
 
 

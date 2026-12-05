@@ -630,6 +630,7 @@ def _compute_team_scores_for_meet(meet_id: int) -> Dict[int, Dict[str, Any]]:
     )
     for index, school_id_value in enumerate(ordered, start=1):
         ranked[school_id_value] = {
+            "school_name": school_names.get(school_id_value),
             "points": round(points_by_school.get(school_id_value, 0), 1),
             "rank": index,
             "total_teams": len(participants),
