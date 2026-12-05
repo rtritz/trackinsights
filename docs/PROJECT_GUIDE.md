@@ -392,6 +392,13 @@ Both run on your machine. The server only consumes: `docs/deploy.sh` clones the
 repo and downloads that asset. Creating the release is not a step you have to
 remember -- `publish.sh` does it the first time and skips it thereafter.
 
+**Vercel** builds from git, so it never sees the cache either. `vercel.json`'s
+`buildCommand` downloads the same release asset during each build (and fails
+the build if it can't, which keeps the previous deployment live). A Vercel
+deployment therefore serves whatever cache was last *published* -- publish
+before you push, or let the pre-push hook do it, since the push is what starts
+the build.
+
 **Or let the push do it.** `docs/hooks/pre-push` runs `publish.sh` for you when
 you push `main` and the cache has changed, which makes step 2 disappear:
 

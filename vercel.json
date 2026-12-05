@@ -1,0 +1,4 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "mkdir -p web/data && curl -fsSL --retry 3 -o web/data/dashboard_cache.db https://github.com/rtritz/trackinsights/releases/download/cache-latest/dashboard_cache.db && ls -l web/data/dashboard_cache.db"
+}
