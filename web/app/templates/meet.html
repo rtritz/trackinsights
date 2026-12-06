@@ -1,15 +1,16 @@
 {% extends 'base.html' %}
 {% set m = d.meet %}
-{# Meets are named as on the Meets page: "Regional 1 at Portage". #}
-{% macro meet_name(x) %}{{ (x.title ~ ' at ' ~ x.host) if x.host else x.title }}{% endmacro %}
+{# Meets are named as on the Meets page, number first: "Regional 1 ·
+   Valparaiso"; State as "State Finals · North Central HS". #}
+{% macro meet_name(x) %}{{ x.title }}{% if x.host %} · {{ x.host }}{% endif %}{% endmacro %}
 {% set name = meet_name(m) | trim %}
 {% block title %}{{ d.year }} {{ d.gender }} {{ name }} Results - Track Insights{% endblock %}
 {% block meta_description %}{{ d.year }} IHSAA {{ d.gender | lower }} {{ m.title }}{% if m.host %} at {{ m.host }}{% endif %}: team scores and results for every event.{% endblock %}
 
 {% block content %}
-{% from '_meet-podium.html' import podium with context %}
-{# One meet. A centered header like the rest of the site: the meet name,
-   "Meet Results · season", then a labeled "Change meet" button (opens the
+{% from '_meet-podium.html' import podium, slots with context %}
+{# One meet. A centered header like the rest of the site: the meet as people
+   name it ("2026 Boys State Finals") with its venue beneath, then a labeled "Change meet" button (opens the
    season in bracket order) beside one line of round links.
    Team scores are a headline, not a second big table: the top three as
    podium tiles, with the full standings one click away. Results -- what most
@@ -30,29 +31,25 @@
 <div class="min-h-screen bg-base-200 pt-24 sm:pt-28 pb-14 px-4 sm:px-6">
   <div class="mx-auto max-w-5xl">
 
-    <header class="text-center">
-      <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/50">{{ d.year }} {{ d.gender }}</p>
-      <h1 class="mt-1 font-impact italic text-4xl sm:text-5xl text-primary">{{ name }}</h1>
-      {# One quiet navigation line: back to the season's meets | jump to
-         another meet. Same type, same weight; a thin rule between them. #}
-      <nav class="mt-3 flex items-center justify-center gap-3 text-sm font-semibold text-base-content/60" aria-label="Meet navigation">
-        <a href="{{ url_for('main.meets_page', season=d.year, gender=d.gender | lower) }}" class="group inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 transition hover:text-primary">
-          <svg class="h-4 w-4 transition group-hover:-translate-x-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.61l4.19 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.61 9.25h10.64A.75.75 0 0 1 17 10Z" clip-rule="evenodd"/></svg>
-          Back to all meets
+    {# A slim navigation row above the meet card: "All meets" on the left,
+       "Change meet" on the right -- outline buttons with a darker border and
+       text than the Meets page's, since they sit on the gray page, not in a
+       white card. #}
+    <nav class="flex items-center justify-between gap-3" aria-label="Meet navigation">
+        <a href="{{ url_for('main.meets_page', season=d.year, gender=d.gender | lower) }}" class="group inline-flex h-[34px] items-center gap-1.5 rounded-lg border border-base-content/25 bg-white/40 px-3.5 text-sm font-medium text-base-content/80 transition hover:border-base-content/40 hover:bg-white/70 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary">
+          <svg class="h-4 w-4 transition group-hover:-translate-x-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.61l4.19 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.61 9.25h10.64A.75.75 0 0 1 17 10Z" clip-rule="evenodd"/></svg>All meets
         </a>
-        <span class="h-4 w-px bg-base-300" aria-hidden="true"></span>
         <details id="meet-switch" class="relative">
-          <summary class="inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-1.5 py-1 transition hover:text-primary [details[open]>&]:text-primary [&::-webkit-details-marker]:hidden">
+          <summary class="inline-flex cursor-pointer list-none h-[34px] items-center gap-1.5 rounded-lg border border-base-content/25 bg-white/40 px-3.5 text-sm font-medium text-base-content/80 transition hover:border-base-content/40 hover:bg-white/70 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary [details[open]>&]:text-base-content [&::-webkit-details-marker]:hidden">
+            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M2 4.75A.75.75 0 0 1 2.75 4h14.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 4.75Zm0 10.5a.75.75 0 0 1 .75-.75h7.5a.75.75 0 0 1 0 1.5h-7.5a.75.75 0 0 1-.75-.75ZM2 10a.75.75 0 0 1 .75-.75h14.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 10Z" clip-rule="evenodd"/></svg>
             Change meet
             <svg class="h-4 w-4 transition [details[open]_&]:rotate-180" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd"/></svg>
           </summary>
-          <div class="absolute left-1/2 z-30 mt-2 max-h-[70vh] w-[min(22rem,90vw)] -translate-x-1/2 overflow-y-auto rounded-2xl border border-base-200 bg-white p-2 text-left font-normal shadow-xl">
-          <a href="{{ url_for('main.meets_page', season=d.year, gender=d.gender | lower) }}" class="group mb-1 flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-primary transition hover:bg-primary/10">
-            <svg class="h-4 w-4 transition group-hover:-translate-x-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.61l4.19 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.61 9.25h10.64A.75.75 0 0 1 17 10Z" clip-rule="evenodd"/></svg>
-            Back to all meets
-          </a>
+          <div class="sw-list absolute right-0 z-30 mt-2 max-h-[70vh] w-[min(22rem,90vw)] overflow-y-auto rounded-2xl border border-base-200 bg-white p-2 text-left font-normal shadow-xl">
           {% if index and index.state %}
-          <div class="border-t border-base-200 pt-1">
+          {# Every meet at once: State, then each Regional with its Sectionals
+             indented beneath; the meet you're on is highlighted. #}
+          <div>
             {{ switch_item(index.state) }}
             {% for r in index.regionals %}
             <div class="mt-1 border-t border-base-200/70 pt-1">
@@ -65,26 +62,36 @@
           </div>
         </details>
       </nav>
-    </header>
 
-    {% if not d.teams %}
-    <p class="mt-12 rounded-2xl border border-dashed border-base-300 py-12 text-center text-base-content/55">Results for this meet aren't in yet.</p>
+    {# The meet card -- the Meets page's State card, for every meet: a light
+       gray header band with the meet's name, then the podium on white and
+       "See all team places" beneath it. #}
+    <section class="mt-3 overflow-hidden rounded-2xl border border-base-300 bg-white shadow-sm" aria-label="Team scores">
+      <div class="border-b border-base-200 bg-base-content/[0.035] px-5 py-4 text-center sm:px-7">
+      {# Every meet alike, number first as on the Meets page: "2026 Boys
+         Regional 1" (State: "2026 Boys State Finals"), then the host and team
+         count beneath. #}
+      <h1 class="font-impact italic text-3xl sm:text-4xl text-primary">{{ d.year }} {{ d.gender }} {{ m.title }}</h1>
+      {% if m.host or d.teams %}<p class="mt-0.5 text-sm text-base-content/55">{% if m.host %}at {{ m.host }}{% if d.teams %} · {% endif %}{% endif %}{% if d.teams %}{{ d.teams | length }} teams entered{% endif %}</p>{% endif %}
+      </div>
+
+      {% if not d.teams %}
+      <p class="px-5 py-10 text-center text-base-content/55">Results for this meet aren't in yet.</p>
+      </section>
     {% else %}
 
-    {# Team scores: a headline -- the top three -- with the full standings on demand. #}
-    <section class="mt-7 rounded-2xl border border-base-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="teams-title">
-      <div class="flex items-baseline justify-between gap-3">
-        <h2 id="teams-title" class="font-impact text-xl tracking-wide text-base-content">Team Scores</h2>
-        <span class="text-xs text-base-content/50">{{ d.teams | length }} teams · top {{ d.scoring_places }} places score</span>
-      </div>
-      <div class="mt-3">{{ podium(d.teams, d.gender, d.year) }}</div>
+      {# The podium (the slots stand in if fewer than three teams scored);
+         "See all team places" opens the full standings beneath it. #}
+      <div class="px-4 pb-4 pt-5 sm:px-6">
+      <div>{% if d.teams | length >= 3 %}{{ podium(d.teams, d.gender, d.year, large=true) }}{% else %}{{ slots(d.teams, d.gender, d.year) }}{% endif %}</div>
       {% if d.teams | length > 3 %}
-      <details id="all-teams" class="mt-2">
+      <details id="all-teams" class="mt-4">
         <summary class="mx-auto flex w-fit cursor-pointer list-none items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-semibold text-primary transition hover:bg-primary/10 [&::-webkit-details-marker]:hidden">
-          <span class="[details[open]_&]:hidden">Show all {{ d.teams | length }} teams</span>
-          <span class="hidden [details[open]_&]:inline">Hide full standings</span>
+          <span class="[details[open]_&]:hidden">See all team places</span>
+          <span class="hidden [details[open]_&]:inline">Hide team places</span>
         </summary>
         <div class="mt-2 overflow-hidden rounded-lg border border-base-200">
+          <p class="border-b border-base-200 px-4 py-2 text-xs text-base-content/55">{{ d.teams | length }} teams entered · places 1–{{ d.scoring_places }} score</p>
           <table class="table table-sm w-full">
             <thead>
               <tr>
@@ -109,15 +116,18 @@
             </tbody>
           </table>
         </div>
+        <button type="button" class="mx-auto mt-2 flex w-fit items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-semibold text-primary transition hover:bg-primary/10"
+                onclick="const d = this.closest('details'); d.open = false; d.scrollIntoView({block: 'nearest'});">Hide team places</button>
       </details>
       {% endif %}
+      </div>
     </section>
 
     <div class="mt-6">
       {# Results. #}
       <section class="min-w-0 overflow-hidden rounded-2xl border border-base-200 bg-white shadow-sm" aria-labelledby="results-title">
         <div class="space-y-2.5 px-4 pb-3 pt-3.5 sm:px-5">
-          <h2 id="results-title" class="font-impact text-xl tracking-wide text-base-content">Results</h2>
+          <h2 id="results-title" class="text-lg font-bold text-base-content">Results</h2>
           <div class="space-y-2 rounded-xl bg-base-200/30 p-3" role="group" aria-label="Choose an event">
             {% for label, kind in [('Track', 'track'), ('Field', 'field')] %}
             <div class="flex flex-wrap items-center gap-1.5">
@@ -143,10 +153,12 @@
             <thead>
               <tr>
                 <th class="w-14 text-right">Place</th>
-                <th>{{ 'Team' if e.relay else 'Athlete' }}</th>
+                {# Athlete and School split the width, so Mark sits close to them
+                   instead of across a wide gap. #}
+                <th class="{{ '' if e.relay else 'sm:w-[38%]' }}">{{ 'Team' if e.relay else 'Athlete' }}</th>
                 {% if not e.relay %}
                 <th class="hidden w-12 sm:table-cell">Yr</th>
-                <th class="hidden sm:table-cell">School</th>
+                <th class="hidden sm:table-cell sm:w-[38%]">School</th>
                 {% endif %}
                 <th class="text-right">Mark</th>
               </tr>
@@ -174,7 +186,7 @@
               </tr>
               {% endfor %}
               {% if e.prelim %}
-              <tr><td colspan="{{ 3 if e.relay else 5 }}" class="bg-base-200/40 text-[11px] font-semibold uppercase tracking-wide text-base-content/50">Prelims · did not make the final</td></tr>
+              <tr><td colspan="{{ 3 if e.relay else 5 }}" class="bg-base-200/40 text-[11px] font-semibold uppercase tracking-wide text-base-content/50">Prelims</td></tr>
               {% for r in e.prelim %}
               <tr class="text-base-content/70 hover:bg-base-200/40">
                 <td class="text-right text-base-content/35">—</td>
@@ -204,8 +216,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const sw = document.getElementById('meet-switch');
   document.addEventListener('click', e => { if (sw?.open && !sw.contains(e.target)) sw.open = false; });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && sw?.open) sw.open = false; });
+  // Opening the menu centers the current meet within the list only --
+  // scrollIntoView would scroll the whole page too, making it jump.
   sw?.addEventListener('toggle', () => {
-    if (sw.open) sw.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'center' });
+    if (!sw.open) return;
+    const list = sw.querySelector('.sw-list');
+    const cur = list?.querySelector('[aria-current="page"]');
+    if (list && cur) list.scrollTop = Math.max(0, cur.offsetTop - list.clientHeight / 2 + cur.offsetHeight / 2);
   });
 
   // Event picker: the school page's buttons.

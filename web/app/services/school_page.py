@@ -272,7 +272,7 @@ def chart_events(events):
     the chart never uses them.
     """
     def cut(items):
-        return [dict(value=c['value'], mark=c['mark']) for c in items or []]
+        return [dict(value=c['value'], mark=c['mark'], regional=c.get('regional')) for c in items or []]
     return [dict(name=e['name'], unit=e['unit'], lower_is_better=e['lower_is_better'],
                  values=[round(m['value'], 2) for m in (e.get('distribution') or {}).get('marks') or []],
                  entries=[dict(value=x['value'], mark=x['mark'], name=x['name'], is_relay=x['is_relay'],
@@ -451,9 +451,11 @@ def _cutoffs(gender, year, school_rows):
     # Each of our sectionals shares its pool (and so its cut) with every
     # sectional feeding the same regional.
     sectional_pools = {}
+    sectional_regional = {}
     for meet_id, number in sectional_numbers.items():
         mapped = [regional for regional, feeders in REGIONAL_SECTIONAL_GROUPS.items() if number in feeders]
         if len(mapped) == 1:
+            sectional_regional[meet_id] = mapped[0]
             feeders = REGIONAL_SECTIONAL_GROUPS[mapped[0]]
             sectional_pools[meet_id] = {m_id for m_id, num in sectional_meets if num in feeders} | {meet_id}
         else:
@@ -479,7 +481,10 @@ def _cutoffs(gender, year, school_rows):
                         value, place, path = cut
                         output[event].setdefault(stage, []).append(dict(value=value, place=place,
                             mark=_format_result_display(value, 'Field' if field else 'Track'),
-                            meet_id=meet_id, path=path))
+                            meet_id=meet_id, path=path,
+                            # The Regional a Sectional cut sends athletes to, so the
+                            # chart can say "Regional 5 cut" (None if unmapped).
+                            regional=sectional_regional.get(meet_id) if stage == 'Sectional' else None))
     return output
 
 

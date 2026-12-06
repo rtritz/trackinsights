@@ -196,7 +196,7 @@
 {% set h2_cls = 'font-impact text-2xl italic text-primary' %}
 {% set eyebrow_cls = 'text-xs font-semibold uppercase tracking-wide text-base-content/60' %}
 {# The summary sentence: a short, large lede with the key numbers picked out. #}
-{% set lede_cls = 'font-[Georgia,Cambria,"Times_New_Roman",serif] text-lg leading-relaxed text-base-content/90 sm:text-xl' %}
+{% set lede_cls = 'font-[Georgia,Cambria,"Times_New_Roman",serif] text-base leading-relaxed text-base-content/90 sm:text-lg' %}
 {% set hl = 'font-semibold text-primary' %}
 
 {% block content %}
@@ -223,7 +223,8 @@
         <div class="min-w-0 flex-1">
           <h1 class="truncate font-impact text-3xl font-bold italic leading-tight text-primary sm:text-4xl">{{ school_name }}</h1>
           <div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-base-content/70">
-            {% if school.get('city') %}<span>{{ school.get('city') }}</span>{% endif %}
+            {# The city, unless it just repeats the school's name ("Chesterton"). #}
+            {% if school.get('city') and (school.get('city') | lower | trim) != (school_name | lower | trim) %}<span>{{ school.get('city') }}</span>{% endif %}
             {% if school.get('school_type') %}<span class="badge badge-outline badge-sm">{{ school.get('school_type') }}</span>{% endif %}
             {% if school.get('enrollment') is not none %}<span class="badge badge-outline badge-sm">Enrollment {{ '{:,}'.format(school.get('enrollment')) if school.get('enrollment') is number else school.get('enrollment') }}</span>{% endif %}
           </div>
@@ -238,7 +239,7 @@
           <a data-nav href="{{ url_for('main.school_dashboard', school_id=sid, gender=gender, season=year) }}" {% if here %}aria-current="page"{% endif %} {% if empty and not here %}title="No {{ gender | lower }} playoff results in {{ year }}"{% endif %} class="{{ tab }} {{ tab_on if here else (tab_empty if empty else tab_off) }}">{{ year }}</a>
           {% endfor %}
           <span class="mx-1 h-4 w-px shrink-0 bg-base-300" aria-hidden="true"></span>
-          <a data-nav href="{{ url_for('main.school_dashboard', school_id=sid, gender=gender, season='all-time') }}" {% if all_time %}aria-current="page"{% endif %} class="{{ tab }} {{ tab_on if all_time else tab_off }}">All-Time</a>
+          <a data-nav href="{{ url_for('main.school_dashboard', school_id=sid, gender=gender, season='all-time') }}" {% if all_time %}aria-current="page"{% endif %} class="{{ tab }} {{ tab_on if all_time else tab_off }}"><span class="sm:hidden">All</span><span class="hidden sm:inline">All-Time</span></a>
         </div>
         <div class="{{ seg_group }}" role="group" aria-label="Team">
           {% for choice in ['Boys', 'Girls'] %}
@@ -793,6 +794,7 @@
     table edge, outside the gray band. These wrap and fill their own cells. -#}
 {%- set head_cell = 'px-2 text-center align-middle leading-tight whitespace-normal ' ~ head_bg %}<th scope="col" class="{{ head_cell }}">Sectional</th>{% for stage in ['Regional', 'State'] %}<th scope="col" class="{{ head_cell }}">{{ stage }}{% if stage in pending %}<span class="block font-normal normal-case tracking-normal text-base-content/45">pending</span>{% endif %}</th>{% endfor %}<th scope="col" class="{{ head_cell }}">Statewide Rank</th></tr></thead>
             <tbody>
+            {% set pre = namespace(shown=false) %}
             {% for row in event_rows %}
             <tr class="group transition-colors hover:bg-[color-mix(in_oklab,var(--color-base-200)_40%,white)]">
               <td class="{{ pin }} {{ pin_edge }} truncate bg-white transition-colors group-hover:bg-[color-mix(in_oklab,var(--color-base-200)_40%,white)]">{{ person(dict(row, is_relay=row.get('entry_type') == 'relay')) }}{% if row.get('grade') %}<span class="ml-1.5 text-xs text-base-content/50">{{ row.get('grade') }}</span>{% endif %}</td>
@@ -801,15 +803,15 @@
               {% set has_gap = stage == row.get('gap_stage') and row.get('gap_display') is not none %}
               {% set near = has_gap and row.get('gap_value') is not none and row.get('cutoff_value') and 0 <= row.get('gap_value') / row.get('cutoff_value') <= 0.0500000001 %}
               <td class="text-center">
-                {% if cell %}<div class="whitespace-nowrap font-semibold tabular-nums">{{ cell.get('mark_display') or '—' }}</div>{% if cell.get('place') %}<div class="whitespace-nowrap text-xs text-base-content/55">{{ cell.get('place') | ordinal }}{% if cell.get('round') == 'Prelim' %} in prelims{% else %} place{% endif %}</div>{% endif %}
+                {% if cell %}<div class="whitespace-nowrap font-semibold tabular-nums">{{ cell.get('mark_display') or '—' }}</div>{% if cell.get('place') %}<div class="whitespace-nowrap text-xs text-base-content/55">{{ cell.get('place') | ordinal }}{% if cell.get('round') == 'Prelim' %}{% set pre.shown = true %} in prelims{% else %} place{% endif %}</div>{% endif %}
                 {#- The statewide rank uses the athlete's best mark from any round.
                     When that mark came from this round's prelims (better than the
                     final shown above), say so, so the ranked mark is on the page. -#}
                 {%- set bv, cv = row.get('result_value'), cell.get('result_value') -%}
-                {%- if stage == row.get('best_stage') and row.get('mark_display') and bv is not none and (cv is none or (bv - cv) | abs > 0.001) %}<div class="whitespace-nowrap text-xs text-base-content/55">{{ row.get('mark_display') }} in prelims</div>{% endif %}
+                {%- if stage == row.get('best_stage') and row.get('mark_display') and bv is not none and (cv is none or (bv - cv) | abs > 0.001) %}{% set pre.shown = true %}<div class="whitespace-nowrap text-xs text-base-content/55">{{ row.get('mark_display') }} in prelims</div>{% endif %}
                 {% elif not has_gap %}<span class="text-base-content/35">—</span>{% endif %}
                 {% if has_gap %}
-                <span class="{{ 'mt-1' if cell }} inline-block whitespace-nowrap text-xs {{ 'rounded bg-warning/30 px-1.5 py-0.5 font-semibold text-base-content' if near else 'text-base-content/55' }}" title="{{ row.get('gap_display') }} short of the {{ row.get('gap_stage') }} qualifying cut{% if row.get('cutoff_display') %} ({{ row.get('cutoff_display') }}){% endif %}{% if near %} — highlighted: within 5% of it{% endif %}">{{ row.get('gap_display') }} short</span>
+                <span class="{{ 'mt-1' if cell }} inline-block whitespace-nowrap text-xs {{ 'rounded bg-warning/30 px-1.5 py-0.5 font-semibold text-base-content' if near else 'text-base-content/55' }}" title="{{ row.get('gap_display') }} short of the {{ row.get('gap_stage') }} qualifying cut{% if row.get('cutoff_display') %} ({{ row.get('cutoff_display') }}){% endif %}, by the finals mark{% if near %} — highlighted: within 5% of it{% endif %}">{{ row.get('gap_display') }} short</span>
                 {% endif %}
               </td>
               {% endfor %}
@@ -828,6 +830,9 @@
             </tbody>
           </table>
         </div>
+        {# The table shows each athlete's best mark of every round, but who advances is
+           decided by the final -- so a fast prelim can sit beside "short". #}
+        {% if pre.shown %}<p class="mt-2 text-xs text-base-content/50">Advancement is decided by each athlete's mark in the final; prelim marks are shown for reference.</p>{% endif %}
         {% else %}
         <p class="mt-4 rounded-xl border border-dashed border-base-300 px-4 py-3 text-sm text-base-content/60">{{ school_name }} had no {{ gender|lower }} entries in the {{ event.get('label') or event.get('name') }} this season.</p>
         {% endif %}

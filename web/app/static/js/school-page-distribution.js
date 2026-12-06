@@ -61,6 +61,13 @@
         return steps.find(step => step >= raw) || steps[steps.length - 1];
     }
 
+    // The axis label for a Regional cut: "Regional 5 cut", shortened to
+    // "Reg. 5 cut" where the chart is narrow; "Reg. cut" if the number is unknown.
+    function regionalCutLabel(number, width) {
+        if (!number) return 'Reg. cut';
+        return width < 480 ? `Reg. ${number} cut` : `Regional ${number} cut`;
+    }
+
     function render(container, config) {
         config = config || {};
         const raw = Array.isArray(config.values) ? config.values : [];
@@ -80,6 +87,9 @@
             { item: config.regionalCutoff, name: 'Regional', color: 'var(--color-secondary)' },
             { item: config.stateCutoff, name: 'State', color: 'var(--color-accent)' },
         ].filter(entry => entry.item && typeof entry.item.value === 'number' && Number.isFinite(entry.item.value));
+        // "Regional 5" when the cut's Regional is known, for the zone names and
+        // the screen-reader summary.
+        const cutName = entry => (entry.name === 'Regional' && entry.item.regional ? `Regional ${entry.item.regional}` : entry.name);
         const sorted = samples.slice().sort((a, b) => a - b);
         const quantile = p => {
             if (sorted.length === 1) return sorted[0];
@@ -150,7 +160,10 @@
         // good end, so it is always on the chart.
         const best = config.lowerIsBetter ? hardMin : hardMax;
         const axisItems = [{ name: 'State median', value: middle, mark: formatMark(middle, config.unit), color: 'currentColor' }]
-            .concat(cutoffs.map(entry => ({ name: entry.name === 'Regional' ? 'Reg. cut' : 'State cut', value: entry.item.value,
+            // The Regional cut belongs to one Regional's pool, so it names it
+            // ("Regional 5 cut"; "Reg. 5 cut" on narrow charts). Pages stored
+            // before the number was sent fall back to "Reg. cut".
+            .concat(cutoffs.map(entry => ({ name: entry.name === 'Regional' ? regionalCutLabel(entry.item.regional, width) : 'State cut', value: entry.item.value,
                 mark: entry.item.mark ?? formatMark(entry.item.value, config.unit), color: entry.color })))
             .concat([{ name: 'State best', value: best, mark: formatMark(best, config.unit), color: 'var(--color-primary)' }]);
 
@@ -192,7 +205,7 @@
         const countLabel = config.countLabel || 'athletes';
         const binDescription = `Each bin spans approximately ${number(binSize)} ${unit}; the curve connects bin counts.`;
         const details = [`${samples.length} statewide ${countLabel}. Better results are toward the right.`, binDescription, 'The axis clips only poor/slow-end outliers beyond the one-sided 1.5-IQR fence.'];
-        cutoffs.forEach(entry => details.push(`${entry.name} cut: ${entry.item.mark ?? entry.item.value}.`));
+        cutoffs.forEach(entry => details.push(`${cutName(entry)} cut: ${entry.item.mark ?? entry.item.value}.`));
         details.push(`State best: ${formatMark(best, config.unit)}.`);
         markers.forEach(item => details.push(`${item.fullName || item.name || 'Marker'}${item.year ? ` (${item.year})` : ''}: ${item.mark ?? item.value}.`));
 
@@ -226,7 +239,7 @@
         const boundaries = cutoffs.map(entry => ({ ...entry, x: toX(entry.item.value) }))
             .sort((a, b) => a.x - b.x || (a.name === 'State' ? 1 : -1));
         const zones = [{ x: left, name: boundaries.length ? 'Did not reach a cut' : 'All marks', color: 'var(--color-primary)' }]
-            .concat(boundaries.map(entry => ({ x: entry.x, name: `${entry.name} cut or better`, color: entry.color })));
+            .concat(boundaries.map(entry => ({ x: entry.x, name: `${cutName(entry)} cut or better`, color: entry.color })));
         zones.forEach((zone, i) => {
             const zoneEnd = i + 1 < zones.length ? zones[i + 1].x : right;
             const count = samples.filter(value => {

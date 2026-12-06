@@ -193,7 +193,7 @@ def meets_index(year: int, gender: str) -> Dict[str, Any]:
     def card(m):
         teams = scores.get(m['meet_id'], [])
         winners = [t for t in teams if t['rank'] == 1 and t['points'] > 0]
-        return dict(m, slug=meet_slug(m), winners=winners, top=teams[:3], team_count=len(teams),
+        return dict(m, slug=meet_slug(m), winners=winners, top=teams[:5], team_count=len(teams),
                     has_results=bool(teams),
                     schools=sorted(names.get(s, '') for s in participants.get(m['meet_id'], ())))
 

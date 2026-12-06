@@ -128,25 +128,28 @@ class _Writer:
         self.named.setdefault(key, None)
         return name
 
-    def names(self, rows, cap=False):
-        """One entry per athlete or relay, in meet-program order: "Jane Doe
-        (Jr.) in the 100m with a PR of 12.10, and the 4×400 Relay". An athlete's
-        events are given on first mention and again only if they changed."""
+    def parts(self, rows, cap=False):
+        """One (subject, events, multi) per athlete or relay, in meet-program
+        order: subject "Jane Doe (Jr.)" or "the 4×400 Relay"; events " in the
+        100m with a PR of 12.10" (empty for a relay, or for an athlete whose
+        events were already given and haven't changed); multi when the events
+        part has its own "and" ("in the 800m and 1600m")."""
         groups = {}
         for row in sorted(rows, key=lambda r: (self.order.get(r.get('event'), 99), r.get('event') or '')):
             groups.setdefault(_key(row), []).append(row)
-        parts, loose = [], False
+        out = []
         for index, (key, group) in enumerate(groups.items()):
             first_row = group[0]
             events = self.sort_events({r.get('event') for r in group})
-            phrase = self.subject(first_row, cap=cap and index == 0)
+            subject = self.subject(first_row, cap=cap and index == 0)
+            tail, multi = Markup(''), False
             if not first_row.get('is_relay'):
                 if self.named.get(key) != events:
                     prs = {r.get('event'): r.get('pr_mark') for r in group if r.get('pr') and r.get('pr_mark')}
                     if len(events) == 1:
-                        phrase += Markup(' in the %s') % event_words(events[0])
+                        tail = Markup(' in the %s') % event_words(events[0])
                         if prs:
-                            phrase += Markup(' with a ') + _hl(f'PR of {prs[events[0]]}')
+                            tail += Markup(' with a ') + _hl(f'PR of {prs[events[0]]}')
                     else:
                         bits = []
                         for e in events:
@@ -154,11 +157,47 @@ class _Writer:
                             if prs.get(e):
                                 bit += Markup(' (') + _hl(f'PR of {prs[e]}') + Markup(')')
                             bits.append(bit)
-                        phrase += Markup(' in the ') + _join(bits)
-                        loose = True
+                        tail = Markup(' in the ') + _join(bits)
+                        multi = True
                 self.named[key] = events
-            parts.append(phrase)
-        return _join(parts, loose=loose)
+            out.append((subject, tail, multi))
+        return out
+
+    def clause(self, rows, verb, cap=False, others='along'):
+        """The verb right after the first name, its event after the verb, the
+        way people say it: "Sam Housten (So.) advanced to Regionals in the
+        3200m" -- not "Sam Housten (So.) in the 3200m advanced to Regionals".
+        More names follow the first:
+          others='along'  -- ", along with Jane Doe (Jr.) in the 100m and the
+                             4×400 Relay" (a sentence of its own);
+          others='and'    -- "Doe placing in the 100m and Smith in the 3200m"
+                             (inside "with ..."; the verb is understood for
+                             the rest, so entries with an event go first).
+                             Relays after them say the verb again -- "and the
+                             4×800 Relay also placing" -- or "Johnson placing
+                             in the 800m and the 4×800 Relay" reads as if
+                             Johnson ran the relay too."""
+        parts = self.parts(rows, cap=cap)
+        if not parts:
+            return Markup('')
+        if others == 'and':
+            parts.sort(key=lambda p: not p[1])
+        loose = any(m for _, _, m in parts)
+        subject, tail, _ = parts[0]
+        head = subject + Markup(' ') + Markup(verb) + tail
+        rest = [sub + t for sub, t, _ in parts[1:]]
+        if not rest:
+            return head
+        if others == 'and':
+            if not tail:   # relays only: "the 4×100 Relay and 4×400 Relay placing"
+                return _join([sub for sub, _, _ in parts]) + Markup(' ') + Markup(verb)
+            tailed = [sub + t for sub, t, _ in parts[1:] if t]
+            bare = [sub for sub, t, _ in parts[1:] if not t]
+            items = [head] + tailed
+            if bare:
+                items.append(_join(bare) + Markup(' also ') + Markup(verb))
+            return _join(items, loose=loose or len(bare) > 1 or (bool(bare) and len(items) > 1))
+        return head + Markup(', along with ') + _join(rest, loose=loose)
 
     # ------------------------------------------------------------ honors
     def honor_sentence(self, honors):
@@ -355,7 +394,7 @@ def season_story(payload):
     sentence = Markup('%s %s') % (who, finish)
     # Names only when there are few; the counts live in the round cards below.
     if (s_pl or s_pl_r) and s_pl + s_pl_r <= NAME_LIMIT:
-        sentence += Markup(', with ') + w.names(lists.get('Sectional') or []) + Markup(' placing')
+        sentence += Markup(', with ') + w.clause(lists.get('Sectional') or [], 'placing', others='and')
     out.append(sentence + Markup('.'))
 
     if 'Regional' in pending:
@@ -363,7 +402,7 @@ def season_story(payload):
     elif r_q or r_q_r:
         regional_rows = lists.get('Regional') or []
         if r_q + r_q_r <= NAME_LIMIT:
-            out.append(w.names(regional_rows, cap=True) + Markup(' advanced to Regionals.'))
+            out.append(w.clause(regional_rows, 'advanced to Regionals', cap=True) + Markup('.'))
         if 'State' in pending:
             out.append(Markup('State results are pending.'))
         elif st_q or st_q_r:
@@ -375,8 +414,11 @@ def season_story(payload):
                             and state_keys == {_key(r) for r in regional_rows}
                             and all(w.named.get(k) == w.sort_events({r.get('event') for r in state_rows if _key(r) == k})
                                     for k in state_keys if k[0] == 'athlete'))
-                lead = Markup(_NUMBER_WORDS.get(len(state_keys), 'All')) if everyone else w.names(state_rows, cap=True)
-                out.append(lead + Markup(' went on to compete at ') + _hl('State') + Markup('.'))
+                at_state = Markup('went on to compete at ') + _hl('State')
+                if everyone:
+                    out.append(Markup(_NUMBER_WORDS.get(len(state_keys), 'All')) + Markup(' ') + at_state + Markup('.'))
+                else:
+                    out.append(w.clause(state_rows, at_state, cap=True) + Markup('.'))
 
     honors_team = []
     if merged:

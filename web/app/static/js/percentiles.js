@@ -4,8 +4,8 @@
  * Top 50% / Top 25% / Top 5% (the 25th, 50th, 75th and 95th percentiles). The 75th sits about at
  * the Regional qualifying line and the 95th at the State line (average 4th
  * place at Sectionals and 3rd at Regionals -- 6th in 2026 -- land at the 76th
- * and 94th in the median event, 2023-2026); those hints show only for the
- * unfiltered pool.
+ * and 94th in the median event, 2023-2026). The page no longer labels that --
+ * the table stays plain marks -- but it is why these four percentiles.
  *
  * Gender, then one Grade dropdown (All grades or one grade). A meet-type
  * filter was dropped: Sectional matched the full pool and grade x meet ran
@@ -39,7 +39,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ['SHORT_HURDLES', null], ['300 Hurdles', '300m Hurdles'],
     ['High Jump', 'High Jump'], ['Long Jump', 'Long Jump'], ['Pole Vault', 'Pole Vault'],
     ['Shot Put', 'Shot Put'], ['Discus', 'Discus'],
-    ['4 x 100 Relay', '4x100 Relay'], ['4 x 400 Relay', '4x400 Relay'], ['4 x 800 Relay', '4x800 Relay'],
+    ['4 x 100 Relay', '4x100'], ['4 x 400 Relay', '4x400'], ['4 x 800 Relay', '4x800'],
   ];
   // Each section opens with a band: its name and the column labels. Relays
   // come last, so in grade views (no relays) the section just drops off the end.
@@ -48,9 +48,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const COLUMN_LABELS = { 25: 'Top 75%', 50: 'Top 50%', 75: 'Top 25%', 95: 'Top 5%' };
   const band = name => `<tr class="bg-base-200/50">
       <th scope="colgroup" class="!py-2 text-[11px] font-bold uppercase tracking-wider text-base-content/70">${name}</th>
-      ${PCTS.map(p => `<th scope="col" class="!py-2 text-right text-xs font-medium text-base-content/45">${COLUMN_LABELS[p]}</th>`).join('')}
+      ${PCTS.map(p => `<th scope="col" class="!py-2 whitespace-nowrap text-right text-[11px] font-medium text-base-content/60 sm:text-xs">${COLUMN_LABELS[p]}</th>`).join('')}
     </tr>`;
   const SHORT_HURDLES = { Boys: ['110 Hurdles', '110m Hurdles'], Girls: ['100 Hurdles', '100m Hurdles'] };
+  // Phones show shorter hurdle names so the four marks fit in full beside
+  // them. The spreadsheet keeps the long ones. Relays are "4x100" everywhere:
+  // the Relays band (and the spreadsheet's Section column) already says so.
+  const PHONE_NAMES = {
+    '110m Hurdles': '110m H', '100m Hurdles': '100m H', '300m Hurdles': '300m H',
+  };
+  const eventName = name => PHONE_NAMES[name]
+    ? `<span class="sm:hidden">${PHONE_NAMES[name]}</span><span class="hidden sm:inline">${name}</span>`
+    : name;
 
   const state = { ...DEFAULTS, years: '', controller: null, timer: null, exportRows: [] };
 
@@ -175,7 +184,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ---- Table --------------------------------------------------------------
   const td = (inner, title = '') =>
-    `<td class="truncate text-right text-base-content/80"${title ? ` title="${esc(title)}"` : ''}>${inner}</td>`;
+    `<td class="whitespace-nowrap text-right text-base-content/80"${title ? ` title="${esc(title)}"` : ''}>${inner}</td>`;
   const dash = '<span class="text-base-content/25">—</span>';
 
   const skeleton = () => {
@@ -199,7 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
       state.exportRows.push([section, name, ...PCTS.map(p => (why ? '' : formatMark(row[String(p)]))), n]);
       const group = GROUP_STARTS[key] ? band(GROUP_STARTS[key]) : '';
       return `${group}<tr class="hover:bg-primary/5">
-        <td class="truncate font-semibold ${why ? 'text-base-content/40' : 'text-base-content'}">${name}</td>${cells}</tr>`;
+        <td class="truncate font-medium ${why ? 'text-base-content/40' : 'text-base-content'}">${eventName(name)}</td>${cells}</tr>`;
     }).join('');
   };
 
