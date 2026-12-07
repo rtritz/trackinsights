@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
 {% set m = d.meet %}
-{# Meets are named as on the Meets page, number first: "Regional 1 ·
-   Valparaiso"; State as "State Finals · North Central HS". #}
-{% macro meet_name(x) %}{{ x.title }}{% if x.host %} · {{ x.host }}{% endif %}{% endmacro %}
+{# Meets are named as on the Meets page, number first: "Regional 1 at
+   Valparaiso"; State as "State Finals at North Central HS". #}
+{% macro meet_name(x) %}{{ x.title }}{% if x.host %} at {{ x.host }}{% endif %}{% endmacro %}
 {% set name = meet_name(m) | trim %}
 {% block title %}{{ d.year }} {{ d.gender }} {{ name }} Results - Track Insights{% endblock %}
 {% block meta_description %}{{ d.year }} IHSAA {{ d.gender | lower }} {{ m.title }}{% if m.host %} at {{ m.host }}{% endif %}: team scores and results for every event.{% endblock %}
