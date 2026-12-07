@@ -405,13 +405,45 @@ const shareStatus = document.getElementById('share-dashboard-status');
         // Swipe through the deck on touch screens and with a mouse drag.
         let dragStartX = null;
         let dragPointer = null;
+        // In adjust mode one finger (or the mouse) moves the photo and two
+        // fingers pinch to zoom it; outside adjust mode a drag swipes the deck.
+        const photoPointers = new Map();
         let photoDrag = null;
+        let photoPinch = null;
+        const cardShare = (clientX, clientY) => {
+            const box = stack.getBoundingClientRect();
+            return {x: (clientX - box.left) / box.width, y: (clientY - box.top) / box.height, box};
+        };
+        function clearPhotoGesture() {
+            photoPointers.forEach((point, pointerId) => {
+                if (stack.hasPointerCapture(pointerId)) stack.releasePointerCapture(pointerId);
+            });
+            photoPointers.clear();
+            photoDrag = null;
+            photoPinch = null;
+        }
+        function startPhotoGesture() {
+            const points = [...photoPointers.values()];
+            photoDrag = null;
+            photoPinch = null;
+            if (points.length === 1) {
+                photoDrag = {x: points[0].x, y: points[0].y, adjust: photo.adjust};
+            } else if (points.length >= 2) {
+                const [first, second] = points;
+                photoPinch = {
+                    distance: Math.hypot(second.x - first.x, second.y - first.y) || 1,
+                    midX: (first.x + second.x) / 2,
+                    midY: (first.y + second.y) / 2,
+                    adjust: photo.adjust,
+                };
+            }
+        }
         stack.addEventListener('pointerdown', event => {
             if (event.button !== undefined && event.button !== 0) return;
             if (adjusting && usesPhoto()) {
-                // In adjust mode a drag moves the photo inside the card.
-                photoDrag = {x: event.clientX, y: event.clientY, pointer: event.pointerId, adjust: photo.adjust};
+                photoPointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
                 stack.setPointerCapture(event.pointerId);
+                startPhotoGesture();
                 event.preventDefault();
                 return;
             }
@@ -421,15 +453,38 @@ const shareStatus = document.getElementById('share-dashboard-status');
             stack.classList.add('athlete-card-stack-dragging');
         });
         stack.addEventListener('pointermove', event => {
-            if (!photoDrag || event.pointerId !== photoDrag.pointer) return;
-            const box = stack.getBoundingClientRect();
-            photo.adjust = window.CardPhoto.nudge(photo.plan, photoDrag.adjust,
-                (event.clientX - photoDrag.x) / box.width, (event.clientY - photoDrag.y) / box.height);
+            if (!adjusting || !photoPointers.has(event.pointerId)) return;
+            photoPointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+            const points = [...photoPointers.values()];
+            if (photoPinch && points.length >= 2) {
+                const [first, second] = points;
+                const distance = Math.hypot(second.x - first.x, second.y - first.y) || 1;
+                const middle = cardShare((first.x + second.x) / 2, (first.y + second.y) / 2);
+                const start = cardShare(photoPinch.midX, photoPinch.midY);
+                const zoomed = window.CardPhoto.zoomAt(photo.plan, photoPinch.adjust,
+                    photoPinch.adjust.zoom * distance / photoPinch.distance, start.x, start.y);
+                photo.adjust = window.CardPhoto.nudge(photo.plan, zoomed, middle.x - start.x, middle.y - start.y);
+            } else if (photoDrag) {
+                const box = stack.getBoundingClientRect();
+                photo.adjust = window.CardPhoto.nudge(photo.plan, photoDrag.adjust,
+                    (event.clientX - photoDrag.x) / box.width, (event.clientY - photoDrag.y) / box.height);
+            } else {
+                return;
+            }
+            zoomInput.value = String(photo.adjust.zoom);
             showPhotoPreview();
         });
         const endPhotoDrag = event => {
-            if (!photoDrag || event.pointerId !== photoDrag.pointer) return false;
+            if (!adjusting) clearPhotoGesture();
+            if (!photoPointers.has(event.pointerId)) return false;
+            photoPointers.delete(event.pointerId);
+            if (photoPointers.size) {
+                // One finger lifted from a pinch: carry on moving with the other.
+                startPhotoGesture();
+                return true;
+            }
             photoDrag = null;
+            photoPinch = null;
             commitPhotoChange();
             return true;
         };
@@ -456,6 +511,43 @@ const shareStatus = document.getElementById('share-dashboard-status');
 
         // A horizontal wheel or trackpad swipe steps too, one card per gesture.
         let wheelBusyUntil = 0;
+        // In adjust mode the wheel or a trackpad pinch zooms the photo.
+        let wheelCommit = 0;
+        stack.addEventListener('wheel', event => {
+            if (!adjusting || !usesPhoto()) return;
+            event.preventDefault();
+            const point = cardShare(event.clientX, event.clientY);
+            const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002));
+            photo.adjust = window.CardPhoto.zoomAt(photo.plan, photo.adjust, photo.adjust.zoom * factor, point.x, point.y);
+            zoomInput.value = String(photo.adjust.zoom);
+            showPhotoPreview();
+            clearTimeout(wheelCommit);
+            wheelCommit = setTimeout(commitPhotoChange, 250);
+        }, {passive: false});
+
+        // Keyboard: arrows move the photo (Shift for bigger steps), + and - zoom.
+        stack.addEventListener('keydown', event => {
+            if (!adjusting || !usesPhoto()) return;
+            const step = event.shiftKey ? 0.1 : 0.02;
+            const moves = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]};
+            if (moves[event.key]) {
+                photo.adjust = window.CardPhoto.nudge(photo.plan, photo.adjust, ...moves[event.key]);
+            } else if (event.key === '+' || event.key === '=') {
+                photo.adjust = window.CardPhoto.zoomAt(photo.plan, photo.adjust, photo.adjust.zoom * 1.1);
+            } else if (event.key === '-' || event.key === '_') {
+                photo.adjust = window.CardPhoto.zoomAt(photo.plan, photo.adjust, photo.adjust.zoom / 1.1);
+            } else if (event.key === 'Escape' || event.key === 'Enter') {
+                setAdjusting(false);
+            } else {
+                return;
+            }
+            event.preventDefault();
+            zoomInput.value = String(photo.adjust.zoom);
+            showPhotoPreview();
+            clearTimeout(wheelCommit);
+            wheelCommit = setTimeout(commitPhotoChange, 250);
+        });
+
         stack.addEventListener('wheel', event => {
             if (adjusting || cards.length < 2) return;
             if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || Math.abs(event.deltaX) < 12) return;
@@ -536,7 +628,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
             photoButton.textContent = photo ? 'Remove photo' : 'Add your photo';
             photoButton.setAttribute('aria-pressed', String(Boolean(photo)));
             photoTools.hidden = !photo || design !== PHOTO_DESIGN;
-            adjustButton.textContent = adjusting ? 'Done' : 'Adjust photo';
+            adjustButton.textContent = adjusting ? 'Done' : 'Move & zoom';
             adjustButton.setAttribute('aria-pressed', String(adjusting));
             zoomWrap.hidden = !adjusting;
             stack.classList.toggle('athlete-card-stack-adjusting', adjusting && usesPhoto());
@@ -547,7 +639,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
                 return;
             }
             const parts = [];
-            if (adjusting) parts.push('Drag the card to move your photo.');
+            if (adjusting) parts.push('Drag to move your photo. Pinch, scroll or use the slider to zoom.');
             if (photoSharpness === 'blurry') parts.push('This photo is small, so the card may look blurry. A bigger photo will look sharper.');
             else if (photoSharpness === 'soft') parts.push('Zoomed in this far, the photo looks a little soft.');
             parts.push('Your photo stays on this device. It is never uploaded.');
@@ -556,18 +648,27 @@ const shareStatus = document.getElementById('share-dashboard-status');
 
         function setAdjusting(next) {
             adjusting = next && usesPhoto();
+            if (adjusting) {
+                stack.tabIndex = 0;
+                stack.setAttribute('aria-label', 'Photo position. Arrow keys move it, plus and minus zoom, Enter when done.');
+                stack.focus({preventScroll: true});
+            } else {
+                stack.removeAttribute('tabindex');
+                stack.removeAttribute('aria-label');
+                clearPhotoGesture();
+            }
             zoomInput.value = String(photo ? photo.adjust.zoom : 1);
             updatePhotoButton();
         }
 
         adjustButton.addEventListener('click', () => {
             setAdjusting(!adjusting);
-            setStatus(adjusting ? 'Drag the card to move your photo, and use Zoom to frame it.' : 'Photo placed.');
+            setStatus(adjusting ? 'Drag to move your photo. Pinch, scroll or use the slider to zoom.' : 'Photo placed.');
         });
 
         zoomInput.addEventListener('input', () => {
             if (!photo) return;
-            photo.adjust = window.CardPhoto.nudge(photo.plan, {...photo.adjust, zoom: Number(zoomInput.value)}, 0, 0);
+            photo.adjust = window.CardPhoto.zoomAt(photo.plan, photo.adjust, Number(zoomInput.value));
             showPhotoPreview();
         });
         zoomInput.addEventListener('change', () => {
@@ -618,11 +719,11 @@ const shareStatus = document.getElementById('share-dashboard-status');
                 photo = {image, plan, adjust: window.CardPhoto.newAdjust()};
                 photoVersion += 1;
                 setDesign(PHOTO_DESIGN);
-                setAdjusting(false);
                 await prepareCardImage(selectedCard);
+                setAdjusting(true);
                 showPhotoPreview();
                 updateImageButtons();
-                setStatus('Photo added. Use Adjust photo to move or zoom it.');
+                setStatus('Photo added. Drag to move it, pinch or scroll to zoom, then tap Done.');
             } catch (error) {
                 console.warn('Photo could not be used', error);
                 setStatus('That photo could not be opened. Try a JPG or PNG.');

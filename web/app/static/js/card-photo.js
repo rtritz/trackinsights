@@ -32,6 +32,12 @@
     const FACE_SHARE = 0.2;
     const MAX_AUTO_ZOOM = 2.2;
     const MAX_ZOOM = 3;
+    // Zooming out below 1 shrinks the photo inside the card; the card's own
+    // black shows around it, which matches the Blackout design.
+    const MIN_ZOOM = 0.5;
+    const CARD_BLACK = '#0b0b0f';
+    // How far, as a share of the card width, a photo edge fades into the black.
+    const FEATHER = 0.12;
     // Above this the type stops meeting 4.5:1 against white.
     const TEXT_LUMINANCE = 0.16;
     const TEXT_PERCENTILE = 0.97;
@@ -117,25 +123,43 @@
         return {zoom: 1, dx: 0, dy: 0};
     }
 
-    /** The source rectangle for a plan plus the user's nudges, kept inside the photo. */
+    /**
+     * The part of the photo the card shows. The automatic placement keeps the
+     * photo filling the card; the user's nudges (dx, dy, shares of the card)
+     * then move it freely, as long as the middle of the photo stays on the card.
+     */
     function cropRect(plan, adjust) {
-        const zoom = clamp(plan.zoom * adjust.zoom, 1, MAX_ZOOM);
+        const zoom = clamp(plan.zoom * adjust.zoom, MIN_ZOOM, MAX_ZOOM);
         const cropWidth = plan.fullWidth / zoom;
         const cropHeight = cropWidth / CARD_ASPECT;
         const anchorX = plan.subject.x - SUBJECT_X * cropWidth;
         const anchorY = plan.subject.y - plan.targetY * cropHeight;
-        const x = clamp(anchorX - adjust.dx * cropWidth, 0, plan.width - cropWidth);
-        const y = clamp(anchorY - adjust.dy * cropHeight, 0, plan.height - cropHeight);
-        return {x, y, width: cropWidth, height: cropHeight, zoom};
+        const baseX = cropWidth <= plan.width ? clamp(anchorX, 0, plan.width - cropWidth) : (plan.width - cropWidth) / 2;
+        const baseY = cropHeight <= plan.height ? clamp(anchorY, 0, plan.height - cropHeight) : (plan.height - cropHeight) / 2;
+        const x = clamp(baseX - adjust.dx * cropWidth, plan.width / 2 - cropWidth, plan.width / 2);
+        const y = clamp(baseY - adjust.dy * cropHeight, plan.height / 2 - cropHeight, plan.height / 2);
+        return {x, y, width: cropWidth, height: cropHeight, zoom, baseX, baseY};
     }
 
     /** Move the photo by a share of the card; returns the nudges that fit. */
     function nudge(plan, adjust, shareX, shareY) {
         const moved = {...adjust, dx: adjust.dx + shareX, dy: adjust.dy + shareY};
         const rect = cropRect(plan, moved);
-        const anchorX = plan.subject.x - SUBJECT_X * rect.width;
-        const anchorY = plan.subject.y - plan.targetY * rect.height;
-        return {...moved, dx: (anchorX - rect.x) / rect.width, dy: (anchorY - rect.y) / rect.height};
+        return {...moved, dx: (rect.baseX - rect.x) / rect.width, dy: (rect.baseY - rect.y) / rect.height};
+    }
+
+    /** Zoom to a new level, keeping the given point of the card (shares 0..1) still. */
+    function zoomAt(plan, adjust, nextZoom, pointX = 0.5, pointY = 0.5) {
+        const before = cropRect(plan, adjust);
+        const zoom = clamp(nextZoom, MIN_ZOOM / plan.zoom, MAX_ZOOM / plan.zoom);
+        const sized = cropRect(plan, {...adjust, zoom});
+        // The photo point under the finger before the zoom, kept under it after.
+        const photoX = before.x + pointX * before.width;
+        const photoY = before.y + pointY * before.height;
+        const wantedX = photoX - pointX * sized.width;
+        const wantedY = photoY - pointY * sized.height;
+        return nudge(plan, {...adjust, zoom, dx: 0, dy: 0},
+            (sized.baseX - wantedX) / sized.width, (sized.baseY - wantedY) / sized.height);
     }
 
     function sharpness(plan, adjust) {
@@ -248,10 +272,14 @@
     }
 
     /** Levels and mid-tone curve built from the cropped photo's own histogram. */
-    function exposureCurve(pixels) {
+    function exposureCurve(pixels, width, area) {
         const counts = new Uint32Array(256);
         let total = 0;
         for (let index = 0; index < pixels.length; index += 16) {
+            const pixel = index / 4;
+            const px = pixel % width;
+            const py = (pixel - px) / width;
+            if (px < area.left || px >= area.right || py < area.top || py >= area.bottom) continue;
             const value = Math.round(0.2126 * pixels[index] + 0.7152 * pixels[index + 1] + 0.0722 * pixels[index + 2]);
             counts[value] += 1;
             total += 1;
@@ -321,12 +349,31 @@
         const context = canvas.getContext('2d');
         const rect = cropRect(plan, adjust);
         context.imageSmoothingQuality = 'high';
-        context.drawImage(image, rect.x, rect.y, rect.width, rect.height, 0, 0, width, height);
+        context.fillStyle = CARD_BLACK;
+        context.fillRect(0, 0, width, height);
+        // Draw the whole photo, placed so the crop rectangle fills the card;
+        // whatever falls outside the card is clipped by the canvas.
+        const perPixel = width / rect.width;
+        const left = -rect.x * perPixel;
+        const top = -rect.y * perPixel;
+        const drawnWidth = plan.width * perPixel;
+        const drawnHeight = plan.height * perPixel;
+        context.drawImage(image, left, top, drawnWidth, drawnHeight);
+        const photoArea = {
+            left: clamp(Math.floor(left), 0, width),
+            top: clamp(Math.floor(top), 0, height),
+            right: clamp(Math.ceil(left + drawnWidth), 0, width),
+            bottom: clamp(Math.ceil(top + drawnHeight), 0, height),
+        };
 
         const frame = context.getImageData(0, 0, width, height);
         const pixels = frame.data;
-        const curve = exposureCurve(pixels);
+        const curve = exposureCurve(pixels, width, photoArea);
         for (let index = 0; index < pixels.length; index += 4) {
+            const pixel = index / 4;
+            const px = pixel % width;
+            const py = (pixel - px) / width;
+            if (px < photoArea.left || px >= photoArea.right || py < photoArea.top || py >= photoArea.bottom) continue;
             // A touch less colour keeps busy backgrounds from fighting the type.
             const red = curve[pixels[index]];
             const green = curve[pixels[index + 1]];
@@ -339,12 +386,39 @@
 
         const textHalo = textMask(layer);
         const strength = scrimStrength(pixels, width, height, textHalo, scale);
+        // Where a moved or shrunk photo ends inside the card, fade it into the
+        // black instead of showing a hard rectangle.
+        const feather = Math.max(1, FEATHER * width);
+        const fadeLeft = left > 0.5;
+        const fadeTop = top > 0.5;
+        const fadeRight = left + drawnWidth < width - 0.5;
+        const fadeBottom = top + drawnHeight < height - 0.5;
+        const fadeAt = (x, y) => {
+            let fade = 1;
+            if (fadeLeft) fade = Math.min(fade, (x - left) / feather);
+            if (fadeRight) fade = Math.min(fade, (left + drawnWidth - x) / feather);
+            if (fadeTop) fade = Math.min(fade, (y - top) / feather);
+            if (fadeBottom) fade = Math.min(fade, (top + drawnHeight - y) / feather);
+            const t = clamp(fade, 0, 1);
+            return t * t * (3 - 2 * t);
+        };
+        const fades = fadeLeft || fadeTop || fadeRight || fadeBottom;
+        const black = [11, 11, 15];
         for (let y = 0; y < height; y += 1) {
             const down = y / height;
             // A light frame at the top and bottom edges ties the photo to the card.
             const edge = Math.max(0, 0.22 * (1 - down / 0.16), 0.3 * ((down - 0.72) / 0.28));
             for (let x = 0; x < width; x += 1) {
                 const halo = sampleMask(textHalo, x / scale, y / scale);
+                if (fades) {
+                    const fade = fadeAt(x + 0.5, y + 0.5);
+                    if (fade < 1) {
+                        const index = (y * width + x) * 4;
+                        for (let channel = 0; channel < 3; channel += 1) {
+                            pixels[index + channel] = black[channel] + (pixels[index + channel] - black[channel]) * fade;
+                        }
+                    }
+                }
                 const keep = clamp((1 - strength * halo) * (1 - edge), 0.04, 1);
                 const index = (y * width + x) * 4;
                 pixels[index] *= keep;
@@ -357,5 +431,5 @@
         return {canvas, sharpness: sharpness(plan, adjust), scrim: strength};
     }
 
-    window.CardPhoto = {analyze, newAdjust, cropRect, nudge, render, sharpness, MAX_ZOOM};
+    window.CardPhoto = {analyze, newAdjust, cropRect, nudge, zoomAt, render, sharpness, MIN_ZOOM, MAX_ZOOM};
 })();
