@@ -120,6 +120,8 @@ const shareStatus = document.getElementById('share-dashboard-status');
         const resetButton = document.getElementById('athlete-card-photo-reset');
         const zoomWrap = document.getElementById('athlete-card-zoom-wrap');
         const zoomInput = document.getElementById('athlete-card-zoom');
+        const styleGroup = document.getElementById('athlete-card-photo-styles');
+        const styleButtons = [...styleGroup.querySelectorAll('[data-style]')];
         const designButtons = [...document.querySelectorAll('.athlete-card-design')];
         const imageButtons = ['athlete-card-instagram', 'athlete-card-snapchat', 'athlete-card-download']
             .map(id => document.getElementById(id));
@@ -348,7 +350,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
                 preview.height = 675;
                 face.appendChild(preview);
             }
-            const result = window.CardPhoto.render(photo.image, layer, photo.plan, photo.adjust, 0.5);
+            const result = window.CardPhoto.render(photo.image, layer, photo.plan, photo.adjust, 0.5, photo.style);
             preview.getContext('2d').drawImage(result.canvas, 0, 0, preview.width, preview.height);
             photoSharpness = result.sharpness;
             updatePhotoButton();
@@ -570,7 +572,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
         // transparent layer goes on top. The server never receives the photo.
         async function renderPhotoCard(card) {
             const layer = await loadPhotoLayer(card);
-            const result = window.CardPhoto.render(photo.image, layer, photo.plan, photo.adjust, 1);
+            const result = window.CardPhoto.render(photo.image, layer, photo.plan, photo.adjust, 1, photo.style);
             return new Promise((resolve, reject) => {
                 result.canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Photo card could not be made.'))), 'image/png');
             });
@@ -628,6 +630,10 @@ const shareStatus = document.getElementById('share-dashboard-status');
             photoButton.textContent = photo ? 'Remove photo' : 'Add your photo';
             photoButton.setAttribute('aria-pressed', String(Boolean(photo)));
             photoTools.hidden = !photo || design !== PHOTO_DESIGN;
+            styleGroup.hidden = photoTools.hidden;
+            styleButtons.forEach(button => {
+                button.setAttribute('aria-pressed', String(Boolean(photo) && button.dataset.style === photo.style));
+            });
             adjustButton.textContent = adjusting ? 'Done' : 'Move & zoom';
             adjustButton.setAttribute('aria-pressed', String(adjusting));
             zoomWrap.hidden = !adjusting;
@@ -641,6 +647,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
             const parts = [];
             if (adjusting) parts.push('Drag to move your photo. Pinch, scroll or use the slider to zoom.');
             if (photoSharpness === 'blurry') parts.push('This photo is small, so the card may look blurry. A bigger photo will look sharper.');
+            else if (photo.plan.outOfFocus) parts.push('This photo looks out of focus. A sharper shot will look better on the card.');
             else if (photoSharpness === 'soft') parts.push('Zoomed in this far, the photo looks a little soft.');
             parts.push('Your photo stays on this device. It is never uploaded.');
             photoNote.textContent = parts.join(' ');
@@ -673,6 +680,17 @@ const shareStatus = document.getElementById('share-dashboard-status');
         });
         zoomInput.addEventListener('change', () => {
             if (photo) commitPhotoChange();
+        });
+
+        const styleNames = {color: 'Color', bw: 'Black and white', team: 'School color'};
+        styleButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                if (!photo || photo.style === button.dataset.style) return;
+                photo.style = button.dataset.style;
+                commitPhotoChange();
+                updatePhotoButton();
+                setStatus(`${styleNames[photo.style]} photo.`);
+            });
         });
 
         resetButton.addEventListener('click', () => {
@@ -716,7 +734,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
                 const image = await loadImage(objectUrl);
                 const plan = await window.CardPhoto.analyze(image);
                 forgetPhotoImages();
-                photo = {image, plan, adjust: window.CardPhoto.newAdjust()};
+                photo = {image, plan, adjust: window.CardPhoto.newAdjust(), style: 'color'};
                 photoVersion += 1;
                 setDesign(PHOTO_DESIGN);
                 await prepareCardImage(selectedCard);

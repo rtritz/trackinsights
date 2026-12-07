@@ -45,6 +45,22 @@
     const SHARP_ENOUGH = 0.6;
     const BLURRY = 0.4;
     const MASK_STEP = 4;
+    // Colour styles. Team maps the photo's shadows to black and its middle
+    // tones to a deep shade of the school colour, so the school-colour type
+    // still stands out against it.
+    const STYLES = ['color', 'bw', 'team'];
+    const TEAM_SPLIT = 0.55;
+    const TEAM_MIDDLE = 0.38;
+    const TEAM_HIGHLIGHT = 0.45;
+    // Where the card's accent rail sits on the layer, to read the school colour.
+    const RAIL_POINT = [12, 600];
+    // Focus check on a 512 px copy: how sharp the edges are (mean Laplacian)
+    // compared with how strong they are (mean gradient). Dividing by the
+    // gradient keeps dark or low-contrast photos from reading as blurry.
+    // Sharp test photos scored 1.29 to 2.22, blurred ones 0.70 to 0.84 and
+    // heavy motion blur 1.07.
+    const FOCUS_SIZE = 512;
+    const OUT_OF_FOCUS = 1.1;
 
     const LINEAR = new Float32Array(256);
     for (let value = 0; value < 256; value += 1) {
@@ -99,9 +115,37 @@
     }
 
     /** Decide the crop, zoom and placement for one photo. */
+    /** How sharp the photo's edges are; under OUT_OF_FOCUS reads as blurry. */
+    function focusScore(image) {
+        const width = image.naturalWidth;
+        const height = image.naturalHeight;
+        const scale = Math.min(1, FOCUS_SIZE / Math.max(width, height));
+        const smallWidth = Math.max(3, Math.round(width * scale));
+        const smallHeight = Math.max(3, Math.round(height * scale));
+        const canvas = makeCanvas(smallWidth, smallHeight);
+        const context = canvas.getContext('2d');
+        context.drawImage(image, 0, 0, smallWidth, smallHeight);
+        const pixels = context.getImageData(0, 0, smallWidth, smallHeight).data;
+        const grey = new Float32Array(smallWidth * smallHeight);
+        for (let index = 0; index < grey.length; index += 1) {
+            grey[index] = 0.2126 * pixels[index * 4] + 0.7152 * pixels[index * 4 + 1] + 0.0722 * pixels[index * 4 + 2];
+        }
+        let laplacian = 0;
+        let gradient = 0;
+        for (let y = 1; y < smallHeight - 1; y += 1) {
+            for (let x = 1; x < smallWidth - 1; x += 1) {
+                const at = y * smallWidth + x;
+                laplacian += Math.abs(4 * grey[at] - grey[at - 1] - grey[at + 1] - grey[at - smallWidth] - grey[at + smallWidth]);
+                gradient += (Math.abs(grey[at + 1] - grey[at]) + Math.abs(grey[at + smallWidth] - grey[at])) / 2;
+            }
+        }
+        return gradient > 0 ? laplacian / gradient : 0;
+    }
+
     async function analyze(image) {
         const width = image.naturalWidth;
         const height = image.naturalHeight;
+        const focus = focusScore(image);
         const subject = await findSubject(image);
         const fullWidth = Math.min(width, height * CARD_ASPECT);
         let zoom = 1;
@@ -116,6 +160,8 @@
             subject,
             zoom,
             targetY: subject.faceHeight > 0 ? FACE_Y : SUBJECT_Y,
+            focus,
+            outOfFocus: focus < OUT_OF_FOCUS,
         };
     }
 
@@ -342,7 +388,37 @@
      * Draw the photo card. scale 1 is the full 1080 x 1350 card; a smaller
      * scale is for the live preview while dragging.
      */
-    function render(image, layer, plan, adjust, scale = 1) {
+    // The school colour, read from the card layer's accent rail.
+    const accents = new WeakMap();
+    function schoolColor(layer) {
+        if (accents.has(layer)) return accents.get(layer);
+        const canvas = makeCanvas(1, 1);
+        const context = canvas.getContext('2d');
+        context.drawImage(layer, RAIL_POINT[0], RAIL_POINT[1], 1, 1, 0, 0, 1, 1);
+        const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+        const color = [red, green, blue];
+        accents.set(layer, color);
+        return color;
+    }
+
+    /** A lookup from brightness (0..255) to the Team colour for that brightness. */
+    function teamRamp(color) {
+        const ramp = new Uint8ClampedArray(256 * 3);
+        const black = [11, 11, 15];
+        for (let value = 0; value < 256; value += 1) {
+            const level = value / 255;
+            for (let channel = 0; channel < 3; channel += 1) {
+                const middle = color[channel] * TEAM_MIDDLE;
+                const top = color[channel] + (255 - color[channel]) * TEAM_HIGHLIGHT;
+                ramp[value * 3 + channel] = level < TEAM_SPLIT
+                    ? black[channel] + (middle - black[channel]) * (level / TEAM_SPLIT)
+                    : middle + (top - middle) * ((level - TEAM_SPLIT) / (1 - TEAM_SPLIT));
+            }
+        }
+        return ramp;
+    }
+
+    function render(image, layer, plan, adjust, scale = 1, style = 'color') {
         const width = Math.round(CARD_WIDTH * scale);
         const height = Math.round(CARD_HEIGHT * scale);
         const canvas = makeCanvas(width, height);
@@ -369,19 +445,31 @@
         const frame = context.getImageData(0, 0, width, height);
         const pixels = frame.data;
         const curve = exposureCurve(pixels, width, photoArea);
+        const ramp = style === 'team' ? teamRamp(schoolColor(layer)) : null;
         for (let index = 0; index < pixels.length; index += 4) {
             const pixel = index / 4;
             const px = pixel % width;
             const py = (pixel - px) / width;
             if (px < photoArea.left || px >= photoArea.right || py < photoArea.top || py >= photoArea.bottom) continue;
-            // A touch less colour keeps busy backgrounds from fighting the type.
             const red = curve[pixels[index]];
             const green = curve[pixels[index + 1]];
             const blue = curve[pixels[index + 2]];
             const grey = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-            pixels[index] = red + (grey - red) * 0.12;
-            pixels[index + 1] = green + (grey - green) * 0.12;
-            pixels[index + 2] = blue + (grey - blue) * 0.12;
+            if (style === 'bw') {
+                pixels[index] = grey;
+                pixels[index + 1] = grey;
+                pixels[index + 2] = grey;
+            } else if (style === 'team') {
+                const at = Math.round(grey) * 3;
+                pixels[index] = ramp[at];
+                pixels[index + 1] = ramp[at + 1];
+                pixels[index + 2] = ramp[at + 2];
+            } else {
+                // A touch less colour keeps busy backgrounds from fighting the type.
+                pixels[index] = red + (grey - red) * 0.12;
+                pixels[index + 1] = green + (grey - green) * 0.12;
+                pixels[index + 2] = blue + (grey - blue) * 0.12;
+            }
         }
 
         const textHalo = textMask(layer);
@@ -431,5 +519,5 @@
         return {canvas, sharpness: sharpness(plan, adjust), scrim: strength};
     }
 
-    window.CardPhoto = {analyze, newAdjust, cropRect, nudge, zoomAt, render, sharpness, MIN_ZOOM, MAX_ZOOM};
+    window.CardPhoto = {analyze, newAdjust, cropRect, nudge, zoomAt, render, sharpness, focusScore, STYLES, MIN_ZOOM, MAX_ZOOM};
 })();

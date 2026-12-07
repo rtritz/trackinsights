@@ -106,6 +106,11 @@
 .athlete-card-extra[hidden], .athlete-card-extras[hidden] { display: none; }
 .athlete-card-stack-adjusting { touch-action: none; cursor: move; }
 .athlete-card-stack-adjusting .athlete-card-face { outline: 3px dashed var(--athlete-accent); outline-offset: 3px; }
+.athlete-card-photo-styles { display: flex; width: var(--athlete-card-width); margin-top: 10px; padding: 3px; border: 1px solid #e0e4eb; border-radius: 999px; background: white; }
+.athlete-card-photo-styles[hidden] { display: none; }
+.athlete-card-photo-style { flex: 1; border: 0; border-radius: 999px; padding: 6px 8px; font-size: 12px; font-weight: 600; color: #52617a; background: transparent; cursor: pointer; }
+.athlete-card-photo-style[aria-pressed="true"] { color: white; background: #a60942; }
+.athlete-card-photo-style:focus-visible { outline: 2px solid var(--athlete-accent); outline-offset: 2px; }
 .athlete-card-zoom { display: flex; align-items: center; gap: 10px; width: var(--athlete-card-width); margin-top: 10px; font-size: 12px; font-weight: 600; color: #52617a; }
 .athlete-card-zoom[hidden] { display: none; }
 .athlete-card-zoom input { flex: 1; accent-color: var(--athlete-accent); }

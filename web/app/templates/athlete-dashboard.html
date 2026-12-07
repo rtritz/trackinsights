@@ -128,6 +128,11 @@
                     <button type="button" id="athlete-card-photo-adjust" class="athlete-card-extra" aria-pressed="false">Move &amp; zoom</button>
                     <button type="button" id="athlete-card-photo-reset" class="athlete-card-extra">Reset</button>
                 </div>
+                <div id="athlete-card-photo-styles" class="athlete-card-photo-styles" role="group" aria-label="Photo color" hidden>
+                    <button type="button" class="athlete-card-photo-style" data-style="color" aria-pressed="true">Color</button>
+                    <button type="button" class="athlete-card-photo-style" data-style="bw" aria-pressed="false">B&amp;W</button>
+                    <button type="button" class="athlete-card-photo-style" data-style="team" aria-pressed="false">Team</button>
+                </div>
                 <label id="athlete-card-zoom-wrap" class="athlete-card-zoom" hidden>
                     <span>Zoom</span>
                     <input type="range" id="athlete-card-zoom" min="0.5" max="3" step="0.01" value="1" aria-label="Photo zoom">
