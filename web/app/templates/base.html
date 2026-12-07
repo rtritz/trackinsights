@@ -205,6 +205,7 @@
       <div class="site-nav-search-slot">
       <div id="nav-search-pill" class="search-pill pointer-events-auto" data-open="false" role="button" tabindex="0"
         aria-expanded="false" aria-controls="nav-search-results">
+        <span class="search-pill__pair">
         <span class="search-pill__icon-bubble" aria-hidden="true">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
             stroke-linecap="round" stroke-linejoin="round" class="search-pill__icon">
@@ -213,6 +214,7 @@
           </svg>
         </span>
         <span class="search-pill__label">Search</span>
+        </span>
         <div class="search-pill__content">
           <form id="navSearchForm" class="search-pill__form" role="search" onsubmit="return false;" novalidate>
             <label for="navSearchInput" class="sr-only">Search athletes, schools, and events</label>
@@ -229,10 +231,18 @@
         </div>
       </div>
       </div>
+      <a href="{{ url_for('main.results_page') }}" class="site-nav-link pointer-events-auto">
+        <span class="site-nav-label-pair">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4M12 5V3M18 7l1.5-1.5"/></svg>
+          <span>Results</span>
+        </span>
+      </a>
       <details class="events-dropdown pointer-events-auto">
         <summary class="events-dropdown__toggle">
+          <span class="events-dropdown__pair">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M6 17V7m6 10V4m6 13V9" /></svg>
           <span class="events-dropdown__label">Events</span>
+          </span>
           <svg class="events-dropdown__chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
         </summary>
         <div class="events-dropdown__panel">
@@ -256,12 +266,13 @@
         </div>
       </details>
       <a href="{{ url_for('main.interviews_page') }}" class="site-nav-link pointer-events-auto">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>
-        <span>Interviews</span>
+        <span class="site-nav-label-pair">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>
+          <span>Interviews</span>
+        </span>
       </a>
-      <a href="{{ url_for('main.home') }}#about" id="about-toggle" class="site-nav-link pointer-events-auto">
+      <a href="{{ url_for('main.home') }}#about" id="about-toggle" class="site-nav-link pointer-events-auto" aria-label="About" title="About">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
-        <span>About</span>
       </a>
       </div>
       <div id="nav-search-results" class="search-results-panel text-base-content pointer-events-auto"></div>
@@ -279,6 +290,7 @@
     <nav class="flex flex-col items-center gap-6 text-2xl font-impact tracking-wider text-center">
       <a href="{{ url_for('main.home') }}" class="mobile-menu-link uppercase">Home</a>
       <a href="{{ url_for('main.search_page') }}" class="mobile-menu-link uppercase">Search</a>
+      <a href="{{ url_for('main.results_page') }}" class="mobile-menu-link uppercase">Results</a>
       <a href="{{ url_for('main.events_page') }}" class="mobile-menu-link uppercase">Events</a>
       <a href="{{ url_for('main.interviews_page') }}" class="mobile-menu-link uppercase">Interviews</a>
       <a href="{{ url_for('main.home') }}#about" class="mobile-menu-link uppercase">About</a>
@@ -802,7 +814,7 @@
       .site-nav-desktop { padding: 0 1rem; min-height: 4rem; }
       .site-nav-brand {
         display: inline-flex;
-        align-items: center;
+        align-items: flex-end;
         gap: .55rem;
         color: #fff;
         font: 600 clamp(1.55rem, 1.7vw, 2.15rem)/1 'Oswald', sans-serif;
@@ -810,8 +822,18 @@
         text-shadow: 0 2px 12px rgba(0,0,0,.4);
         white-space: nowrap;
       }
-      .site-nav-brand svg { width: clamp(1.35rem, 1.5vw, 1.9rem); height: clamp(1.35rem, 1.5vw, 1.9rem); flex: none; transform: translateY(.08em); }
-      .site-nav-links { gap: clamp(1rem, 1.6vw, 1.6rem); }
+      .site-nav-brand svg { width: clamp(1.35rem, 1.5vw, 1.9rem); height: clamp(1.35rem, 1.5vw, 1.9rem); flex: none; }
+      .site-nav-label-pair,
+      .events-dropdown__pair,
+      .site-nav-links .search-pill__pair {
+        display: inline-flex;
+        align-items: flex-end;
+        line-height: 1;
+      }
+      .site-nav-label-pair { gap: .3rem; }
+      .events-dropdown__pair { gap: .2rem; }
+      .site-nav-links .search-pill__pair { gap: .3rem; }
+      .site-nav-links { gap: clamp(.65rem, .95vw, 1rem); }
       .site-nav-links > .site-nav-search-slot,
       .site-nav-links > .events-dropdown,
       .site-nav-links > .site-nav-link {
@@ -835,8 +857,8 @@
         height: 100%;
         align-items: center;
         justify-content: center;
-        gap: .25rem;
-        padding: 0 .65rem;
+        gap: .2rem;
+        padding: 0 .4rem;
         border-radius: 999px;
         color: #fff;
         cursor: pointer;
@@ -850,8 +872,8 @@
       .events-dropdown__toggle:hover,
       .events-dropdown__toggle:focus-visible { background: rgba(255,255,255,.14); box-shadow: 0 0 0 1px rgba(255,255,255,.3); outline: none; }
       .events-dropdown__toggle::-webkit-details-marker { display: none; }
-      .events-dropdown__toggle > svg:not(.events-dropdown__chevron),
-      .site-nav-link svg { width: clamp(1rem, 1.2vw, 1.5rem); height: clamp(1rem, 1.2vw, 1.5rem); flex: none; }
+      .events-dropdown__pair > svg,
+      .site-nav-label-pair > svg { width: clamp(1rem, 1.2vw, 1.5rem); height: clamp(1rem, 1.2vw, 1.5rem); flex: none; }
       .events-dropdown__chevron {
         display: block;
         width: clamp(1rem, 1.1vw, 1.35rem) !important;
@@ -925,8 +947,8 @@
         align-items: center;
         border-radius: 999px;
         line-height: 1;
-        padding: 0 .65rem;
-        gap: .45rem;
+        padding: 0 .4rem;
+        gap: .3rem;
         color: #fff;
         font-size: clamp(.9rem, 1.4vw, 1.75rem);
         font-weight: 500;
@@ -934,28 +956,37 @@
         transition: background-color 150ms ease, box-shadow 150ms ease;
         white-space: nowrap;
       }
-      .events-dropdown__toggle > svg,
-      .site-nav-link > svg,
-      .site-nav-links .search-pill__icon-bubble,
-      .site-nav-links .search-pill__label {
-        align-self: center;
-        line-height: 1;
-        vertical-align: middle;
-      }
+      .site-nav-brand > span,
+      .site-nav-label-pair > span,
+      .events-dropdown__pair > .events-dropdown__label,
+      .site-nav-links .search-pill__label { line-height: 1; }
+      .site-nav-links .search-pill[data-open="true"] .search-pill__pair,
+      .site-nav-links .search-pill.open .search-pill__pair { align-items: center; }
       .site-nav-link:hover,
       .site-nav-link:focus-visible {
         background: rgba(255,255,255,.14);
         box-shadow: 0 0 0 1px rgba(255,255,255,.3);
         outline: none;
       }
+      .site-nav-link#about-toggle {
+        width: clamp(2.6rem, 2.8vw, 3.5rem);
+        flex: 0 0 clamp(2.6rem, 2.8vw, 3.5rem);
+        align-items: center;
+        padding: 0;
+      }
+      .site-nav-link#about-toggle svg {
+        width: clamp(1.35rem, 1.6vw, 2rem);
+        height: clamp(1.35rem, 1.6vw, 2rem);
+      }
       .site-nav-links .search-pill {
         width: max-content;
         min-width: 0;
         height: clamp(2.6rem, 2.8vw, 3.5rem);
         flex: 0 0 auto;
+        align-items: center;
         justify-content: flex-start;
-        padding: 0 .65rem;
-        gap: .45rem;
+        padding: 0 .4rem;
+        gap: .3rem;
         border: 0;
         background: transparent;
         box-shadow: none;
@@ -963,13 +994,14 @@
       }
       .site-nav-links .search-pill:not([data-open="true"]):not(.open) {
         width: max-content;
+        align-items: center;
         justify-content: center;
       }
       .site-nav-links .search-pill:not([data-open="true"]):not(.open):hover,
       .site-nav-links .search-pill:not([data-open="true"]):not(.open):focus-visible {
         width: max-content;
         justify-content: center;
-        padding: 0 .65rem;
+        padding: 0 .4rem;
         background: rgba(255,255,255,.14);
         box-shadow: 0 0 0 1px rgba(255,255,255,.3);
         border-radius: 999px;
@@ -982,13 +1014,6 @@
         width: clamp(1.2rem, 1.4vw, 1.75rem);
         height: clamp(1.2rem, 1.4vw, 1.75rem);
         margin: 0;
-      }
-      .events-dropdown__toggle > svg:not(.events-dropdown__chevron),
-      .site-nav-link > svg,
-      .site-nav-links .search-pill__icon-bubble,
-      .site-nav-links .search-pill:not([data-open="true"]):not(.open):hover .search-pill__icon-bubble,
-      .site-nav-links .search-pill:not([data-open="true"]):not(.open):focus-visible .search-pill__icon-bubble {
-        transform: translateY(.08em);
       }
       .site-nav-links .search-pill__icon { width: 1.2rem; height: 1.2rem; }
       .site-nav-links .search-pill__label {

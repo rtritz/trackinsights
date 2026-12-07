@@ -356,6 +356,11 @@ def interviews_page():
     return render_template('interviews.html', videos=INTERVIEW_VIDEOS)
 
 
+@main_bp.route('/results')
+def results_page():
+    return render_template('results.html')
+
+
 @main_bp.route('/athlete-dashboard/<int:athlete_id>')
 def athlete_dashboard(athlete_id):
     athlete = Athlete.query.options(joinedload(Athlete.school)).get(athlete_id)
