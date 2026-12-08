@@ -100,6 +100,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const bounds = distributionScaleBounds(data);
     const range = bounds.max - bounds.min;
     if (range <= 0) return 1;
+    // Choose readable time increments in seconds even when the chart coordinate
+    // is expressed in minutes. Rounding down keeps the axis from collapsing to
+    // only a handful of very large, awkward intervals on longer races.
+    if (!isFieldEvent) {
+      const secondsRange = range * (data.distributionUsesMinutes ? 60 : 1);
+      const targetStep = secondsRange / 8;
+      const magnitude = 10 ** Math.floor(Math.log10(targetStep));
+      const normalized = targetStep / magnitude;
+      const factors = [1, 2, 2.5, 5, 10];
+      const factor = [...factors].reverse().find((value) => value <= normalized) || 1;
+      const secondsStep = factor * magnitude;
+      return secondsStep / (data.distributionUsesMinutes ? 60 : 1);
+    }
     const targetStep = range / 12;
     const magnitude = 10 ** Math.floor(Math.log10(targetStep));
     const normalized = targetStep / magnitude;
@@ -312,6 +325,32 @@ document.addEventListener('DOMContentLoaded', () => {
             max: xAxisBounds.max,
             title: { display: true, text: distributionAxisTitle(currentData) },
             grid: { display: false },
+            afterBuildTicks: (axis) => {
+              const min = axis.min;
+              const max = axis.max;
+              const step = xAxisStep;
+              if (!Number.isFinite(step) || step <= 0 || max <= min) return;
+
+              const regularTicks = [];
+              const epsilon = step * 1e-8;
+              for (let value = Math.ceil((min - epsilon) / step) * step;
+                value <= max + epsilon;
+                value += step) {
+                regularTicks.push(Number(value.toPrecision(12)));
+              }
+
+              const nearestGap = (edge) => regularTicks.length
+                ? Math.min(...regularTicks.map((value) => Math.abs(edge - value)))
+                : Infinity;
+              const tickValues = regularTicks.slice();
+              // Add a tick at a chart edge only when it would noticeably shorten
+              // the final interval. Gaps of 20% or less are visually negligible.
+              if (nearestGap(min) > step * 0.2) tickValues.push(min);
+              if (nearestGap(max) > step * 0.2) tickValues.push(max);
+              axis.ticks = [...new Set(tickValues)]
+                .sort((a, b) => a - b)
+                .map((value) => ({ value }));
+            },
             ticks: {
               stepSize: xAxisStep,
               maxRotation: 0,

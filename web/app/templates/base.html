@@ -882,6 +882,7 @@
         transform-origin: center center;
         transition: transform 160ms ease;
       }
+      .events-dropdown__toggle > .events-dropdown__chevron { position: relative; top: .08em; }
       .events-dropdown[open] > .events-dropdown__toggle .events-dropdown__chevron,
       .events-dropdown__category[open] > summary .events-dropdown__chevron { transform: rotate(180deg); }
       .events-dropdown__panel {
@@ -962,6 +963,8 @@
       .site-nav-links .search-pill__label { line-height: 1; }
       .site-nav-links .search-pill[data-open="true"] .search-pill__pair,
       .site-nav-links .search-pill.open .search-pill__pair { align-items: center; }
+      .site-nav-links .search-pill[data-open="true"] .search-pill__icon-bubble,
+      .site-nav-links .search-pill.open .search-pill__icon-bubble { align-items: center; }
       .site-nav-link:hover,
       .site-nav-link:focus-visible {
         background: rgba(255,255,255,.14);
@@ -977,6 +980,7 @@
       .site-nav-link#about-toggle svg {
         width: clamp(1.35rem, 1.6vw, 2rem);
         height: clamp(1.35rem, 1.6vw, 2rem);
+        transform: translateY(.08em);
       }
       .site-nav-links .search-pill {
         width: max-content;
@@ -1011,6 +1015,7 @@
       .site-nav-links .search-pill:not([data-open="true"]):not(.open):focus-visible .search-pill__icon-bubble {
         position: static;
         transform: none;
+        align-items: flex-end;
         width: clamp(1.2rem, 1.4vw, 1.75rem);
         height: clamp(1.2rem, 1.4vw, 1.75rem);
         margin: 0;
