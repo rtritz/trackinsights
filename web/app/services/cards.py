@@ -43,18 +43,20 @@ thePaintFontFiles = {
     "mono400": "fonts/space-mono-latin-400-normal.ttf",
     "mono700": "fonts/space-mono-latin-700-normal.ttf",
 }
-theTiLogoFile = "images/favicon-ti.webp"
+theTiLogoFile = "images/favicon-rounded.svg"
+theTiPaintLogoFile = "images/favicon-rounded.png"
 theMimeTypes = {
     ".woff2": "font/woff2",
     ".webp": "image/webp",
     ".png": "image/png",
+    ".svg": "image/svg+xml",
 }
 theSlugPattern = re.compile(r"[^a-z0-9]+")
 theFlatAlpha = 250
 theKnockoutNear = 30
 theKnockoutFar = 90
 theRenderGate = threading.BoundedSemaphore(2)
-theTemplateVersion = "15"
+theTemplateVersion = "16"
 theSilhouetteWidth = 1200
 theSmallLogo = 400
 theUpscaledLogo = 600
@@ -547,7 +549,7 @@ def _files():
     theFonts = {}
     for theKey in thePaintFontFiles:
         theFonts[theKey] = _static_path(thePaintFontFiles[theKey])
-    return {"tiLogo": _static_path(theTiLogoFile), "fonts": theFonts}
+    return {"tiLogo": _static_path(theTiPaintLogoFile), "fonts": theFonts}
 
 
 thePublicProblems = [

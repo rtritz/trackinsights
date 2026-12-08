@@ -23,10 +23,10 @@
   <meta property="og:description" content="{% block og_description %}Explore Indiana high school track and field data ΓÇö athlete dashboards, school comparisons, percentile rankings, and sectional projections.{% endblock %}" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="{{ request.url }}" />
-  <meta property="og:image" content="{% block og_image %}{{ url_for('static', filename='images/favicon-ti.webp', _external=True) }}{% endblock %}" />
+  <meta property="og:image" content="{% block og_image %}{{ url_for('static', filename='images/favicon-rounded.svg', _external=True) }}{% endblock %}" />
   {% block head_extra %}{% endblock %}
 
-  <link rel="icon" type="image/webp" href="{{ url_for('static', filename='images/favicon-ti.webp') }}" />
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/favicon-rounded.svg') }}" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -81,13 +81,13 @@
       data-home-url="{{ url_for('main.home') }}"
       data-search-url="{{ url_for('main.search_page') }}">
 
-  <div id="loading-overlay" class="fixed inset-0 bg-white z-[9999] flex flex-col items-center justify-center">
-    <div class="text-center">
-      <div id="track-text" class="font-impact italic text-primary text-8xl md:text-9xl font-bold opacity-0">
-        Track
+  <div id="loading-overlay" class="fixed inset-0 bg-white z-[9999] flex flex-col items-center justify-center" aria-label="Track Insights">
+    <div class="intro-logo-stack" aria-hidden="true">
+      <div id="track-text" class="intro-logo-half opacity-0">
+        <img src="{{ url_for('static', filename='images/BigLogo.png') }}" alt="" />
       </div>
-      <div id="insights-text" class="font-impact italic text-primary text-8xl md:text-9xl font-bold opacity-0">
-        Insights
+      <div id="insights-text" class="intro-logo-half opacity-0">
+        <img src="{{ url_for('static', filename='images/BigLogo.png') }}" alt="" />
       </div>
     </div>
   </div>
@@ -120,6 +120,24 @@
     .float-in {
       animation: floatIn 0.2s ease-out forwards;
     }
+
+    .intro-logo-stack { width: min(90vw, 745px); }
+    .intro-logo-half {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 745 / 106;
+      overflow: hidden;
+    }
+    .intro-logo-half img {
+      position: absolute;
+      display: block;
+      width: 100%;
+      max-width: none;
+      height: auto;
+      left: 0;
+      top: 0;
+    }
+    #insights-text img { top: -100%; }
 
     .slide-out {
       animation: slideOutRight .5s ease-in-out forwards;
@@ -198,7 +216,8 @@
     </div>
     <div class="desktop-nav hidden md:flex w-full items-center gap-6 relative overflow-visible justify-between pointer-events-none site-nav-desktop">
       <a href="{{ url_for('main.home') }}" class="site-nav-brand pointer-events-auto">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M6 17V9m6 8V4m6 13v-6" /></svg>
+        <img class="site-nav-brand-logo site-nav-brand-logo--default" src="{{ url_for('static', filename='images/site-nav-logo.svg') }}" alt="" />
+        <img class="site-nav-brand-logo site-nav-brand-logo--inverted" src="{{ url_for('static', filename='images/site-nav-logo-inverted.svg') }}" alt="" />
         <span>Track Insights</span>
       </a>
       <div class="site-nav-links flex items-center gap-6 pointer-events-auto">
@@ -822,7 +841,14 @@
         text-shadow: 0 2px 12px rgba(0,0,0,.4);
         white-space: nowrap;
       }
-      .site-nav-brand svg { width: clamp(1.35rem, 1.5vw, 1.9rem); height: clamp(1.35rem, 1.5vw, 1.9rem); flex: none; }
+      .site-nav-brand img {
+        width: clamp(1.65rem, 1.8vw, 2.25rem);
+        height: clamp(1.65rem, 1.8vw, 2.25rem);
+        flex: none;
+        object-fit: contain;
+        transform: translateY(.10em);
+      }
+      .site-nav-brand-logo--inverted { display: none; }
       .site-nav-label-pair,
       .events-dropdown__pair,
       .site-nav-links .search-pill__pair {
@@ -1066,6 +1092,12 @@
       .navbar:not(.navbar-home) .site-nav-links .search-pill__label {
         color: #fff;
         text-shadow: none;
+      }
+      .navbar:not(.navbar-home) .site-nav-brand-logo--default { display: none; }
+      .navbar:not(.navbar-home) .site-nav-brand-logo--inverted {
+        display: inline-block;
+        background-color: #fff;
+        border-radius: 20%;
       }
       .navbar:not(.navbar-home) {
         background: var(--color-primary) !important;
