@@ -84,10 +84,10 @@
   <div id="loading-overlay" class="fixed inset-0 bg-white z-[9999] flex flex-col items-center justify-center" aria-label="Track Insights">
     <div class="intro-logo-stack" aria-hidden="true">
       <div id="track-text" class="intro-logo-half opacity-0">
-        <img src="{{ url_for('static', filename='images/BigLogo.png') }}" alt="" />
+        <img src="{{ url_for('static', filename='images/BigLogoTransition.png') }}?v={{ asset_version('images/BigLogoTransition.png') }}" alt="" />
       </div>
       <div id="insights-text" class="intro-logo-half opacity-0">
-        <img src="{{ url_for('static', filename='images/BigLogo.png') }}" alt="" />
+        <img src="{{ url_for('static', filename='images/BigLogoTransition.png') }}?v={{ asset_version('images/BigLogoTransition.png') }}" alt="" />
       </div>
     </div>
   </div>
@@ -121,13 +121,19 @@
       animation: floatIn 0.2s ease-out forwards;
     }
 
-    .intro-logo-stack { width: min(90vw, 745px); }
-    .intro-logo-half {
+    .intro-logo-stack {
       position: relative;
+      width: min(90vw, 745px);
+      aspect-ratio: 2170 / 725;
+    }
+    .intro-logo-half {
+      position: absolute;
+      left: 0;
       width: 100%;
-      aspect-ratio: 745 / 106;
       overflow: hidden;
     }
+    #track-text { top: 0; height: 51%; }
+    #insights-text { bottom: 0; height: 49%; }
     .intro-logo-half img {
       position: absolute;
       display: block;
@@ -137,7 +143,7 @@
       left: 0;
       top: 0;
     }
-    #insights-text img { top: -100%; }
+    #insights-text img { top: -104.0816%; }
 
     .slide-out {
       animation: slideOutRight .5s ease-in-out forwards;
