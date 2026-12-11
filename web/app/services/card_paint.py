@@ -173,9 +173,9 @@ def _ti_block(theCanvas, theFiles, theLeft, theTop, theInk, theSize=110):
     if 0.299 * theInk[0] + 0.587 * theInk[1] + 0.114 * theInk[2] > 140:
         theKey = "tiWordmarkOnDark"
     theWordmark = _image_file(theFiles[theKey])
-    theHeight = theSize
+    theHeight = int(theSize * 0.8)
     theWordmark = theWordmark.resize((int(theWordmark.size[0] * theHeight / float(theWordmark.size[1])), theHeight), Image.LANCZOS)
-    theCanvas.paste(theWordmark, (theLeft, theTop), theWordmark)
+    theCanvas.paste(theWordmark, (theLeft, theTop + (theSize - theHeight) // 2), theWordmark)
 
 
 def _tag(theCanvas, theFiles, theRight, theTop, theColor, theInk, theYear, theId, theIdColor, theIdOpacity):
