@@ -53,7 +53,7 @@ def test_athlete_named_in_full_once_then_by_last_name(app, park_tudor):
     assert lede.startswith('Park Tudor girls placed 7th of 14 at Sectionals')
     assert 'Emma Warner (Jr.) in the high jump' in lede
     # Repeat mentions: last name, events not restated when unchanged.
-    assert 'Warner went on to compete at State.' in lede
+    assert 'Warner competed at State.' in lede
     assert (lede + more).count('Emma Warner') == 1
     # One sentence per athlete covering every round, events told together.
     assert more == ('Warner won the Sectional title in the high jump (5\'4") and was Regional runner-up (5\'4"). '
@@ -73,7 +73,7 @@ def test_honors_merge_events_and_list_each_state_place(app):
     with app.test_request_context():
         more = _text(season_story(payload)['more'])
     assert more == ('Emily Norris (Jr.) won Sectional and Regional titles in the 200m (25.20 and 25.00) and long jump (17-2 and 17-6), '
-                    'and went on to place 5th in the long jump (18-4) and 6th in the 200m (24.76) at State.')
+                    'and then placed 5th in the long jump (18-4) and 6th in the 200m (24.76) at State.')
 
 
 def test_rounds_told_in_order_and_prelim_places_are_not_honors(app):
@@ -90,7 +90,7 @@ def test_rounds_told_in_order_and_prelim_places_are_not_honors(app):
     # Already introduced in the lede, so the honors use his last name.
     assert 'Alim Broadnax (Jr.)' in _text(story['lede'])
     assert more == ('Broadnax was Sectional runner-up in the long jump (22-5) and won the Regional title (23-0), '
-                    'and went on to place 7th at State (23-1).')
+                    'and then placed 7th at State (23-1).')
     assert 'Swift' not in more
 
 

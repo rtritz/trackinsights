@@ -232,27 +232,27 @@ class _Writer:
             return text
 
         def state_phrase(events, lead):
-            """"went on to place 5th in the long jump (18'4") and 6th in the 200m
-            (24.76) at State", or for one event already named, "went on to place
+            """"then placed 5th in the long jump (18'4") and 6th in the 200m
+            (24.76) at State", or for one event already named, "then placed
             7th at State (9:04.80)"."""
             named = lead and not relay or len(events) > 1
             if not named:
                 place = by_event[events[0]]['state']
-                verb = ('won the State title' if lead else 'went on to win the State title') if place == 1 else (
-                    f'placed {_ordinal(place)} at State' if lead else f'went on to place {_ordinal(place)} at State')
+                verb = ('won the State title' if lead else 'then won the State title') if place == 1 else (
+                    f'placed {_ordinal(place)} at State' if lead else f'then placed {_ordinal(place)} at State')
                 mark = marked(events[0], 'State', with_event=False)
                 return Markup('%s %s') % (verb, mark) if mark else escape(verb)
             titles = [e for e in events if by_event[e]['state'] == 1]
             places = sorted((e for e in events if by_event[e]['state'] != 1), key=lambda e: by_event[e]['state'])
             pieces = []
             if titles:
-                verb = ('won' if lead else 'win') + (' the State title in the ' if len(titles) == 1 else ' State titles in the ')
+                verb = 'won' + (' the State title in the ' if len(titles) == 1 else ' State titles in the ')
                 pieces.append(Markup(verb) + _join([marked(e, 'State') for e in titles]))
             if places:
                 items = [Markup('%s in the %s') % (_ordinal(by_event[e]['state']), marked(e, 'State')) for e in places]
-                pieces.append(Markup('placed ' if lead else 'place ') + _join(items) + Markup(' at State'))
+                pieces.append(Markup('placed ') + _join(items) + Markup(' at State'))
             phrase = _join(pieces)
-            return phrase if lead else Markup('went on to ') + phrase
+            return phrase if lead else Markup('then ') + phrase
 
         def round_phrase(stage, kind, event=None, after=None):
             """One round with its own mark: "was Sectional runner-up in the 100m
@@ -409,12 +409,12 @@ def season_story(payload):
             state_rows = lists.get('State') or []
             state_keys = {_key(r) for r in state_rows}
             if st_q + st_q_r <= NAME_LIMIT:
-                # Everyone named for Regionals went on: "Both went on to compete at State."
+                # Everyone named for Regionals went on: "Both competed at State."
                 everyone = (r_q + r_q_r <= NAME_LIMIT and len(state_keys) > 1
                             and state_keys == {_key(r) for r in regional_rows}
                             and all(w.named.get(k) == w.sort_events({r.get('event') for r in state_rows if _key(r) == k})
                                     for k in state_keys if k[0] == 'athlete'))
-                at_state = Markup('went on to compete at ') + _hl('State')
+                at_state = Markup('competed at ') + _hl('State')
                 if everyone:
                     out.append(Markup(_NUMBER_WORDS.get(len(state_keys), 'All')) + Markup(' ') + at_state + Markup('.'))
                 else:
