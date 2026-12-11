@@ -171,14 +171,13 @@ def _rounded(theImage, theRadius):
 def _ti_block(theCanvas, theFiles, theLeft, theTop, theInk, theSize=110):
     theLogo = _rounded(_image_file(theFiles["tiLogo"]).resize((theSize, theSize), Image.LANCZOS), int(theSize * 0.18))
     theCanvas.paste(theLogo, (theLeft, theTop), theLogo)
-    theFont = _font(theFiles["fonts"]["oswald700"], int(theSize * 0.4))
-    theLineHeight = int(theSize * 0.4) * 0.95
-    theBlockTop = theTop + (theSize - 2 * theLineHeight) / 2.0
-    theX = theLeft + theSize + 18
-    _paint_text(theCanvas, [
-        (theX, _baseline(theBlockTop, theLineHeight, theFont), "TRACK", theFont, 0),
-        (theX, _baseline(theBlockTop + theLineHeight, theLineHeight, theFont), "INSIGHTS", theFont, 0),
-    ], theInk)
+    theKey = "tiWordmarkOnLight"
+    if 0.299 * theInk[0] + 0.587 * theInk[1] + 0.114 * theInk[2] > 140:
+        theKey = "tiWordmarkOnDark"
+    theWordmark = _image_file(theFiles[theKey])
+    theHeight = int(theSize * 0.78)
+    theWordmark = theWordmark.resize((int(theWordmark.size[0] * theHeight / float(theWordmark.size[1])), theHeight), Image.LANCZOS)
+    theCanvas.paste(theWordmark, (theLeft + theSize + 20, theTop + (theSize - theHeight) // 2), theWordmark)
 
 
 def _tag(theCanvas, theFiles, theRight, theTop, theColor, theInk, theYear, theId, theIdColor, theIdOpacity):

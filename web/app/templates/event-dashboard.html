@@ -102,6 +102,9 @@
   @media (max-width: 39.999rem) {
     .event-dashboard-page .percentile-times { gap: 0; }
     .event-dashboard-page .percentile-times .percentile-value span { display: none; }
+    .event-dashboard-page .percentile-times { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .event-dashboard-page .percentile-times > :nth-child(n) { grid-column: auto; grid-row: 1; min-width: 0; }
+    .event-dashboard-page .percentile-times .percentile-label { font-size: clamp(.6rem, 2.9vw, .8rem); }
   }
 
   .event-dashboard-page .cutoff-tile .cutoff-label {

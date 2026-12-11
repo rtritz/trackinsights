@@ -76,10 +76,22 @@ def oneLineSize(text, big, small):
 
 
 def tiBlock(assets, size=110, theInk="#ffffff"):
-    return (
-        '<div style="display:flex;align-items:center;gap:18px"><img src="' + assets["tiLogo"] + '" alt="Track Insights" '
+    theHex = theInk.lstrip("#")
+    theKey = "tiWordmarkOnLight"
+    if len(theHex) == 6 and 0.299 * int(theHex[0:2], 16) + 0.587 * int(theHex[2:4], 16) + 0.114 * int(theHex[4:6], 16) > 140:
+        theKey = "tiWordmarkOnDark"
+    theIcon = (
+        '<img src="' + assets["tiLogo"] + '" alt="Track Insights" '
         'style="width:' + str(size) + "px;height:" + str(size) + "px;border-radius:" + str(int(size * 0.18)) + 'px">'
-        '<div style="font-size:' + str(int(size * 0.4)) + 'px;font-weight:700;line-height:0.95;color:' + theInk + '">Track<br>Insights</div></div>'
+    )
+    if theKey not in assets:
+        return (
+            '<div style="display:flex;align-items:center;gap:18px">' + theIcon +
+            '<div style="font-size:' + str(int(size * 0.4)) + 'px;font-weight:700;line-height:0.95;color:' + theInk + '">Track<br>Insights</div></div>'
+        )
+    return (
+        '<div style="display:flex;align-items:center;gap:20px">' + theIcon +
+        '<img src="' + assets[theKey] + '" alt="" style="height:' + str(int(size * 0.78)) + 'px;width:auto"></div>'
     )
 
 

@@ -23,10 +23,12 @@
   <meta property="og:description" content="{% block og_description %}Explore Indiana high school track and field data ΓÇö athlete dashboards, school comparisons, percentile rankings, and sectional projections.{% endblock %}" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="{{ request.url }}" />
-  <meta property="og:image" content="{% block og_image %}{{ url_for('static', filename='images/favicon-rounded.svg', _external=True) }}{% endblock %}" />
+  <meta property="og:image" content="{% block og_image %}{{ url_for('static', filename='images/brand/app-icon-512.png', _external=True) }}{% endblock %}" />
   {% block head_extra %}{% endblock %}
 
-  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/favicon-rounded.svg') }}" />
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/brand/app-icon.svg') }}" />
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/brand/apple-touch-icon.png') }}" />
+  <meta name="theme-color" content="#88052F" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -84,10 +86,10 @@
   <div id="loading-overlay" class="fixed inset-0 bg-white z-[9999] flex flex-col items-center justify-center" aria-label="Track Insights">
     <div class="intro-logo-stack" aria-hidden="true">
       <div id="track-text" class="intro-logo-half opacity-0">
-        <img src="{{ url_for('static', filename='images/BigLogoTransition.png') }}?v={{ asset_version('images/BigLogoTransition.png') }}" alt="" />
+        <img src="{{ url_for('static', filename='images/brand/logo-two-line-on-white.svg') }}" alt="" />
       </div>
       <div id="insights-text" class="intro-logo-half opacity-0">
-        <img src="{{ url_for('static', filename='images/BigLogoTransition.png') }}?v={{ asset_version('images/BigLogoTransition.png') }}" alt="" />
+        <img src="{{ url_for('static', filename='images/brand/logo-two-line-on-white.svg') }}" alt="" />
       </div>
     </div>
   </div>
@@ -124,7 +126,7 @@
     .intro-logo-stack {
       position: relative;
       width: min(90vw, 745px);
-      aspect-ratio: 2170 / 725;
+      aspect-ratio: 6003.34 / 1865.28;
     }
     .intro-logo-half {
       position: absolute;
@@ -132,8 +134,8 @@
       width: 100%;
       overflow: hidden;
     }
-    #track-text { top: 0; height: 51%; }
-    #insights-text { bottom: 0; height: 49%; }
+    #track-text { top: 0; height: 57.2%; }
+    #insights-text { bottom: 0; height: 42.8%; }
     .intro-logo-half img {
       position: absolute;
       display: block;
@@ -143,7 +145,7 @@
       left: 0;
       top: 0;
     }
-    #insights-text img { top: -104.0816%; }
+    #insights-text img { top: -133.6449%; }
 
     .slide-out {
       animation: slideOutRight .5s ease-in-out forwards;
@@ -199,9 +201,11 @@
   </style>
 
   
-  <nav class="navbar relative w-full max-w-screen px-3 sm:px-5 z-50 bg-white shadow-md md:bg-transparent md:shadow-none md:pointer-events-none navbar-mobile-pad {% if request.path == '/' %}navbar-home{% endif %}" aria-label="Primary" style="--nav-top-desktop: 0.75rem;">
-    <div class="flex w-full items-center justify-start relative md:hidden min-w-0">
-      <a href="{{ url_for('main.home') }}" class="mobile-nav-brand font-impact italic text-primary text-3xl font-bold tracking-wide truncate">Track Insights</a>
+  <nav class="navbar relative w-full max-w-screen px-3 sm:px-5 z-50 site-navbar navbar-mobile-pad {% if request.path == '/' %}navbar-home{% endif %}" aria-label="Primary" style="--nav-top-desktop: 0.75rem;">
+    <div class="site-nav-compact flex w-full items-center justify-start relative min-w-0">
+      <a href="{{ url_for('main.home') }}" class="mobile-nav-brand" aria-label="Track Insights home">
+        <img class="mobile-nav-brand-logo" src="{{ url_for('static', filename='images/brand/logo-horizontal-on-crimson.svg') }}" alt="Track Insights" />
+      </a>
       <div class="flex items-center gap-2 shrink-0 absolute right-0">
         <a href="{{ url_for('main.search_page') }}" class="btn btn-circle btn-sm border-2 border-gray-900 text-primary bg-white/90 mobile-nav-btn"
           aria-label="Go to search">
@@ -220,11 +224,9 @@
         </button>
       </div>
     </div>
-    <div class="desktop-nav hidden md:flex w-full items-center gap-6 relative overflow-visible justify-between pointer-events-none site-nav-desktop">
-      <a href="{{ url_for('main.home') }}" class="site-nav-brand pointer-events-auto">
-        <img class="site-nav-brand-logo site-nav-brand-logo--default" src="{{ url_for('static', filename='images/site-nav-logo.svg') }}" alt="" />
-        <img class="site-nav-brand-logo site-nav-brand-logo--inverted" src="{{ url_for('static', filename='images/site-nav-logo-inverted.svg') }}" alt="" />
-        <span>Track Insights</span>
+    <div class="desktop-nav site-nav-full w-full items-center gap-6 relative overflow-visible justify-between pointer-events-none site-nav-desktop">
+      <a href="{{ url_for('main.home') }}" class="site-nav-brand pointer-events-auto" aria-label="Track Insights home">
+        <img class="site-nav-brand-logo" src="{{ url_for('static', filename='images/brand/logo-horizontal-on-crimson.svg') }}" alt="Track Insights" />
       </a>
       <div class="site-nav-links flex items-center gap-6 pointer-events-auto">
       <div class="site-nav-search-slot">
@@ -802,20 +804,29 @@
       padding-top: 0;
     }
 
-    @media (max-width: 767px) and (orientation: portrait) {
+    @media (max-width: 1023px) and (orientation: portrait) {
       .navbar-mobile-pad {
         padding-top: 0.5rem; /* Reduced for better vertical centering */
       }
     }
 
-    @media (min-width: 768px) {
+    body > main { overflow-x: clip; }
+    .site-navbar { background: #fff; box-shadow: 0 4px 6px -1px rgba(0,0,0,.1); }
+    .site-nav-full { display: none; }
+    @media (min-width: 1024px) {
+      .site-navbar { background: transparent; box-shadow: none; pointer-events: none; }
+      .site-nav-compact { display: none; }
+      .site-nav-full { display: flex; }
+    }
+
+    @media (min-width: 1024px) {
       .navbar-mobile-pad {
         padding-top: 0.5rem; /* Tailwind pt-2 */
       }
     }
 
     /* Desktop navigation over the rotating homepage photography. */
-    @media (min-width: 768px) {
+    @media (min-width: 1024px) {
       .navbar-home {
         position: absolute;
         top: 0;
@@ -839,22 +850,16 @@
       .site-nav-desktop { padding: 0 1rem; min-height: 4rem; }
       .site-nav-brand {
         display: inline-flex;
-        align-items: flex-end;
-        gap: .55rem;
-        color: #fff;
-        font: 600 clamp(1.55rem, 1.7vw, 2.15rem)/1 'Oswald', sans-serif;
-        letter-spacing: .025em;
-        text-shadow: 0 2px 12px rgba(0,0,0,.4);
-        white-space: nowrap;
+        align-items: center;
+        padding: .35rem 0;
       }
       .site-nav-brand img {
-        width: clamp(1.65rem, 1.8vw, 2.25rem);
-        height: clamp(1.65rem, 1.8vw, 2.25rem);
+        display: block;
+        width: clamp(14rem, 19vw, 20rem);
+        height: auto;
         flex: none;
-        object-fit: contain;
-        transform: translateY(.10em);
       }
-      .site-nav-brand-logo--inverted { display: none; }
+      .navbar-home .site-nav-brand img { filter: drop-shadow(0 2px 8px rgba(0,0,0,.45)); }
       .site-nav-label-pair,
       .events-dropdown__pair,
       .site-nav-links .search-pill__pair {
@@ -1099,12 +1104,6 @@
         color: #fff;
         text-shadow: none;
       }
-      .navbar:not(.navbar-home) .site-nav-brand-logo--default { display: none; }
-      .navbar:not(.navbar-home) .site-nav-brand-logo--inverted {
-        display: inline-block;
-        background-color: #fff;
-        border-radius: 20%;
-      }
       .navbar:not(.navbar-home) {
         background: var(--color-primary) !important;
         box-shadow: none !important;
@@ -1121,7 +1120,10 @@
       .navbar:not(.navbar-home) .site-nav-links .search-pill__input { color: #8c0327; }
       .navbar:not(.navbar-home) .site-nav-links .search-pill__input::placeholder { color: #8c0327; opacity: 1; }
     }
-    @media (max-width: 767px) {
+    .mobile-nav-brand { display: block; min-width: 0; max-width: calc(100% - 6rem); }
+    .mobile-nav-brand-logo { display: block; width: min(15rem, 100%); height: auto; }
+    @media (max-width: 1023px) {
+      .navbar-home .mobile-nav-brand-logo { filter: drop-shadow(0 2px 8px rgba(0,0,0,.5)); }
       .navbar-home { font-family: 'Oswald', 'Arial Narrow', sans-serif; }
       .navbar-home {
         position: absolute;

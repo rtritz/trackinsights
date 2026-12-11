@@ -43,8 +43,12 @@ thePaintFontFiles = {
     "mono400": "fonts/space-mono-latin-400-normal.ttf",
     "mono700": "fonts/space-mono-latin-700-normal.ttf",
 }
-theTiLogoFile = "images/favicon-rounded.svg"
-theTiPaintLogoFile = "images/favicon-rounded.png"
+theTiLogoFile = "images/brand/app-icon.svg"
+theTiPaintLogoFile = "images/brand/card-app-icon.png"
+theTiWordmarkFiles = {
+    "tiWordmarkOnDark": "images/brand/card-wordmark-on-crimson.png",
+    "tiWordmarkOnLight": "images/brand/card-wordmark-on-white.png",
+}
 theMimeTypes = {
     ".woff2": "font/woff2",
     ".webp": "image/webp",
@@ -56,7 +60,7 @@ theFlatAlpha = 250
 theKnockoutNear = 30
 theKnockoutFar = 90
 theRenderGate = threading.BoundedSemaphore(2)
-theTemplateVersion = "16"
+theTemplateVersion = "17"
 theSilhouetteWidth = 1200
 theSmallLogo = 400
 theUpscaledLogo = 600
@@ -396,7 +400,13 @@ def _assets(embed):
         theTiLogo = _data_uri(theTiPath)
     else:
         theTiLogo = url_for("static", filename=theTiLogoFile)
-    return {"tiLogo": theTiLogo, "fonts": theFonts}
+    theAssets = {"tiLogo": theTiLogo, "fonts": theFonts}
+    for theKey in theTiWordmarkFiles:
+        if embed == True:
+            theAssets[theKey] = _data_uri(_static_path(theTiWordmarkFiles[theKey]))
+        else:
+            theAssets[theKey] = url_for("static", filename=theTiWordmarkFiles[theKey])
+    return theAssets
 
 
 def _school_block(card, embed):
@@ -549,7 +559,10 @@ def _files():
     theFonts = {}
     for theKey in thePaintFontFiles:
         theFonts[theKey] = _static_path(thePaintFontFiles[theKey])
-    return {"tiLogo": _static_path(theTiPaintLogoFile), "fonts": theFonts}
+    theFiles = {"tiLogo": _static_path(theTiPaintLogoFile), "fonts": theFonts}
+    for theKey in theTiWordmarkFiles:
+        theFiles[theKey] = _static_path(theTiWordmarkFiles[theKey])
+    return theFiles
 
 
 thePublicProblems = [
@@ -575,7 +588,7 @@ def paint_problem():
     except ImportError as theError:
         return "Pillow and numpy are not installed (" + str(theError) + "); run pip install Pillow numpy"
     theFiles = _files()
-    theMissing = [thePath for thePath in list(theFiles["fonts"].values()) + [theFiles["tiLogo"]] if os.path.isfile(thePath) == False]
+    theMissing = [thePath for thePath in list(theFiles["fonts"].values()) + [theFiles["tiLogo"], theFiles["tiWordmarkOnDark"], theFiles["tiWordmarkOnLight"]] if os.path.isfile(thePath) == False]
     if len(theMissing) > 0:
         return "card assets are missing from static/: " + ", ".join(os.path.basename(thePath) for thePath in theMissing)
     try:

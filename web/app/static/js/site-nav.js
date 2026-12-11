@@ -30,13 +30,37 @@ document.addEventListener('DOMContentLoaded', function () {
   let isSearchOpen = false;
   let resultsPanelTimeoutId = null;
 
-  const isMobileViewport = () => window.matchMedia('(max-width: 767px)').matches;
+  const isMobileViewport = () => window.matchMedia('(max-width: 1023px)').matches;
   const isHomePage = () => window.location.pathname === HOME_URL;
   const scrollToAbout = () => {
     const aboutSection = document.getElementById('about');
     if (!aboutSection) return;
     aboutSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+  // From another page, About opens the homepage at the top and then glides
+  // down to the About section, so the visitor sees where they landed.
+  const goToAbout = () => {
+    if (isHomePage()) {
+      scrollToAbout();
+      return;
+    }
+    try {
+      sessionStorage.setItem('ti-scroll-about', '1');
+      sessionStorage.setItem('ti-skip-intro', '1');
+      window.location.href = HOME_URL;
+    } catch (error) {
+      window.location.href = HOME_URL + '#about';
+    }
+  };
+  try {
+    if (isHomePage() && sessionStorage.getItem('ti-scroll-about')) {
+      sessionStorage.removeItem('ti-scroll-about');
+      window.scrollTo(0, 0);
+      setTimeout(scrollToAbout, 700);
+    }
+  } catch (error) {
+    /* Without sessionStorage the #about fallback link does the job. */
+  }
   const redirectToSearchPage = () => {
     window.location.href = SEARCH_URL;
   };
@@ -91,11 +115,7 @@ document.addEventListener('DOMContentLoaded', function () {
       link.addEventListener('click', function(e) {
         e.preventDefault();
         closeMobileMenu();
-        if (isHomePage()) {
-          scrollToAbout();
-        } else {
-          window.location.href = HOME_URL + '#about';
-        }
+        goToAbout();
       });
     } else {
       link.addEventListener('click', closeMobileMenu);
@@ -105,11 +125,7 @@ document.addEventListener('DOMContentLoaded', function () {
   if (aboutButton) {
     aboutButton.addEventListener('click', function(e) {
       e.preventDefault();
-      if (isHomePage()) {
-        scrollToAbout();
-      } else {
-        window.location.href = HOME_URL + '#about';
-      }
+      goToAbout();
     });
   }
 
