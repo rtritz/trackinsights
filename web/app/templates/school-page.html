@@ -184,7 +184,6 @@
   <p class="mt-2 font-impact text-lg italic leading-tight text-primary">{{ person(row) }}</p>
   <p class="mt-1 text-base font-bold text-base-content">{% if not row.get('is_relay') %}<span class="font-semibold text-base-content/60">{{ short_event(row.get('event')) }}</span> {% endif %}{{ row.get('mark') or '—' }}{% if row.get('mark_prelim') %} <span class="text-xs font-semibold text-base-content/55">prelim</span>{% endif %}</p>
   {% if at %}<p class="mt-1 text-sm font-semibold text-base-content/80">{{ row.get('all_time_rank') | ordinal }} of {{ '{:,}'.format(row.get('all_time_total')) }} all-time</p>{% endif %}
-  <p class="mt-auto pt-2 text-xs text-base-content/70">{% if all_time and row.get('year') %}{{ row.get('year') }} {% endif %}{{ row.get('final_stage') or 'Playoffs' }}{% if row.get('place') %}, {{ row.get('place') | ordinal }} {{ 'in prelims' if row.get('prelim') else 'place' }}{% endif %}</p>
 </article>
 {% endmacro %}
 {% macro rank_button(row, event_name) %}
@@ -324,8 +323,6 @@
         {% else %}
         {% set value %}{% if t.get('points') %}{{ t.get('rank') | ordinal }}<span class="ml-1 text-sm font-semibold text-base-content/60">of {{ t.get('total_teams') }},</span> <span class="text-sm font-semibold text-base-content/60">{{ pts(t.get('points')) | trim }}</span>{% else %}<span class="text-base-content/35">—</span>{% endif %}{% endset %}
         {% set detail %}
-          <span class="block">{% if ca or cr %}{{ people_plus(ca, cr) }} competed{% elif stage == 'Sectional' %}No entries{% else %}Didn't qualify{% endif %}</span>
-          {% if ca or cr %}<span class="block">{% if pa or pr %}{{ people_plus(pa, pr) }} placed{% else %}None placed{% endif %}</span>{% endif %}
         {% endset %}
         {{ stat_card(stage, value, detail, list_id='list-' ~ stage if has_dialog[stage]) }}
         {% endif %}
@@ -716,7 +713,6 @@
         {% if 0 <= ratio <= 0.0500000001 %}{% set _ = close.append(row) %}{% endif %}
       {% endfor %}{% endfor %}
       {% if close %}
-      <p class="text-sm text-base-content/80"><button type="button" data-open-list="close-calls" aria-haspopup="dialog" class="rounded bg-warning/30 px-1.5 py-0.5 font-semibold text-base-content underline decoration-base-content/30 underline-offset-2 transition hover:decoration-base-content">{{ plural(close | length, 'entry', 'entries') }}</button> came within 5% of advancing.</p>
       {% call dialog_shell('close-calls', season ~ ' Close Calls') %}
       <p class="mb-2 text-sm text-base-content/70">Entries that missed the next round by 5% or less. Select an event to see its chart.</p>
       <table class="table table-sm" data-sortable>
@@ -800,12 +796,12 @@
               {% set has_gap = stage == row.get('gap_stage') and row.get('gap_display') is not none %}
               {% set near = has_gap and row.get('gap_value') is not none and row.get('cutoff_value') and 0 <= row.get('gap_value') / row.get('cutoff_value') <= 0.0500000001 %}
               <td class="text-center">
-                {% if cell %}<div class="whitespace-nowrap font-semibold tabular-nums">{{ cell.get('mark_display') or '—' }}</div>{% if cell.get('place') %}<div class="whitespace-nowrap text-xs text-base-content/55">{{ cell.get('place') | ordinal }}{% if cell.get('round') == 'Prelim' %}{% set pre.shown = true %} in prelims{% else %} place{% endif %}</div>{% endif %}
+                {% if cell %}<div class="whitespace-nowrap font-semibold tabular-nums">{{ cell.get('mark_display') or '—' }}</div>
                 {#- The statewide rank uses the athlete's best mark from any round.
                     When that mark came from this round's prelims (better than the
                     final shown above), say so, so the ranked mark is on the page. -#}
                 {%- set bv, cv = row.get('result_value'), cell.get('result_value') -%}
-                {%- if stage == row.get('best_stage') and row.get('mark_display') and bv is not none and (cv is none or (bv - cv) | abs > 0.001) %}{% set pre.shown = true %}<div class="whitespace-nowrap text-xs text-base-content/55">{{ row.get('mark_display') }} in prelims</div>{% endif %}
+                {%- if stage == row.get('best_stage') and row.get('mark_display') and bv is not none and (cv is none or (bv - cv) | abs > 0.001) %}{% set pre.shown = true %}{% endif %}
                 {% elif not has_gap %}<span class="text-base-content/35">—</span>{% endif %}
                 {% if has_gap %}
                 <span class="{{ 'mt-1' if cell }} inline-block whitespace-nowrap text-xs {{ 'rounded bg-warning/30 px-1.5 py-0.5 font-semibold text-base-content' if near else 'text-base-content/55' }}" title="{{ row.get('gap_display') }} short of the {{ row.get('gap_stage') }} cut{% if row.get('cutoff_display') %} ({{ row.get('cutoff_display') }}){% endif %} in the final">{{ row.get('gap_display') }} short</span>
@@ -820,7 +816,6 @@
                 {#- "211th of 669" on one line, "Top X%" under it: plain gray
                     text, a red chip only for the top 25%. A chip means "look here". -#}
                 <div class="whitespace-nowrap">{{ rank_button(row, event.get('name') or '') }}{% if row.get('rank_total') %}<span class="text-xs text-base-content/55"> of {{ row.get('rank_total') }}</span>{% endif %}</div>
-                {%- if top is not none %}<span class="mt-1 inline-block whitespace-nowrap text-xs {{ 'rounded bg-primary/10 px-1.5 py-0.5 font-semibold text-primary' if top <= 25 else 'text-base-content/55' }}">Top {{ top }}%</span>{% endif %}
               </td>
             </tr>
             {% endfor %}
@@ -861,9 +856,8 @@
         {% set sp = outlook_points.get({'returning': 'Sectional', 'regional': 'Regional', 'state': 'State'}.get(key)) or {} %}
         {% set individual_pts = ((sp.get('total') or 0) - (sp.get('relay') or 0)) | round(1) %}
         {% set value %}{% if group_total %}{{ (100 * (people | length) / group_total) | round | int }}%<span class="ml-1.5 text-sm font-medium text-base-content/55">of athletes</span>
-          <span class="mt-0.5 block text-xs font-normal leading-snug text-base-content/55">{{ people | length }} of {{ group_total }} back{% if individual_pts > 0 and people %}, <span title="{{ '{:g}'.format(sp.get('returning')) }} of {{ '{:g}'.format(individual_pts) }} individual points (relay points not included)">{{ (100 * (sp.get('returning') or 0) / individual_pts) | round | int }}% of points</span>{% endif %}</span>
         {% else %}{{ people | length }}{% endif %}{% endset %}
-        {% set preview %}{% if people %}<span class="mt-1.5 line-clamp-2 border-t border-base-200 pt-2"><span class="text-base-content/80">{% for athlete in people[:3] %}{{ display_name(athlete.get('name')) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% if people|length > 3 %} <span class="text-base-content/50">+{{ people|length - 3 }} more</span>{% endif %}</span>{% endif %}{% endset %}
+        {% set preview %}{% endset %}
         {% set waiting = (key == 'regional' and 'Regional' in pending) or (key == 'state' and 'State' in pending) %}
         {# Nobody competed at that round this season: a dash, not "0" and "None". #}
         {% set nobody = key in ['regional', 'state'] and not group_total %}
