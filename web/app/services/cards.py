@@ -46,8 +46,8 @@ thePaintFontFiles = {
 theTiLogoFile = "images/brand/app-icon.svg"
 theTiPaintLogoFile = "images/brand/card-app-icon.png"
 theTiWordmarkFiles = {
-    "tiWordmarkOnDark": "images/brand/card-wordmark-on-crimson.png",
-    "tiWordmarkOnLight": "images/brand/card-wordmark-on-white.png",
+    "tiWordmarkOnDark": "images/brand/card-logo-on-dark.png",
+    "tiWordmarkOnLight": "images/brand/card-logo-on-light.png",
 }
 theMimeTypes = {
     ".woff2": "font/woff2",
@@ -60,7 +60,7 @@ theFlatAlpha = 250
 theKnockoutNear = 30
 theKnockoutFar = 90
 theRenderGate = threading.BoundedSemaphore(2)
-theTemplateVersion = "17"
+theTemplateVersion = "18"
 theSilhouetteWidth = 1200
 theSmallLogo = 400
 theUpscaledLogo = 600

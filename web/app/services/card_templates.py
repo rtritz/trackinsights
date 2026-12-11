@@ -89,10 +89,7 @@ def tiBlock(assets, size=110, theInk="#ffffff"):
             '<div style="display:flex;align-items:center;gap:18px">' + theIcon +
             '<div style="font-size:' + str(int(size * 0.4)) + 'px;font-weight:700;line-height:0.95;color:' + theInk + '">Track<br>Insights</div></div>'
         )
-    return (
-        '<div style="display:flex;align-items:center;gap:20px">' + theIcon +
-        '<img src="' + assets[theKey] + '" alt="" style="height:' + str(int(size * 0.78)) + 'px;width:auto"></div>'
-    )
+    return '<img src="' + assets[theKey] + '" alt="Track Insights" style="display:block;height:' + str(size) + 'px;width:auto">'
 
 
 def yearTag(school, year, theId):

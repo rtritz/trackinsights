@@ -169,15 +169,13 @@ def _rounded(theImage, theRadius):
 
 
 def _ti_block(theCanvas, theFiles, theLeft, theTop, theInk, theSize=110):
-    theLogo = _rounded(_image_file(theFiles["tiLogo"]).resize((theSize, theSize), Image.LANCZOS), int(theSize * 0.18))
-    theCanvas.paste(theLogo, (theLeft, theTop), theLogo)
     theKey = "tiWordmarkOnLight"
     if 0.299 * theInk[0] + 0.587 * theInk[1] + 0.114 * theInk[2] > 140:
         theKey = "tiWordmarkOnDark"
     theWordmark = _image_file(theFiles[theKey])
-    theHeight = int(theSize * 0.78)
+    theHeight = theSize
     theWordmark = theWordmark.resize((int(theWordmark.size[0] * theHeight / float(theWordmark.size[1])), theHeight), Image.LANCZOS)
-    theCanvas.paste(theWordmark, (theLeft + theSize + 20, theTop + (theSize - theHeight) // 2), theWordmark)
+    theCanvas.paste(theWordmark, (theLeft, theTop), theWordmark)
 
 
 def _tag(theCanvas, theFiles, theRight, theTop, theColor, theInk, theYear, theId, theIdColor, theIdOpacity):
