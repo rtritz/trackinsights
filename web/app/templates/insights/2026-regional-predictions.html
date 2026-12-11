@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 
 {% block title %}2026 Regional Predictions - Track Insights{% endblock %}
-{% block meta_description %}A simulated look at the 2026 Indiana High School Girls Track & Field regionals — projected team scores built from the four feeder sectionals.{% endblock %}
+{% block meta_description %}Projected 2026 Indiana Regional team scores, built from the four Sectionals that feed each Regional.{% endblock %}
 
 {% block content %}
 <style>
@@ -125,16 +125,16 @@
 
 
     <article class="rp-hero pt-2 pb-6">
-      <p class="rp-kicker text-xs sm:text-sm text-primary text-center">Track Insights · Regional Preview</p>
+      <p class="rp-kicker text-xs sm:text-sm text-primary text-center">Regional Preview</p>
       <h1 class="rp-headline text-5xl sm:text-6xl md:text-7xl text-center mt-3 text-base-content">
         2026 Regional Predictions
       </h1>
       <p class="rp-dek text-lg sm:text-2xl text-base-content/70 text-center mt-4 max-w-2xl mx-auto">
-        Before the gun fires, the scoreboard is already taking shape!
+        Projected team scores for every Regional, from Sectional results.
       </p>
       <div class="rp-byline text-[0.7rem] sm:text-xs text-base-content/50 text-center mt-5">
         <span>By Track Insights</span>
-        <span class="mx-2">·</span>
+        <span class="mx-1">,</span>
         <span>Updated {{ updated_label }}</span>
       </div>
     </article>
@@ -144,11 +144,11 @@
     <!-- LEDE -->
     <section class="rp-body rp-dropcap mt-8">
       <p>
-Using results from the four Sectionals that feed into each Regional, we calculated projected team scores to get an early look at the teams expected to contend for Regional titles.      <p>
-
-        <p>
-          Of course, projections are only projections. Weather, race tactics, injuries, and the unpredictable nature of championship competition can quickly change the script. Still, as a preview of what the Regional meets may have in store, the numbers provide about as close to a crystal ball as sports can offer.
-        </p>
+        We scored each Regional using the results from the four Sectionals that feed it, to show which teams are in the hunt for Regional titles.
+      </p>
+      <p>
+        These are projections. Weather, tactics and injuries change real meets, so treat the order as a starting point.
+      </p>
 
 
     </section>
@@ -157,17 +157,11 @@ Using results from the four Sectionals that feed into each Regional, we calculat
       <aside class="rp-callout my-10 p-5 sm:p-6 rounded-r-xl">
         <p class="rp-section-label mb-1">Editor's Note</p>
         <p class="rp-body !mb-0">
-          Neither Girls nor Boys sectional results for {{ year }} are posted yet. Predictions will appear here once results are in the database.
+          No {{ year }} Sectional results are in yet. Predictions show up here once they are.
         </p>
       </aside>
     {% endif %}
 
-    <!-- PULL QUOTE -->
-    <figure class="my-12 max-w-2xl mx-auto text-center">
-      <blockquote class="rp-pullquote text-2xl sm:text-3xl px-4">
-        "Eight regionals. Four feeder sectionals each. Here are the projected team scores!"
-      </blockquote>
-    </figure>
 
 
     <!-- THE PREDICTIONS -->
@@ -175,7 +169,7 @@ Using results from the four Sectionals that feed into each Regional, we calculat
       <p class="rp-section-label mb-1">The Projections</p>
 
       {# Girls Section #}
-      <h2 class="rp-section-title text-3xl sm:text-4xl mb-2">{{ year }} Girls — Projected Team Scores</h2>
+      <h2 class="rp-section-title text-3xl sm:text-4xl mb-2">{{ year }} Girls Projected Team Scores</h2>
       {% if girls_unavailable %}
         <div class="rp-callout p-6 rounded-r-xl mb-6">
           <p class="rp-body !mb-0">
@@ -201,7 +195,7 @@ Using results from the four Sectionals that feed into each Regional, we calculat
               {% if regional %}
                 {% if regional.status is defined and regional.status != 'ready' %}
                   <div class="px-5 py-6 text-warning text-base-content/70 font-semibold italic">
-                    Pending — Not all feeder sectionals are available.
+                    Waiting on Sectional results.
                   </div>
                 {% elif regional.rows %}
                       <table class="rp-table">
@@ -238,7 +232,7 @@ Using results from the four Sectionals that feed into each Regional, we calculat
                 {% endif %}
               {% else %}
                 <div class="px-5 py-6 text-warning text-base-content/70 font-semibold italic">
-                  Pending — Not all feeder sectionals are available.
+                  Waiting on Sectional results.
                 </div>
               {% endif %}
             </div>
@@ -247,7 +241,7 @@ Using results from the four Sectionals that feed into each Regional, we calculat
       {% endif %}
 
       {# Boys Section #}
-      <h2 class="rp-section-title text-3xl sm:text-4xl mb-2">{{ year }} Boys — Projected Team Scores</h2>
+      <h2 class="rp-section-title text-3xl sm:text-4xl mb-2">{{ year }} Boys Projected Team Scores</h2>
       {% if boys_unavailable %}
         <div class="rp-callout p-6 rounded-r-xl mb-6">
           <p class="rp-body !mb-0">
@@ -334,7 +328,7 @@ Using results from the four Sectionals that feed into each Regional, we calculat
                 {% endif %}
               {% else %}
                 <div class="px-5 py-6 text-warning text-base-content/70 font-semibold italic">
-                  Pending — Not all feeder sectionals are available.
+                  Waiting on Sectional results.
                 </div>
               {% endif %}
             </div>
