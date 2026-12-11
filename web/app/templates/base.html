@@ -86,10 +86,10 @@
   <div id="loading-overlay" class="fixed inset-0 bg-white z-[9999] flex flex-col items-center justify-center" aria-label="Track Insights">
     <div class="intro-logo-stack" aria-hidden="true">
       <div id="track-text" class="intro-logo-half opacity-0">
-        <img src="{{ url_for('static', filename='images/brand/logo-two-line-on-white.svg') }}" alt="" />
+        <img src="{{ url_for('static', filename='images/brand/logo-two-line-lanes-beside-on-white.svg') }}" alt="" />
       </div>
       <div id="insights-text" class="intro-logo-half opacity-0">
-        <img src="{{ url_for('static', filename='images/brand/logo-two-line-on-white.svg') }}" alt="" />
+        <img src="{{ url_for('static', filename='images/brand/logo-two-line-lanes-beside-on-white.svg') }}" alt="" />
       </div>
     </div>
   </div>
@@ -126,7 +126,7 @@
     .intro-logo-stack {
       position: relative;
       width: min(90vw, 745px);
-      aspect-ratio: 6003.34 / 1865.28;
+      aspect-ratio: 9203.87 / 1614.72;
     }
     .intro-logo-half {
       position: absolute;
@@ -134,8 +134,8 @@
       width: 100%;
       overflow: hidden;
     }
-    #track-text { top: 0; height: 57.2%; }
-    #insights-text { bottom: 0; height: 42.8%; }
+    #track-text { top: 0; height: 50%; }
+    #insights-text { bottom: 0; height: 50%; }
     .intro-logo-half img {
       position: absolute;
       display: block;
@@ -145,7 +145,7 @@
       left: 0;
       top: 0;
     }
-    #insights-text img { top: -133.6449%; }
+    #insights-text img { top: -100%; }
 
     .slide-out {
       animation: slideOutRight .5s ease-in-out forwards;
