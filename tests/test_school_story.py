@@ -97,7 +97,7 @@ def test_rounds_told_in_order_and_prelim_places_are_not_honors(app):
 def test_pending_and_all_time(app, park_tudor):
     park_tudor['summary']['pending'] = ['Sectional', 'Regional', 'State']
     with app.test_request_context():
-        assert _text(season_story(park_tudor)['lede']) == '2026 playoff results are pending.'
+        assert _text(season_story(park_tudor)['lede']) == '2026 playoff results aren\'t in yet.'
         assert season_story(dict(park_tudor, is_all_time=True)) is None
 
 
@@ -111,9 +111,9 @@ def test_team_titles_are_told_once(app):
                               regional_team=dict(rank=1), state_team=dict(rank=1))
     with app.test_request_context():
         lede = _text(season_story(payload)['lede'])
-    assert lede.startswith('Park Tudor girls won Sectional, Regional, and State titles')
+    assert lede.startswith('Park Tudor girls won Sectionals, Regionals, and State')
     assert 'The team' not in lede
     payload['summary'].update(regional_team=dict(rank=2), state_team=dict(rank=5))
     with app.test_request_context():
         lede = _text(season_story(payload)['lede'])
-    assert lede.startswith('Park Tudor girls won Sectionals and finished Regional runner-up')
+    assert lede.startswith('Park Tudor girls won Sectionals and finished 2nd at Regionals')

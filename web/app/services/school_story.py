@@ -315,6 +315,9 @@ class _Writer:
         return self.subject(row, cap=True) + Markup(' ') + _join(clauses, loose=len(clauses) == 2) + Markup('.')
 
 
+_ROUND_PLACES = {'Sectional': 'Sectionals', 'Regional': 'Regionals', 'State': 'State'}
+
+
 def _story_rank(sig):
     titles, runners, state = sig
     if state:
@@ -350,7 +353,7 @@ def season_story(payload):
     who = f"{school.get('name') or 'School'} {(payload.get('gender') or '').lower()}"
     pending = summary.get('pending') or []
     if 'Sectional' in pending:
-        return dict(lede=Markup('%s playoff results are pending.') % season, more=None)
+        return dict(lede=Markup('%s playoff results aren\'t in yet.') % season, more=None)
     lists = summary.get('qualifier_details') or {}
     order = {e.get('name'): i for i, e in enumerate(payload.get('events') or [])}
     grades = {r.get('athlete_id'): r.get('grade') for r in (payload.get('results') or {}).get('rows') or []
@@ -364,7 +367,7 @@ def season_story(payload):
     st_q, st_q_r, st_pl = n('state_qualifier_athletes'), n('state_qualifier_relays'), n('state_placers')
     sectional = summary.get('sectional_team') or {}
     if not (sectional.get('rank') or s_pl or s_pl_r or r_q or r_q_r):
-        return dict(lede=Markup('%s have no recorded playoff results for %s.') % (who, season), more=None)
+        return dict(lede=Markup('%s had no playoff results in %s.') % (who, season), more=None)
 
     out = []
     rank = sectional.get('rank')
@@ -379,12 +382,12 @@ def season_story(payload):
     if merged:
         bits = []
         if len(wins) > 1:
-            bits.append(Markup('won ') + _hl(_join(wins) + ' titles'))
+            bits.append(Markup('won ') + _hl(_join([_ROUND_PLACES[st] for st in wins])))
         elif wins:
             bits.append(Markup('won ') + _hl({'Sectional': 'Sectionals', 'Regional': 'its Regional',
-                                              'State': 'the State title'}[wins[0]]))
+                                              'State': 'State'}[wins[0]]))
         if seconds:
-            bits.append(Markup('finished ') + _hl(_join(seconds) + ' runner-up'))
+            bits.append(Markup('finished ') + _hl('2nd at ' + _join([_ROUND_PLACES[st] for st in seconds])))
         finish = _join(bits)
     elif rank:
         total = sectional.get('total_teams')
@@ -398,13 +401,13 @@ def season_story(payload):
     out.append(sentence + Markup('.'))
 
     if 'Regional' in pending:
-        out.append(Markup('Regional results are pending.'))
+        out.append(Markup('Regional results aren\'t in yet.'))
     elif r_q or r_q_r:
         regional_rows = lists.get('Regional') or []
         if r_q + r_q_r <= NAME_LIMIT:
             out.append(w.clause(regional_rows, 'advanced to Regionals', cap=True) + Markup('.'))
         if 'State' in pending:
-            out.append(Markup('State results are pending.'))
+            out.append(Markup('State results aren\'t in yet.'))
         elif st_q or st_q_r:
             state_rows = lists.get('State') or []
             state_keys = {_key(r) for r in state_rows}
@@ -426,13 +429,13 @@ def season_story(payload):
     elif regional_team.get('rank') == 1:
         honors_team.append(Markup('won its ') + _hl('Regional'))
     elif regional_team.get('rank') == 2:
-        honors_team.append(Markup('finished ') + _hl('Regional runner-up'))
+        honors_team.append(Markup('finished ') + _hl('2nd at Regionals'))
     if merged:
         pass
     elif state_team.get('rank') == 1:
-        honors_team.append(Markup('won the ') + _hl('State title'))
+        honors_team.append(Markup('won ') + _hl('State'))
     elif state_team.get('rank') == 2:
-        honors_team.append(Markup('finished ') + _hl('State runner-up'))
+        honors_team.append(Markup('finished ') + _hl('2nd at State'))
     if honors_team:
         out.append(Markup('The team ') + Markup(' and ').join(honors_team) + Markup('.'))
 

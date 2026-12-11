@@ -114,7 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!events.length) {
       clearResults();
-      setBanner('No qualifier data found for this state meet.', 'warning');
+      setBanner('No qualifiers for State yet.', 'warning');
       return;
     }
 
@@ -182,7 +182,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!qualifiers.length) {
         const empty = document.createElement('p');
         empty.className = 'text-sm text-base-content/60';
-        empty.textContent = 'No qualifiers available.';
+        empty.textContent = 'No qualifiers yet.';
         section.appendChild(empty);
         detailContent.appendChild(section);
         return;
@@ -424,7 +424,7 @@ document.addEventListener('DOMContentLoaded', () => {
       detailContent.classList.add('hidden');
       detailContent.innerHTML = '';
       resetEventJump();
-      setBanner('No data available yet for any regional.', 'warning');
+      setBanner('No Regional results yet.', 'warning');
       return;
     }
 
@@ -491,7 +491,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!rows.length) {
         const empty = document.createElement('p');
         empty.className = 'text-sm text-base-content/60';
-        empty.textContent = 'No entries available.';
+        empty.textContent = 'No entries yet.';
         section.appendChild(empty);
         detailContent.appendChild(section);
         return;
@@ -551,7 +551,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       if (!response.ok) {
-        throw new Error('Unable to load combined regional results.');
+        throw new Error('The combined Regional results didn\'t load. Try again.');
       }
       const payload = await response.json();
       if (requestId !== topListState.requestId) {
@@ -574,7 +574,7 @@ document.addEventListener('DOMContentLoaded', () => {
       resetEventJump();
       clearTimeout(spinnerTimeout);
       detailLoading.classList.add('hidden');
-      setBanner(error.message || 'Unable to load combined regional results.', 'error');
+      setBanner(error.message || 'The combined Regional results didn\'t load. Try again.', 'error');
     }
   }
 

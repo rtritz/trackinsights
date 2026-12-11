@@ -121,7 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const s = String(v ?? '');
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const caption = [`${genderTitle.textContent} · ${scope.textContent}`];
+    const caption = [`${genderTitle.textContent}, ${scope.textContent}`];
     const head = ['Event', ...PCTS.map(p => COLUMN_LABELS[p])];
     const csv = [caption, [], head, ...state.exportRows].map(r => r.map(cell).join(',')).join('\r\n');
     const grade = viewKind() === 'grade' ? GRADE_NAMES[viewValue()] : 'All grades';
@@ -148,8 +148,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // what was counted -- postseason marks only (so "Top 25%" is of
     // postseason athletes) -- and the seasons. It also heads a printout.
     const view = viewKind() === 'grade' ? GRADE_NAMES[viewValue()] : 'All grades';
-    genderTitle.textContent = `${state.gender} · ${view}`;
-    scope.textContent = state.years ? `Postseason marks · ${state.years}` : 'Postseason marks';
+    genderTitle.textContent = `${state.gender}, ${view.toLowerCase()}`;
+    scope.textContent = state.years ? `Postseason marks, ${state.years}` : 'Postseason marks';
   };
 
   const refresh = () => {

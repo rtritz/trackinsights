@@ -73,7 +73,7 @@
          Regional 1" (State: "2026 Boys State Finals"), then the host and team
          count beneath. #}
       <h1 class="font-impact italic text-3xl sm:text-4xl text-primary">{{ d.year }} {{ d.gender }} {{ m.title }}</h1>
-      {% if m.host or d.teams %}<p class="mt-0.5 text-sm text-base-content/55">{% if m.host %}at {{ m.host }}{% if d.teams %} · {% endif %}{% endif %}{% if d.teams %}{{ d.teams | length }} teams entered{% endif %}</p>{% endif %}
+      {% if m.host or d.teams %}<p class="mt-0.5 text-sm text-base-content/55">{% if m.host %}at {{ m.host }}{% if d.teams %}, {% endif %}{% endif %}{% if d.teams %}{{ d.teams | length }} teams entered{% endif %}</p>{% endif %}
       </div>
 
       {% if not d.teams %}
@@ -92,7 +92,7 @@
           <span class="hidden [details[open]_&]:inline">Hide team places</span>
         </summary>
         <div class="mt-2 overflow-hidden rounded-lg border border-base-200">
-          <p class="border-b border-base-200 px-4 py-2 text-xs text-base-content/55">{{ d.teams | length }} teams entered · places 1–{{ d.scoring_places }} score</p>
+          <p class="border-b border-base-200 px-4 py-2 text-xs text-base-content/55">{{ d.teams | length }} teams entered. Places 1–{{ d.scoring_places }} score.</p>
           <table class="table table-sm w-full">
             <thead>
               <tr>
@@ -178,7 +178,7 @@
                 {% else %}
                 <td class="align-top">
                   <a href="{{ url_for('main.athlete_dashboard', athlete_id=r.athlete_id) }}" class="font-semibold transition hover:text-primary">{{ r.name }}</a>
-                  <span class="block text-xs text-base-content/55 sm:hidden">{% if r.grade %}{{ r.grade }} · {% endif %}{{ r.school }}</span>
+                  <span class="block text-xs text-base-content/55 sm:hidden">{% if r.grade %}{{ r.grade }}, {% endif %}{{ r.school }}</span>
                 </td>
                 <td class="hidden align-top text-base-content/60 sm:table-cell">{{ r.grade or '' }}</td>
                 <td class="hidden align-top sm:table-cell"><span class="flex items-center gap-2">{% if r.logo %}<img src="{{ r.logo }}" alt="" class="h-5 w-5 shrink-0 object-contain" loading="lazy">{% endif %}<a href="{{ url_for('main.school_dashboard', school_id=r.school_id, gender=d.gender, season=d.year) }}" class="text-base-content/80 transition hover:text-primary">{{ r.school }}</a></span></td>
@@ -193,7 +193,7 @@
                 <td class="text-right text-base-content/35">—</td>
                 <td>
                   <a href="{{ url_for('main.athlete_dashboard', athlete_id=r.athlete_id) }}" class="font-medium transition hover:text-primary">{{ r.name }}</a>
-                  <span class="block text-xs text-base-content/50 sm:hidden">{% if r.grade %}{{ r.grade }} · {% endif %}{{ r.school }}</span>
+                  <span class="block text-xs text-base-content/50 sm:hidden">{% if r.grade %}{{ r.grade }}, {% endif %}{{ r.school }}</span>
                 </td>
                 <td class="hidden sm:table-cell">{{ r.grade or '' }}</td>
                 <td class="hidden sm:table-cell"><span class="flex items-center gap-2">{% if r.logo %}<img src="{{ r.logo }}" alt="" class="h-5 w-5 shrink-0 object-contain opacity-80" loading="lazy">{% endif %}{{ r.school }}</span></td>

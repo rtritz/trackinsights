@@ -175,21 +175,21 @@
    centred on this mark; the athlete's name still links to their page. #}
 {% macro performance(row) %}
 {% set rankable = row.get('rank') is not none %}
-<article {% if rankable %}role="button" tabindex="0" aria-haspopup="dialog" aria-label="{{ display_name(row.get('name')) if not row.get('is_relay') else relay_name(row.get('event')) }}, {{ short_event(row.get('event')) }}: {{ top_pct(row) }} — view the statewide list" class="ranklink {{ card_cls }} {{ click_cls }} flex flex-col" data-event="{{ row.get('event') }}" data-athlete="{{ row.get('athlete_id') or '' }}" data-rank="{{ row.get('all_time_rank') if all_time and row.get('all_time_rank') is not none else row.get('rank') }}" data-name="{{ row.get('name') or '' }}" data-season="{{ 'all-time' if all_time and row.get('all_time_rank') is not none else (row.get('year') or season) }}"{% else %}class="{{ card_cls }} flex flex-col"{% endif %}>
+<article {% if rankable %}role="button" tabindex="0" aria-haspopup="dialog" aria-label="{{ display_name(row.get('name')) if not row.get('is_relay') else relay_name(row.get('event')) }}, {{ short_event(row.get('event')) }}: {{ top_pct(row) }}. Open the statewide list" class="ranklink {{ card_cls }} {{ click_cls }} flex flex-col" data-event="{{ row.get('event') }}" data-athlete="{{ row.get('athlete_id') or '' }}" data-rank="{{ row.get('all_time_rank') if all_time and row.get('all_time_rank') is not none else row.get('rank') }}" data-name="{{ row.get('name') or '' }}" data-season="{{ 'all-time' if all_time and row.get('all_time_rank') is not none else (row.get('year') or season) }}"{% else %}class="{{ card_cls }} flex flex-col"{% endif %}>
   {% if rankable %}{{ chevron }}{% endif %}
   {# All-Time cards lead with the all-time rank (best marks across every season);
      season cards with that season's rank. #}
   {% set at = all_time and row.get('all_time_rank') is not none %}
   <p class="text-xs font-bold uppercase tracking-wider text-primary">{% if at %}{% if row.get('all_time_rank') == 1 %}#1 all-time{% else %}Top {{ [1, (100 * (1 - row.get('all_time_percentile'))) | round | int] | max }}% all-time{% endif %}{% else %}{{ top_pct(row) }}{% endif %}</p>
   <p class="mt-2 font-impact text-lg italic leading-tight text-primary">{{ person(row) }}</p>
-  <p class="mt-1 text-base font-bold text-base-content">{{ short_event(row.get('event')) }} · {{ row.get('mark') or '—' }}{% if row.get('mark_prelim') %} <span class="text-xs font-semibold text-base-content/55">prelim</span>{% endif %}</p>
+  <p class="mt-1 text-base font-bold text-base-content">{{ short_event(row.get('event')) }}<span class="ml-2">{{ row.get('mark') or '—' }}</span>{% if row.get('mark_prelim') %} <span class="text-xs font-semibold text-base-content/55">prelim</span>{% endif %}</p>
   {% if at %}<p class="mt-1 text-sm font-semibold text-base-content/80">{{ row.get('all_time_rank') | ordinal }} of {{ '{:,}'.format(row.get('all_time_total')) }} all-time</p>{% endif %}
-  <p class="mt-auto pt-2 text-xs text-base-content/70">{% if all_time and row.get('year') %}{{ row.get('year') }} · {% endif %}{{ row.get('final_stage') or 'Playoffs' }}{% if row.get('place') %} · {{ row.get('place') | ordinal }} {{ 'in prelims' if row.get('prelim') else 'place' }}{% endif %}</p>
+  <p class="mt-auto pt-2 text-xs text-base-content/70">{% if all_time and row.get('year') %}{{ row.get('year') }} {% endif %}{{ row.get('final_stage') or 'Playoffs' }}{% if row.get('place') %}, {{ row.get('place') | ordinal }} {{ 'in prelims' if row.get('prelim') else 'place' }}{% endif %}</p>
 </article>
 {% endmacro %}
 {% macro rank_button(row, event_name) %}
   {%- if row.get('rank') is not none and not all_time -%}
-  <button type="button" class="ranklink font-semibold text-primary transition hover:text-primary/70" data-event="{{ event_name }}" data-athlete="{{ row.get('athlete_id') or '' }}" data-rank="{{ row.get('rank') }}" data-name="{{ row.get('name') or '' }}" aria-label="{{ row.get('rank') | ordinal }} statewide — view {{ event_name }} rankings">{{ row.get('rank') | ordinal }}</button>
+  <button type="button" class="ranklink font-semibold text-primary transition hover:text-primary/70" data-event="{{ event_name }}" data-athlete="{{ row.get('athlete_id') or '' }}" data-rank="{{ row.get('rank') }}" data-name="{{ row.get('name') or '' }}" aria-label="{{ row.get('rank') | ordinal }} statewide. Open the {{ event_name }} rankings">{{ row.get('rank') | ordinal }}</button>
   {%- elif row.get('rank') is not none %}{{ row.get('rank') | ordinal }}{% else %}—{% endif -%}
 {% endmacro %}
 {% set section_cls = 'space-y-4 rounded-2xl border border-base-300 bg-white p-5 shadow-sm sm:p-6' %}
@@ -254,7 +254,7 @@
     {% if summary.get('rank_cache_missing') or (not all_time and not rank and summary.get('ranked_schools') is none) %}
     <div class="alert alert-warning" role="status">Statewide rankings for this season aren't ready yet. The results below are complete.</div>
     {% elif all_time and (data.get('data') or {}).get('program_missing_years') %}
-    <div class="alert alert-warning" role="status">Statewide rankings aren't available for {{ (data.get('data') or {}).get('program_missing_years') | join(', ') }}, so the season-by-season ranks are incomplete.</div>
+    <div class="alert alert-warning" role="status">Statewide rankings are missing for {{ (data.get('data') or {}).get('program_missing_years') | join(', ') }}, so those seasons have no rank.</div>
     {% endif %}
 
     {# ======================================================= postseason summary #}
@@ -322,7 +322,7 @@
         {% set t = teams[stage] %}
         {% if stage in pending %}{{ stat_card(stage, pending_value, 'Results not in yet') }}
         {% else %}
-        {% set value %}{% if t.get('points') %}{{ t.get('rank') | ordinal }}<span class="ml-1 text-sm font-semibold text-base-content/60">of {{ t.get('total_teams') }}</span><span class="mx-1.5 text-base font-bold text-base-content/45" aria-hidden="true">·</span><span class="text-sm font-semibold text-base-content/60">{{ pts(t.get('points')) | trim }}</span>{% else %}<span class="text-base-content/35">—</span>{% endif %}{% endset %}
+        {% set value %}{% if t.get('points') %}{{ t.get('rank') | ordinal }}<span class="ml-1 text-sm font-semibold text-base-content/60">of {{ t.get('total_teams') }},</span> <span class="text-sm font-semibold text-base-content/60">{{ pts(t.get('points')) | trim }}</span>{% else %}<span class="text-base-content/35">—</span>{% endif %}{% endset %}
         {% set detail %}
           <span class="block">{% if ca or cr %}{{ people_plus(ca, cr) }} competed{% elif stage == 'Sectional' %}No entries{% else %}Didn't qualify{% endif %}</span>
           {% if ca or cr %}<span class="block">{% if pa or pr %}{{ people_plus(pa, pr) }} placed{% else %}None placed{% endif %}</span>{% endif %}
@@ -376,8 +376,8 @@
             {% if own_group %}<button type="button" data-standing-scope="group" aria-pressed="false" class="rounded-md px-3 py-1 text-sm font-medium text-base-content/60 transition hover:text-base-content">{{ own_group | capitalize }} schools</button>{% endif %}
             {% if any_sectional %}<button type="button" data-standing-scope="sectional" aria-pressed="false" class="rounded-md px-3 py-1 text-sm font-medium text-base-content/60 transition hover:text-base-content">Sectional</button>{% endif %}
           </div>
-          {% if own_group %}<p class="text-xs text-base-content/55" data-standing-note="group">{{ own_group | capitalize }} schools: enrollment {{ 'under ' ~ '{:,}'.format(latest_split) if own_group == 'small' else '{:,}'.format(latest_split) ~ ' or more' }} (the median)</p>{% endif %}
-          {% if any_sectional %}<p class="text-xs text-base-content/55" data-standing-note="sectional" hidden>Team finish at its Sectional, by points</p>{% endif %}
+          {% if own_group %}<p class="text-xs text-base-content/55" data-standing-note="group">{{ own_group | capitalize }} schools have {{ 'fewer than ' ~ '{:,}'.format(latest_split) if own_group == 'small' else '{:,}'.format(latest_split) ~ ' or more' }} students, the state median</p>{% endif %}
+          {% if any_sectional %}<p class="text-xs text-base-content/55" data-standing-note="sectional" hidden>Where the team placed at its Sectional</p>{% endif %}
         </div>
         {% endif %}
       </div>
@@ -424,7 +424,7 @@
       <span class="inline-block shrink-0 whitespace-nowrap rounded-md font-semibold tabular-nums {{ {'lg': 'px-2.5 py-1 text-sm', 'md': 'px-2 py-0.5 text-xs', 'sm': 'px-1.5 py-px text-[11px]'}[size] }} {{ 'bg-primary/10 text-primary' if share <= 25 else 'bg-base-200 text-base-content/60' }}">Top {{ share }}%</span>
     {%- endmacro %}
     {% macro rank_attrs(item, group='', kind='') -%}
-      data-event="" data-athlete="" data-group="{{ group }}" data-group-kind="{{ kind }}" data-rank="{{ item.get('rank') }}" data-name="{{ school_name }}" data-season="{{ season }}" aria-haspopup="dialog" aria-label="{{ item.get('name') }}: {{ item.get('rank') | ordinal }} of {{ item.get('of') }} Indiana teams, top {{ share_of(item) }} percent — view the list"
+      data-event="" data-athlete="" data-group="{{ group }}" data-group-kind="{{ kind }}" data-rank="{{ item.get('rank') }}" data-name="{{ school_name }}" data-season="{{ season }}" aria-haspopup="dialog" aria-label="{{ item.get('name') }}: {{ item.get('rank') | ordinal }} of {{ item.get('of') }} Indiana teams, top {{ share_of(item) }} percent. Open the list"
     {%- endmacro %}
     {% macro round_pts(n) %}{{ '{:g}'.format(n) if n else '–' }}{% endmacro %}
     {# A points cell. With points and a dialog, the whole cell opens "who
@@ -433,7 +433,7 @@
        Right-aligned so decimals line up. #}
     {% macro pts_cell(cell, value, dialog_id, strong) -%}
       {%- if value and dialog_id -%}
-      <td class="{{ cell }} !p-0 text-right tabular-nums"><button type="button" data-open-list="{{ dialog_id }}" aria-haspopup="dialog" class="group/pt block w-full cursor-pointer px-2 py-0.5 text-right transition hover:bg-primary/5" aria-label="{{ '{:g}'.format(value) }} points — see who scored them"><span class="{{ strong }} transition group-hover/pt:text-primary group-hover/pt:underline group-hover/pt:underline-offset-2">{{ round_pts(value) }}</span></button></td>
+      <td class="{{ cell }} !p-0 text-right tabular-nums"><button type="button" data-open-list="{{ dialog_id }}" aria-haspopup="dialog" class="group/pt block w-full cursor-pointer px-2 py-0.5 text-right transition hover:bg-primary/5" aria-label="{{ '{:g}'.format(value) }} points. See who scored them"><span class="{{ strong }} transition group-hover/pt:text-primary group-hover/pt:underline group-hover/pt:underline-offset-2">{{ round_pts(value) }}</span></button></td>
       {%- else -%}
       <td class="{{ cell }} text-right tabular-nums {{ strong if value else 'text-base-content/30' }}">{{ round_pts(value) }}</td>
       {%- endif -%}
@@ -470,7 +470,7 @@
                   class="rounded-full p-0.5 text-base-content/35 transition hover:text-primary aria-expanded:text-primary"
                   aria-label="How the ranking works" title="How the ranking works"><svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd"/></svg></button>
         </div>
-        <p class="mt-1 max-w-3xl text-sm text-base-content/70">The team's best marks this season, scored against every team in Indiana.</p>
+        <p class="mt-1 max-w-3xl text-sm text-base-content/70">Where the team would finish if every Indiana team ran its best marks in one meet.</p>
         {# The method in plain words -- a hypothetical statewide meet. Mirrors
            queries/program_rankings.py; change both together. #}
         <div id="how-ranking" class="mt-1.5" hidden>
@@ -483,7 +483,7 @@
                 <span class="{{ step_num }}" aria-hidden="true">1</span>
                 <div>
                   <p class="font-semibold text-base-content">One statewide meet</p>
-                  <p>Every athlete's best playoff mark goes into one simulated statewide meet.</p>
+                  <p>Each athlete enters with their best playoff mark of the season.</p>
                 </div>
               </li>
               <li class="flex gap-3">
@@ -669,10 +669,10 @@
             {% set rows = (ev.get('scorers') or {}).get(st) %}
             {% if rows %}
             {% set all.rows = all.rows + rows %}
-            {{ points_dialog('pts-%s-%s-%s' | format(area_i, loop.index, st | lower), season ~ ' ' ~ st ~ ' · ' ~ (short_event(ev.get('name')) | trim) ~ ' points', rows) }}
+            {{ points_dialog('pts-%s-%s-%s' | format(area_i, loop.index, st | lower), season ~ ' ' ~ st ~ ' ' ~ (short_event(ev.get('name')) | trim) ~ ' points', rows) }}
             {% endif %}
             {% endfor %}
-            {% if all.rows %}{{ points_dialog('pts-%s-total-%s' | format(area_i, st | lower), season ~ ' ' ~ st ~ ' · ' ~ area.get('name') ~ ' points', all.rows, true) }}{% endif %}
+            {% if all.rows %}{{ points_dialog('pts-%s-total-%s' | format(area_i, st | lower), season ~ ' ' ~ st ~ ' ' ~ area.get('name') ~ ' points', all.rows, true) }}{% endif %}
             {% endfor %}
             {% endif %}
             {% else %}
@@ -691,7 +691,7 @@
     <section aria-labelledby="top-heading" class="{{ section_cls }}">
       <div>
         <h2 id="top-heading" class="{{ h2_cls }}">{% if all_time %}Best All-Time Marks{% else %}Best Marks{% endif %}</h2>
-        <p class="mt-1 text-sm text-base-content/70">{% if all_time %}{{ school_name }}'s best marks, ranked against every Indiana athlete across all seasons.{% else %}{{ school_name }}'s best statewide ranks this season.{% endif %} Select one for the full list.</p>
+        <p class="mt-1 text-sm text-base-content/70">{% if all_time %}{{ school_name }}'s best marks of all time, ranked statewide.{% else %}{{ school_name }}'s best statewide ranks this season.{% endif %} Select one for the full list.</p>
       </div>
       {% if top %}
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">{% for row in top[:4] %}{{ performance(row) }}{% endfor %}</div>
@@ -701,7 +701,7 @@
         <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">{% for row in top[4:12] %}{{ performance(row) }}{% endfor %}</div>
       </details>
       {% endif %}
-      {% else %}<p class="text-sm text-base-content/70">No ranked performances are available for this selection.</p>{% endif %}
+      {% else %}<p class="text-sm text-base-content/70">No ranked marks for this season.</p>{% endif %}
     </section>
 
     {# ============================================================ comparison #}
@@ -709,7 +709,7 @@
     <section aria-labelledby="compare-heading" class="{{ section_cls }}">
       <div>
         <h2 id="compare-heading" class="{{ h2_cls }}">Results by Event</h2>
-        <p class="mt-1 max-w-3xl text-sm text-base-content/70">Every Indiana athlete's best {{ season }} playoff mark. Shading shows the marks that made the Regional or State cut.</p>
+        <p class="mt-1 max-w-3xl text-sm text-base-content/70">Every Indiana athlete's best {{ season }} playoff mark. Shaded marks made the Regional or State cut.</p>
       </div>
       {# Close calls: entries within 5% of the next round's cut (the same test
          as the highlighted "short" chips below). The count opens the list;
@@ -755,7 +755,7 @@
           {% if is_relay and divider.seen_running and not divider.done %}<span class="mx-2 h-7 w-0.5 rounded-full bg-base-content/35" aria-hidden="true"></span>{% set divider.done = true %}{% endif %}
           {% if not is_relay %}{% set divider.seen_running = true %}{% endif %}
           {% set has = index in entered %}
-          <button type="button" class="btn btn-sm {{ 'btn-primary' if selected == index else 'btn-ghost border-base-300 bg-white' }} {{ '' if has else 'border-dashed' }} {{ 'text-base-content/55' if not has and selected != index }}" data-event-index="{{ index }}" {% if not has %}data-empty{% endif %} aria-pressed="{{ 'true' if selected == index else 'false' }}" aria-controls="event-panel-{{ index }}" title="{{ event.get('name') }}{% if not has %} — no {{ school_name }} entries{% endif %}">{{ short_event(event.get('label') or event.get('name')) }}</button>
+          <button type="button" class="btn btn-sm {{ 'btn-primary' if selected == index else 'btn-ghost border-base-300 bg-white' }} {{ '' if has else 'border-dashed' }} {{ 'text-base-content/55' if not has and selected != index }}" data-event-index="{{ index }}" {% if not has %}data-empty{% endif %} aria-pressed="{{ 'true' if selected == index else 'false' }}" aria-controls="event-panel-{{ index }}" title="{{ event.get('name') }}{% if not has %} (no {{ school_name }} entries){% endif %}">{{ short_event(event.get('label') or event.get('name')) }}</button>
           {% endfor %}
         </div>
         {% endif %}
@@ -766,7 +766,7 @@
       <div id="event-panel-{{ index }}" data-event-panel="{{ index }}" {% if index != selected %}hidden{% endif %}>
         {% set dist = event.get('distribution') or {} %}
         <h3 class="sr-only">{{ event.get('label') or event.get('name') or 'Event' }}</h3>
-        {% if dist.get('missing_years') %}<p class="text-sm text-warning-content/80" role="status">Statewide results for {{ dist.get('missing_years') | join(', ') }} aren't loaded yet, so this chart is incomplete.</p>{% elif dist.get('skipped_rows') %}<p class="text-sm text-base-content/60" role="status">A few statewide marks couldn't be read and are left out of this chart.</p>{% endif %}
+        {% if dist.get('missing_years') %}<p class="text-sm text-warning-content/80" role="status">This chart is missing statewide results for {{ dist.get('missing_years') | join(', ') }}.</p>{% elif dist.get('skipped_rows') %}<p class="text-sm text-base-content/60" role="status">A few statewide marks couldn't be read, so they're left off this chart.</p>{% endif %}
         <div data-distribution class="mt-2"></div>
         <noscript><p class="mt-3 text-sm">Enable JavaScript to view the distribution chart.</p></noscript>
         {% set event_rows = results | selectattr('event', 'equalto', event.get('name')) | rejectattr('entry_type', 'equalto', 'none') | list %}
@@ -851,9 +851,9 @@
     <section aria-labelledby="outlook-heading" class="{{ section_cls }}">
       <div>
         <h2 id="outlook-heading" class="{{ h2_cls }}">{{ outlook.get('year') + 1 }} Returners</h2>
-        <p class="mt-1 text-sm text-base-content/70">Who from this season's playoffs is back next year.</p>
+        <p class="mt-1 text-sm text-base-content/70">Athletes from this season's playoffs who return next year.</p>
         {% set outlook_points = outlook.get('points') or {} %}
-        {% if outlook.get('unknown_count') %}<p class="mt-1 text-sm text-base-content/60">Grade is unknown for {{ plural(outlook.get('unknown_count'), 'athlete') }}, so they are not counted as returning or graduating.</p>{% endif %}
+        {% if outlook.get('unknown_count') %}<p class="mt-1 text-sm text-base-content/60">{{ plural(outlook.get('unknown_count'), 'athlete') }} have no grade listed, so they aren't counted here.</p>{% endif %}
       </div>
       {# Four cards like the summary: a count, a short name preview, the full list on click. #}
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -867,7 +867,7 @@
         {% set sp = outlook_points.get({'returning': 'Sectional', 'regional': 'Regional', 'state': 'State'}.get(key)) or {} %}
         {% set individual_pts = ((sp.get('total') or 0) - (sp.get('relay') or 0)) | round(1) %}
         {% set value %}{% if group_total %}{{ (100 * (people | length) / group_total) | round | int }}%<span class="ml-1.5 text-sm font-medium text-base-content/55">of athletes</span>
-          <span class="mt-0.5 block text-xs font-normal leading-snug text-base-content/55">{{ people | length }} of {{ group_total }} back{% if individual_pts > 0 and people %}<span class="mx-1" aria-hidden="true">·</span><span title="{{ '{:g}'.format(sp.get('returning')) }} of {{ '{:g}'.format(individual_pts) }} individual points (relay points not included)">{{ (100 * (sp.get('returning') or 0) / individual_pts) | round | int }}% of points</span>{% endif %}</span>
+          <span class="mt-0.5 block text-xs font-normal leading-snug text-base-content/55">{{ people | length }} of {{ group_total }} back{% if individual_pts > 0 and people %}, <span title="{{ '{:g}'.format(sp.get('returning')) }} of {{ '{:g}'.format(individual_pts) }} individual points (relay points not included)">{{ (100 * (sp.get('returning') or 0) / individual_pts) | round | int }}% of points</span>{% endif %}</span>
         {% else %}{{ people | length }}{% endif %}{% endset %}
         {% set preview %}{% if people %}<span class="mt-1.5 line-clamp-2 border-t border-base-200 pt-2"><span class="text-base-content/80">{% for athlete in people[:3] %}{{ display_name(athlete.get('name')) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% if people|length > 3 %} <span class="text-base-content/50">+{{ people|length - 3 }} more</span>{% endif %}</span>{% endif %}{% endset %}
         {% set waiting = (key == 'regional' and 'Regional' in pending) or (key == 'state' and 'State' in pending) %}
@@ -879,7 +879,7 @@
         <div class="{{ card_cls }} flex flex-col">{{ card_body(label, '<span class="text-base-content/35">—</span>' | safe, '') }}</div>
         {% elif people %}
         <button type="button" data-open-list="outlook-{{ key }}" aria-haspopup="dialog" class="{{ card_cls }} {{ click_cls }} flex flex-col">{{ chevron }}{{ card_body(label, value, preview) }}</button>
-        {% call dialog_shell('outlook-' ~ key, (outlook.get('year') + 1) ~ (' · Graduating' if key == 'graduating' else ' Returners · ' ~ (label | title))) %}
+        {% call dialog_shell('outlook-' ~ key, ('Graduating' if key == 'graduating' else 'Back in ' ~ (outlook.get('year') + 1) ~ ': ' ~ (label | title))) %}
         <table class="table table-sm" data-sortable>
           {# Returners lists show each athlete's individual points at that round. #}
           {% set pts_stage = {'returning': 'Sectional', 'regional': 'Regional', 'state': 'State'}.get(key) %}
@@ -940,7 +940,7 @@
               <span class="w-11 shrink-0 text-sm text-base-content/70">{{ y }}</span>
               {% if cell %}
               <span class="w-16 shrink-0 tabular-nums {{ 'font-bold text-primary' if is_best else 'text-base-content' }}">{{ cell.get('mark') }}</span>
-              <span class="whitespace-nowrap text-sm text-base-content/70">{{ cell.get('final_stage') }}{% if cell.get('place') %} · {{ cell.get('place') | ordinal }}{% endif %}</span>
+              <span class="whitespace-nowrap text-sm text-base-content/70">{{ cell.get('final_stage') }}{% if cell.get('place') %}, {{ cell.get('place') | ordinal }}{% endif %}</span>
               {% if cell.get('percentile') is not none %}<span class="ml-auto whitespace-nowrap text-xs text-base-content/50">{{ top_pct(cell) | replace(' statewide', '') }}</span>{% endif %}
               {% else %}<span class="text-sm text-base-content/35">Did not compete</span>{% endif %}
             </li>
@@ -991,11 +991,11 @@
           {% set single = people.rows | length == 1 and not relay and entries[0].get('athlete_id') %}
           {% if entries %}
           {% set inner %}
-            <p class="text-xs font-bold uppercase tracking-wide text-primary">{{ relay_name(b.get('event')) if relay else b.get('event') }}{% if people.rows | length > 1 %} <span class="font-semibold normal-case text-base-content/50">· tie</span>{% endif %}</p>
+            <p class="text-xs font-bold uppercase tracking-wide text-primary">{{ relay_name(b.get('event')) if relay else b.get('event') }}{% if people.rows | length > 1 %} <span class="font-semibold normal-case text-base-content/50">(tie)</span>{% endif %}</p>
             {% for row, matched in people.rows %}
             <div class="relative mt-1.5">
               <p class="font-impact text-lg italic leading-tight text-primary">{% if relay %}{{ row.get('year') }} Team{% elif single %}{{ display_name(row.get('name')) }}{% else %}{{ person(row) }}{% endif %}</p>
-              <p class="text-[11px] text-base-content/60">{{ row.get('year') }}{% if row.get('grade') and not relay %} · {{ row.get('grade') }}{% endif %}{% if row.get('stage') %} · set at {{ row.get('stage') }}{% endif %}{% if matched %} · matched {{ matched | join(', ') }}{% endif %}</p>
+              <p class="text-[11px] text-base-content/60">{{ row.get('year') }}{% if row.get('grade') and not relay %}, {{ row.get('grade') }}{% endif %}{% if row.get('stage') %}, set at {{ row.get('stage') }}{% endif %}{% if matched %}, matched {{ matched | join(', ') }}{% endif %}</p>
             </div>
             {% endfor %}
             <p class="relative mt-auto pt-1.5 text-xl font-bold tabular-nums text-base-content">{{ entries[0].get('mark') }}</p>
@@ -1009,7 +1009,7 @@
           {% else %}
           <article class="flex flex-col rounded-xl border border-dashed border-base-300 p-4">
             <p class="text-xs font-bold uppercase tracking-wide text-base-content/50">{{ b.get('event') }}</p>
-            <p class="mt-auto pt-3 text-sm text-base-content/50">No playoff mark yet — this record is open.</p>
+            <p class="mt-auto pt-3 text-sm text-base-content/50">No playoff mark yet. This record is open.</p>
           </article>
           {% endif %}
           {% endfor %}

@@ -217,7 +217,7 @@
                 nearbyIndex = rows.reduce((best, row, index) =>
                     Math.abs(Number(row.rank) - targetRank) < Math.abs(Number(rows[best].rank) - targetRank) ? index : best, 0);
             }
-            if (ghost) status.textContent = `${origin.name || 'This entry'} isn't in this group. The dashed row shows where ${program ? 'the program' : 'that mark'} would rank.`;
+            if (ghost) status.textContent = `${origin.name || 'This entry'} isn't in this group. The dashed row shows where ${program ? 'the team' : 'that mark'} would rank.`;
             else if (selectedIndex >= 0 || !origin.name) status.textContent = '';
             else status.textContent = `${origin.name} was not found in these rankings.`;
 
@@ -307,10 +307,10 @@
                     (eventName ? `?event=${encodeURIComponent(eventName)}` : '');
                 const entry = {};
                 entry.request = fetch(url).then(response => {
-                    if (!response.ok) throw new Error('Those rankings are not available.');
+                    if (!response.ok) throw new Error('These rankings aren\'t available.');
                     return response.json();
                 }).then(payload => {
-                    if (!payload || !Array.isArray(payload.rows)) throw new Error('Invalid rankings response.');
+                    if (!payload || !Array.isArray(payload.rows)) throw new Error('The rankings didn\'t load. Try again.');
                     entry.resolved = payload;
                     return payload;
                 }).catch(error => {
@@ -348,8 +348,8 @@
             if (payload.kind === 'program') {
                 const teams = (payload.rows || []).length;
                 return [
-                    `${gender} Team · Statewide Rankings`.trim(),
-                    `${season === 'all-time' ? '' : season + ' '}playoffs · every Indiana team scored across all events · ${teams.toLocaleString()} ${teams === 1 ? 'team' : 'teams'}`,
+                    `${gender} Statewide Team Rankings`.trim(),
+                    `${season === 'all-time' ? '' : season + ' '}playoffs, all events, ${teams.toLocaleString()} ${teams === 1 ? 'team' : 'teams'}`,
                 ];
             }
             if (payload.kind !== 'event') return [payload.title, payload.subtitle];
@@ -360,8 +360,8 @@
             const noun = relay ? (count === 1 ? 'relay' : 'relays') : (count === 1 ? 'athlete' : 'athletes');
             const unit = relay ? 'each relay’s' : 'each athlete’s';
             return [
-                `${gender} ${shortEvent(eventName)} · ${allTime ? 'All-Time ' : ''}Statewide Rankings`.trim(),
-                `${span ? span + ' ' : ''}playoffs · ${unit} best mark from Sectionals, Regionals or State · ${count.toLocaleString()} ${noun}`,
+                `${gender} ${shortEvent(eventName)} ${allTime ? 'All-Time ' : ''}Statewide Rankings`.trim(),
+                `${unit.charAt(0).toUpperCase() + unit.slice(1)} best ${span ? span + ' ' : ''}playoff mark, ${count.toLocaleString()} ${noun}`,
             ];
         }
 
@@ -408,8 +408,8 @@
                     ? (/relay/i.test(group) ? 'each team’s relay' : 'each team’s top two athletes')
                     : `each team’s best marks in its ${group.toLowerCase()} events`;
                 const [titleText, subtitleText] = group
-                    ? [`${options.gender || ''} ${kind === 'events' ? shortEvent(group) : group} · Team Rankings`.trim(),
-                       `${season} playoffs · ${what}, scored like the team rankings · ${teams}`]
+                    ? [`${options.gender || ''} ${kind === 'events' ? shortEvent(group) : group} Team Rankings`.trim(),
+                       `${season} playoffs, ${what}, ${teams}`]
                     : listHeading(payload, eventName, season);
                 title.textContent = titleText || title.textContent;
                 subtitle.textContent = subtitleText || '';
@@ -418,7 +418,7 @@
             } catch (error) {
                 if (request !== generation || !dialog.open) return;
                 subtitle.textContent = '';
-                status.textContent = error.message || 'Unable to load rankings.';
+                status.textContent = error.message || 'The rankings didn\'t load. Try again.';
             }
         }
 

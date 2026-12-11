@@ -192,7 +192,7 @@ def test_rounds_with_no_results_statewide_show_as_pending_not_zero(app, client):
     assert payload['summary']['pending'] == ['Regional', 'State']
     assert service.build_payload(1, 'Boys', '2024')['summary']['pending'] == []
     page = client.get('/school-dashboard/1/Boys/2025').get_data(as_text=True)
-    assert page.count('Results not in yet') >= 2 and 'Regional results are pending.' in page
+    assert page.count('Results not in yet') >= 2 and 'Regional results aren\'t in yet.' in page
     assert 'None this season' not in page
 
 
@@ -210,7 +210,7 @@ def test_a_team_with_no_results_yet_this_season_is_all_pending(app, client):
     assert service._pending_stages('Boys', 2025) == ['Sectional', 'Regional', 'State']
     assert 'Sectional' not in service._pending_stages('Boys', 2024)
     page = client.get('/school-dashboard/1/Boys/2025').get_data(as_text=True)
-    assert '2025 playoff results are pending.' in page and page.count('Results not in yet') == 3
+    assert '2025 playoff results aren\'t in yet.' in page and page.count('Results not in yet') == 3
     assert 'no boys entries' not in page and 'Best Marks' not in page
 
 

@@ -1324,8 +1324,8 @@ def all_time_rankings(gender, event):
                          school_id=row.get('school_id'), school=row.get('school'), mark=row.get('mark'),
                          year=row['year'], grade=row.get('grade'), enrollment=enrollment.get(row.get('school_id'), row.get('enrollment'))))
     relay = groups[event] == 'Relays'
-    payload = dict(kind='event', title=f'{event} · All-Time',
-                   subtitle=f"{gender} {seasons[0]}–{seasons[-1]} — {len(rows):,} {'relays' if relay else 'athletes'} ranked, best mark each",
+    payload = dict(kind='event', title=f'{event} All-Time',
+                   subtitle=f"{gender} {seasons[0]}–{seasons[-1]}, {len(rows):,} {'relays' if relay else 'athletes'} ranked by best mark",
                    columns=['Rank', 'Relay' if relay else 'Athlete', 'School', 'Mark', 'Year', 'Enrollment'],
                    rows=rows, latest_season=str(seasons[-1]))
     if len(_ALL_TIME_LISTS) > 200:

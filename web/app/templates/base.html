@@ -204,7 +204,7 @@
   <nav class="navbar relative w-full max-w-screen px-3 sm:px-5 z-50 site-navbar navbar-mobile-pad {% if request.path == '/' %}navbar-home{% endif %}" aria-label="Primary" style="--nav-top-desktop: 0.75rem;">
     <div class="site-nav-compact flex w-full items-center justify-start relative min-w-0">
       <a href="{{ url_for('main.home') }}" class="mobile-nav-brand" aria-label="Track Insights home">
-        <img class="mobile-nav-brand-logo" src="{{ url_for('static', filename='images/brand/logo-horizontal-on-crimson.svg') }}" alt="Track Insights" />
+        <img class="mobile-nav-brand-logo" src="{{ url_for('static', filename='images/brand/' ~ ('logo-horizontal-home.svg' if request.path == '/' else 'logo-horizontal-on-crimson.svg')) }}" alt="Track Insights" />
       </a>
       <div class="flex items-center gap-2 shrink-0 absolute right-0">
         <a href="{{ url_for('main.search_page') }}" class="btn btn-circle btn-sm border-2 border-gray-900 text-primary bg-white/90 mobile-nav-btn"
@@ -226,7 +226,7 @@
     </div>
     <div class="desktop-nav site-nav-full w-full items-center gap-6 relative overflow-visible justify-between pointer-events-none site-nav-desktop">
       <a href="{{ url_for('main.home') }}" class="site-nav-brand pointer-events-auto" aria-label="Track Insights home">
-        <img class="site-nav-brand-logo" src="{{ url_for('static', filename='images/brand/logo-horizontal-on-crimson.svg') }}" alt="Track Insights" />
+        <img class="site-nav-brand-logo" src="{{ url_for('static', filename='images/brand/' ~ ('logo-horizontal-home.svg' if request.path == '/' else 'logo-horizontal-on-crimson.svg')) }}" alt="Track Insights" />
       </a>
       <div class="site-nav-links flex items-center gap-6 pointer-events-auto">
       <div class="site-nav-search-slot">
