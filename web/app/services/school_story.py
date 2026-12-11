@@ -238,7 +238,7 @@ class _Writer:
             named = lead and not relay or len(events) > 1
             if not named:
                 place = by_event[events[0]]['state']
-                verb = ('won the State title' if lead else 'then won the State title') if place == 1 else (
+                verb = ('won State' if lead else 'then won State') if place == 1 else (
                     f'placed {_ordinal(place)} at State' if lead else f'then placed {_ordinal(place)} at State')
                 mark = marked(events[0], 'State', with_event=False)
                 return Markup('%s %s') % (verb, mark) if mark else escape(verb)
@@ -246,7 +246,7 @@ class _Writer:
             places = sorted((e for e in events if by_event[e]['state'] != 1), key=lambda e: by_event[e]['state'])
             pieces = []
             if titles:
-                verb = 'won' + (' the State title in the ' if len(titles) == 1 else ' State titles in the ')
+                verb = 'won State in the '
                 pieces.append(Markup(verb) + _join([marked(e, 'State') for e in titles]))
             if places:
                 items = [Markup('%s in the %s') % (_ordinal(by_event[e]['state']), marked(e, 'State')) for e in places]
@@ -261,9 +261,9 @@ class _Writer:
             the mark run in that round, so a Sectional mark is never read as the
             Regional one."""
             if after == kind:
-                words = f'the {stage} title' if kind == 'title' else f'{stage} runner-up'
+                words = f'{stage}s' if kind == 'title' else f'2nd at {stage}s'
             else:
-                words = f'won the {stage} title' if kind == 'title' else f'was {stage} runner-up'
+                words = f'won {stage}s' if kind == 'title' else f'was 2nd at {stage}s'
             if event is None:
                 mark = marked(events_now[0], stage, with_event=False)
                 return Markup('%s %s') % (words, mark) if mark else escape(words)
@@ -287,7 +287,7 @@ class _Writer:
             groups = [events] if len(seq) <= 1 or same_kind or len(events) == 1 else [[e] for e in events]
             for events_now in groups:
                 if same_kind:
-                    words = 'won Sectional and Regional titles' if seq[0][1] == 'title' else 'was Sectional and Regional runner-up'
+                    words = 'won Sectionals and Regionals' if seq[0][1] == 'title' else 'was 2nd at Sectionals and Regionals'
                     def pair(e):
                         marks = Markup(' and ').join(escape(by_event[e]['marks'][st]) for st, _ in seq)
                         return Markup('(%s)') % marks if relay else Markup('%s (%s)') % (event_words(e), marks)

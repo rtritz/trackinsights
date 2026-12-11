@@ -36,3 +36,8 @@
 .ti-site-page .bg-warning\/30 { background: #f6dbe3; }
 .ti-site-page .bg-warning\/10 { background: #fcf0f2; }
 .ti-site-page .outline-warning { outline-color: var(--color-primary); }
+/* On a phone the "Top 25%" band is narrow: when the team's marker sits at
+   its far end, start the words at the band's left so the marker stays clear. */
+@media (max-width: 639px) {
+  .ti-site-page .gauge-top-label--edge { justify-content: flex-start; padding-left: .3rem; font-size: 8.5px; letter-spacing: .02em; }
+}
