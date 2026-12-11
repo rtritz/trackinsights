@@ -182,7 +182,7 @@
   {% set at = all_time and row.get('all_time_rank') is not none %}
   <p class="text-xs font-bold uppercase tracking-wider text-primary">{% if at %}{% if row.get('all_time_rank') == 1 %}#1 all-time{% else %}Top {{ [1, (100 * (1 - row.get('all_time_percentile'))) | round | int] | max }}% all-time{% endif %}{% else %}{{ top_pct(row) }}{% endif %}</p>
   <p class="mt-2 font-impact text-lg italic leading-tight text-primary">{{ person(row) }}</p>
-  <p class="mt-1 text-base font-bold text-base-content">{{ short_event(row.get('event')) }}<span class="ml-2">{{ row.get('mark') or '—' }}</span>{% if row.get('mark_prelim') %} <span class="text-xs font-semibold text-base-content/55">prelim</span>{% endif %}</p>
+  <p class="mt-1 text-base font-bold text-base-content">{% if not row.get('is_relay') %}<span class="font-semibold text-base-content/60">{{ short_event(row.get('event')) }}</span> {% endif %}{{ row.get('mark') or '—' }}{% if row.get('mark_prelim') %} <span class="text-xs font-semibold text-base-content/55">prelim</span>{% endif %}</p>
   {% if at %}<p class="mt-1 text-sm font-semibold text-base-content/80">{{ row.get('all_time_rank') | ordinal }} of {{ '{:,}'.format(row.get('all_time_total')) }} all-time</p>{% endif %}
   <p class="mt-auto pt-2 text-xs text-base-content/70">{% if all_time and row.get('year') %}{{ row.get('year') }} {% endif %}{{ row.get('final_stage') or 'Playoffs' }}{% if row.get('place') %}, {{ row.get('place') | ordinal }} {{ 'in prelims' if row.get('prelim') else 'place' }}{% endif %}</p>
 </article>
@@ -366,7 +366,6 @@
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="standing-heading" class="{{ h2_cls }}">Team Rank by Season</h2>
-          <p class="mt-1 text-sm text-base-content/70">Where the team ranked each season, statewide or at its Sectional.</p>
         </div>
         {% set any_sectional = ranked | selectattr('s_rank') | list %}
         {% if own_group or any_sectional %}
@@ -470,7 +469,6 @@
                   class="rounded-full p-0.5 text-base-content/35 transition hover:text-primary aria-expanded:text-primary"
                   aria-label="How the ranking works" title="How the ranking works"><svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd"/></svg></button>
         </div>
-        <p class="mt-1 max-w-3xl text-sm text-base-content/70">Where the team would finish if every Indiana team ran its best marks in one meet.</p>
         {# The method in plain words -- a hypothetical statewide meet. Mirrors
            queries/program_rankings.py; change both together. #}
         <div id="how-ranking" class="mt-1.5" hidden>
@@ -691,7 +689,6 @@
     <section aria-labelledby="top-heading" class="{{ section_cls }}">
       <div>
         <h2 id="top-heading" class="{{ h2_cls }}">{% if all_time %}Best All-Time Marks{% else %}Best Marks{% endif %}</h2>
-        <p class="mt-1 text-sm text-base-content/70">{% if all_time %}{{ school_name }}'s best marks of all time, ranked statewide.{% else %}{{ school_name }}'s best statewide ranks this season.{% endif %} Select one for the full list.</p>
       </div>
       {% if top %}
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">{% for row in top[:4] %}{{ performance(row) }}{% endfor %}</div>
@@ -709,7 +706,6 @@
     <section aria-labelledby="compare-heading" class="{{ section_cls }}">
       <div>
         <h2 id="compare-heading" class="{{ h2_cls }}">Results by Event</h2>
-        <p class="mt-1 max-w-3xl text-sm text-base-content/70">Every Indiana athlete's best {{ season }} playoff mark. Shaded marks made the Regional or State cut.</p>
       </div>
       {# Close calls: entries within 5% of the next round's cut (the same test
          as the highlighted "short" chips below). The count opens the list;
@@ -833,7 +829,6 @@
         </div>
         {# The table shows each athlete's best mark of every round, but who advances is
            decided by the final -- so a fast prelim can sit beside "short". #}
-        {% if pre.shown %}<p class="mt-2 text-xs text-base-content/50">Advancing depends on the final. Prelim marks are shown for reference.</p>{% endif %}
         {% else %}
         <p class="mt-4 rounded-xl border border-dashed border-base-300 px-4 py-3 text-sm text-base-content/60">{{ school_name }} had no {{ gender|lower }} entries in the {{ event.get('label') or event.get('name') }} this season.</p>
         {% endif %}
@@ -851,7 +846,6 @@
     <section aria-labelledby="outlook-heading" class="{{ section_cls }}">
       <div>
         <h2 id="outlook-heading" class="{{ h2_cls }}">{{ outlook.get('year') + 1 }} Returners</h2>
-        <p class="mt-1 text-sm text-base-content/70">Athletes from this season's playoffs who return next year.</p>
         {% set outlook_points = outlook.get('points') or {} %}
         {% if outlook.get('unknown_count') %}<p class="mt-1 text-sm text-base-content/60">{{ plural(outlook.get('unknown_count'), 'athlete') }} have no grade listed, so they aren't counted here.</p>{% endif %}
       </div>
@@ -922,7 +916,6 @@
     <section aria-labelledby="relays-heading" class="{{ section_cls }}">
       <div>
         <h2 id="relays-heading" class="{{ h2_cls }}">Relays by Season</h2>
-        <p class="mt-1 text-sm text-base-content/70">Each relay's best mark by season. Red marks the program best.</p>
       </div>
       <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
         {% for ev in relay_events %}
@@ -970,7 +963,6 @@
     <section aria-labelledby="bests-heading" class="{{ section_cls }}">
       <div>
         <h2 id="bests-heading" class="{{ h2_cls }}">Program Records</h2>
-        <p class="mt-1 text-sm text-base-content/70">The school's best mark in each event.</p>
       </div>
       {% for label, groups, art in [('Sprints & Hurdles', ['Sprints', 'Hurdles'], 'clock'), ('Distance', ['Distance'], 'clock'), ('Jumps', ['Jumps'], 'jump'), ('Throws', ['Throws'], 'throw'), ('Relays', ['Relays', 'Relay'], 'baton')] %}
       {% set group_bests = [] %}{% for b in data.get('bests') or [] %}{% if group_of.get(b.get('event')) in groups %}{% set _ = group_bests.append(b) %}{% endif %}{% endfor %}
