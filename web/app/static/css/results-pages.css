@@ -29,3 +29,10 @@
   border: 1px solid #f1d3dc;
 }
 .ti-site-page [class*="Georgia"] { font-family: inherit; }
+/* Rank popups and lists: a white card, and the site's pink in place of the
+   yellow highlights for the selected school and close calls. */
+.ti-site-page .modal-box { background: #fff; }
+.ti-site-page .bg-warning\/25,
+.ti-site-page .bg-warning\/30 { background: #f6dbe3; }
+.ti-site-page .bg-warning\/10 { background: #fcf0f2; }
+.ti-site-page .outline-warning { outline-color: var(--color-primary); }
