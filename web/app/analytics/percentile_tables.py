@@ -121,24 +121,24 @@ def get_percentiles(
             if df2.empty:
                 continue
 
-            # Determine if this is a track event (lower is better) or field event (higher is better)
+            # One entry per athlete (or relay team) per season: their best mark
+            # that season. Rounds within a season don't count twice, but an
+            # athlete who ran the event in two seasons is two entries -- each
+            # season is its own performance.
+            entrant = 'school_id' if CONST.EVENT_TYPE.RELAY in current_event else 'athlete_id'
+            seasons = df2.groupby([entrant, 'year'])['result2']
+            # Track events: lower is better; field events: higher is better.
             if current_event[0].isdigit():
                 event_type = CONST.EVENT_TYPE.TRACK
-                # For track events, get the minimum (best) time per athlete
-                if CONST.EVENT_TYPE.RELAY in current_event:
-                    # For relays, group by school_id instead of athlete_id
-                    best_per_athlete = df2.groupby('school_id')['result2'].min()
-                else:
-                    best_per_athlete = df2.groupby('athlete_id')['result2'].min()
+                best_per_athlete = seasons.min()
                 track_percentiles = [1 - x for x in percentile_decimals]
                 df3 = best_per_athlete.quantile(track_percentiles)
             else:
                 event_type = CONST.EVENT_TYPE.FIELD
-                # For field events, get the maximum (best) distance/height per athlete
-                best_per_athlete = df2.groupby('athlete_id')['result2'].max()
+                best_per_athlete = seasons.max()
                 df3 = best_per_athlete.quantile(percentile_decimals)
 
-            # Store sample count (unique athletes/teams, not total records)
+            # Store sample count (athlete-seasons / team-seasons, not total records)
             sample_counts[(event_gender, display_event)] = len(best_per_athlete)
 
             percentile_values = [convert_back(event_type, df3.iloc[i]) for i in range(len(percentiles))]

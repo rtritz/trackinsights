@@ -1,0 +1,64 @@
+{# A meet's top three teams, shared by the Meets page (the State card) and
+   every meet page (Team Scores) so they always look alike. Both use the same
+   medal tints -- soft gold, silver and bronze -- the champion's name bold, and
+   each team's points right after its name. Only the school (logo and name) is
+   a link, to its season page.
+
+   teams: rows with rank, school_id, name, logo, points, best first. #}
+{% set MEDAL_BG = {1: 'bg-[#f6e7b0]', 2: 'bg-[#e8eaee]', 3: 'bg-[#f2d9c1]'} %}
+{% set MEDAL_TEXT = {1: 'text-[#6f5200]', 2: 'text-[#4a5361]', 3: 'text-[#7a4719]'} %}
+
+{# podium: one connected podium -- 2nd, 1st, 3rd as joined steps on a common
+   flat bottom (only the outer top corners rounded), so it reads as a podium and not
+   as three buttons. Each step has a soft metallic finish (gold, silver,
+   bronze, lightly shaded top to bottom) and a big Impact numeral; the team's
+   logo, name and points stand on it (logos multiply-blended, so a logo's
+   white box takes on the color behind it). For every meet with three teams
+   scoring.
+   large: the meet page's bigger version. #}
+{% set STEP = {1: 'bg-gradient-to-b from-[#f4dc8f] to-[#e0b955] text-[#5c4300]',
+               2: 'bg-gradient-to-b from-[#dfe3e9] to-[#bcc3cd] text-[#3d4653]',
+               3: 'bg-gradient-to-b from-[#f0cda9] to-[#d39b67] text-[#5e3510]'} %}
+{% macro podium(teams, gender, season, large=false) %}
+{% set top3 = teams[:3] %}
+{% set order = [top3[1], top3[0], top3[2]] if top3 | length == 3 else top3 %}
+{% set heights = {1: 'h-[4.5rem]' if large else 'h-16', 2: 'h-12' if large else 'h-11', 3: 'h-10' if large else 'h-9'} %}
+{% set corner = {0: 'rounded-tl-lg', 1: 'rounded-t-lg', 2: 'rounded-tr-lg'} %}
+<div class="mx-auto max-w-xl">
+  <ol class="grid grid-cols-3 items-end">
+    {% for t in order %}
+    {% set champ = t.rank == 1 %}
+    {% set r = t.rank if t.rank in (1, 2, 3) else 3 %}
+    <li class="flex min-w-0 flex-col items-center text-center">
+      <a href="{{ url_for('main.school_dashboard', school_id=t.school_id, gender=gender, season=season) }}" class="group/school flex min-w-0 max-w-full flex-col items-center px-2">
+        {% if t.logo %}<img src="{{ t.logo }}" alt="" class="{{ ('h-14 w-14' if large else 'h-11 w-11') if champ else ('h-10 w-10' if large else 'h-8 w-8') }} object-contain mix-blend-multiply" loading="lazy">{% endif %}
+        <span class="mt-1 line-clamp-2 {{ 'text-sm font-bold sm:text-base' if champ else 'text-xs sm:text-sm' }} leading-tight text-base-content transition group-hover/school:text-primary group-hover/school:underline">{{ t.name }}</span>
+      </a>
+      <span class="mt-0.5 text-xs tabular-nums text-base-content/55">{{ '%g' % t.points }} pts</span>
+      <span class="mt-1.5 grid w-full place-items-center {{ corner[loop.index0] if top3 | length == 3 else 'rounded-t-lg' }} {{ heights[r] }} {{ STEP[r] }}" aria-label="{{ t.rank | ordinal }} place">
+        <span class="font-impact italic leading-none {{ 'text-2xl' if large else 'text-xl' }}">{{ t.rank }}</span>
+      </span>
+    </li>
+    {% endfor %}
+  </ol>
+</div>
+{% endmacro %}
+
+{# slots: the top three side by side, each slot tinted by its medal -- the
+   fallback when fewer than three teams scored (a podium would have a gap). #}
+{% macro slots(teams, gender, season) %}
+<ol class="grid gap-2 sm:grid-cols-3">
+  {% for t in teams[:3] %}
+  {% set champ = t.rank == 1 %}
+  {% set r = t.rank if t.rank in (1, 2, 3) else 3 %}
+  <li class="flex min-w-0 items-center gap-2.5 rounded-lg px-3 py-2 {{ MEDAL_BG[r] }}">
+    <span class="w-8 shrink-0 text-xs font-bold tabular-nums {{ MEDAL_TEXT[r] }}">{{ t.rank | ordinal }}</span>
+    <a href="{{ url_for('main.school_dashboard', school_id=t.school_id, gender=gender, season=season) }}" class="group/school flex min-w-0 items-center gap-2.5">
+      {% if t.logo %}<img src="{{ t.logo }}" alt="" class="h-7 w-7 shrink-0 object-contain mix-blend-multiply" loading="lazy">{% endif %}
+      <span class="min-w-0 truncate text-sm {{ 'font-semibold' if champ }} text-base-content transition group-hover/school:text-primary group-hover/school:underline">{{ t.name }}</span>
+    </a>
+    <span class="shrink-0 text-sm tabular-nums text-base-content/60">{{ '%g' % t.points }} pts</span>
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}

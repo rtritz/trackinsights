@@ -1,0 +1,1034 @@
+{% extends 'base.html' %}
+{% set data = payload or {} %}
+{% set school = data.get('school') or {} %}
+{% set summary = data.get('summary') or {} %}
+{% set season = data.get('season') or 'all-time' %}
+{% set gender = data.get('gender') or 'Boys' %}
+{% set all_time = data.get('is_all_time', season == 'all-time') %}
+{% set events = data.get('events') or [] %}
+{% set history = data.get('history') or [] %}
+{% set outlook = data.get('outlook') or {} %}
+{% set rank = summary.get('rank') or {} %}
+{% set top = summary.get('top_performers') or [] %}
+{% set results = (data.get('results') or {}).get('rows') or [] %}
+{% set participating = history | selectattr('result_units') | sort(attribute='year') | list %}
+{% set years = (data.get('years') or []) | sort(reverse=true) %}
+{% set sid = school.get('id', school_id) %}
+{% set school_name = school.get('name') or 'School' %}
+{% set who = school_name ~ ' ' ~ (gender | lower) %}
+{# Meet-program order (100m, 200m ... relays), used to sort lists by event. #}
+{% set event_order = {} %}{% for e in events %}{% set _ = event_order.update({e.get('name'): loop.index0}) %}{% endfor %}
+{# The same events grouped by area, in program order: [("Sprints", [...]), ...]. #}
+{% set area_events = [] %}{% for e in events %}{% if not area_events or area_events[-1][0] != e.get('group') %}{% set _ = area_events.append((e.get('group'), [])) %}{% endif %}{% set _ = area_events[-1][1].append(e.get('name')) %}{% endfor %}
+
+{% block title %}{{ school_name }} {{ gender }} - Playoff Results - Track Insights{% endblock %}
+{% block meta_description %}IHSAA track and field playoff results for {{ school.get('name') or 'this school' }}.{% endblock %}
+
+{# ====================================================================== helpers #}
+{# "1 pt", "6.5 pts": points can be fractional (ties split them). #}
+{% macro pts(n) %}{{ '{:g}'.format(n) }} {{ 'pt' if n == 1 else 'pts' }}{% endmacro %}
+{% macro plural(n, word, many=none) %}{{ n }} {{ word if n == 1 else (many or word ~ 's') }}{% endmacro %}
+{# Stored names are often ALL CAPS; show them in title case. #}
+{% macro display_name(name) -%}
+  {%- if name and name.isupper() -%}
+    {%- set t = namespace(value=name | title) -%}
+    {#- title() would turn generational suffixes into "Iii" -#}
+    {%- for wrong, right in [(' Iii', ' III'), (' Ii', ' II'), (' Iv', ' IV')] -%}
+      {%- if t.value.endswith(wrong) %}{% set t.value = t.value[:-(wrong | length)] ~ right %}{% endif -%}
+    {%- endfor -%}
+    {{ t.value }}
+  {%- else %}{{ name }}{% endif -%}
+{%- endmacro %}
+{% macro short_event(name) %}{{ (name or 'Event') | replace(' Meters', 'm') | replace(' Hurdles', 'H') | replace(' Relay', '') | replace(' x ', '×') }}{% endmacro %}
+{# Relays have no reliable rosters, so a relay is named by its event: "4×100 Relay". #}
+{% macro relay_name(event) %}{{ short_event(event) }} Relay{% endmacro %}
+{% macro event_label(row) %}{{ relay_name(row.get('event')) if row.get('is_relay') else short_event(row.get('event') or 'Event') }}{% endmacro %}
+{% macro person(row, link=true) -%}
+  {%- if row.get('is_relay') %}{{ relay_name(row.get('event')) }}
+  {%- elif row.get('athlete_id') and link %}<a class="font-semibold text-primary no-underline transition hover:text-primary/70" href="{{ url_for('main.athlete_dashboard', athlete_id=row.get('athlete_id')) }}">{{ display_name(row.get('name')) or 'Athlete' }}</a>
+  {%- else %}{{ display_name(row.get('name')) or '—' }}{% endif -%}
+{%- endmacro %}
+{# The state's best mark is "#1 statewide", not "Top 1%". #}
+{% macro top_pct(row) %}{% if row.get('rank') == 1 %}#1 statewide{% elif row.get('percentile') is not none %}Top {{ [1, (100 * (1 - row.get('percentile'))) | round | int] | max }}% statewide{% else %}Not ranked{% endif %}{% endmacro %}
+{% macro people_phrase(a, r) -%}
+  {%- if a and r %}{{ plural(a, 'athlete') }} and {{ plural(r, 'relay') }}{% elif r %}{{ plural(r, 'relay') }}{% else %}{{ plural(a, 'athlete') }}{% endif -%}
+{%- endmacro %}
+{# Card value for "2 athletes + 1 relay": numbers large, nouns small. #}
+{% macro count_value(a, r) -%}
+  {%- set noun = 'ml-1 text-sm font-semibold text-base-content/60' -%}
+  {%- if r and not a %}{{ r }}<span class="{{ noun }}">{{ 'relay' if r == 1 else 'relays' }}</span>
+  {%- elif a %}{{ a }}<span class="{{ noun }}">{{ 'athlete' if a == 1 else 'athletes' }}</span>{% if r %}<span class="{{ noun }}">+ {{ plural(r, 'relay') }}</span>{% endif %}
+  {%- else %}0{% endif -%}
+{%- endmacro %}
+{% set chevron = '' %}{# clickable cards show it by hover state only #}
+{% set card_cls = 'rounded-xl border border-base-300 bg-white p-4 text-left' %}
+{% set click_cls = 'group relative cursor-pointer transition hover:border-primary/50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary' %}
+{% macro card_body(label, value, detail, extra='') %}
+  <h3 class="text-xs font-bold uppercase tracking-wider text-primary">{{ label }}</h3>
+  <div class="mt-1 text-2xl font-bold leading-tight text-base-content">{{ value }}</div>
+  {% if detail %}<div class="mt-1 text-xs text-base-content/70">{{ detail }}</div>{% endif %}
+  {{ extra }}
+{% endmacro %}
+{# A stat card. With list_id it opens that list; with rank (a dict) it opens the
+   statewide rankings. Clickable cards have no label or arrow; hover and the cursor show it.
+   `extra` is optional markup under the number (the All-Time season bars). #}
+{% macro stat_card(label, value, detail='', list_id=none, rank=none, extra='') %}
+{% if list_id %}
+<button type="button" data-open-list="{{ list_id }}" aria-haspopup="dialog" class="{{ card_cls }} {{ click_cls }} flex flex-col">{{ chevron }}{{ card_body(label, value, detail, extra) }}</button>
+{% elif rank %}
+<button type="button" class="ranklink {{ card_cls }} {{ click_cls }} flex flex-col" data-event="" data-athlete="" data-rank="{{ rank.get('rank') }}" data-name="{{ school_name }}" data-season="{{ rank.get('season') }}" aria-haspopup="dialog">{{ chevron }}{{ card_body(label, value, detail, extra) }}</button>
+{% else %}
+<div class="{{ card_cls }} flex flex-col">{{ card_body(label, value, detail, extra) }}</div>
+{% endif %}
+{% endmacro %}
+{# Season-by-season mini bars for an All-Time card. points: dicts with year,
+   value (>= 0, higher is better) and label (the tooltip); best season solid. #}
+{# Scales with history: at most the latest 10 seasons, bars thin out to fit,
+   and only the first and last years are labelled (each bar has a tooltip). #}
+{% macro season_bars(points) %}
+{% set points = points[-10:] %}
+{% set top_value = (points | map(attribute='value') | max) if points else 0 %}
+{% if top_value %}
+<div class="mt-auto pt-3" aria-hidden="true">
+  <div class="flex h-10 items-end gap-[3px]">
+    {% for p in points %}
+    {% if p.pending %}
+    <div class="h-full flex-1 rounded-t-sm border border-dashed border-primary/30" title="{{ p.year }}: {{ p.label }}"></div>
+    {% else %}
+    <div class="flex-1 rounded-t-sm {{ 'bg-primary' if p.value == top_value else 'bg-primary/25' }}" style="height: {{ [4, (100 * p.value / top_value) | round | int] | max }}%" title="{{ p.year }}: {{ p.label }}"></div>
+    {% endif %}
+    {% endfor %}
+  </div>
+  <div class="mt-1 flex justify-between text-[10px] text-base-content/50"><span>{{ points[0].year }}</span>{% if points | length > 1 %}<span>{{ points[-1].year }}</span>{% endif %}</div>
+</div>
+{% endif %}
+{% endmacro %}
+{# Sortable header cell; JS wires the click (see school-page.js). #}
+{% macro sort_th(label, type='text', initial=none) %}<th scope="col" data-sort-type="{{ type }}"{% if initial %} aria-sort="{{ initial }}"{% endif %}><button type="button" class="inline-flex items-center gap-1 font-semibold text-base-content transition hover:text-primary">{{ label }}<span class="sort-icon inline-block w-3 text-center text-[10px] text-primary" aria-hidden="true">{{ '▲' if initial == 'ascending' }}</span></button></th>{% endmacro %}
+{% macro dialog_shell(id, title) %}
+<dialog id="{{ id }}" class="modal" aria-labelledby="{{ id }}-title">
+  <div class="modal-box max-w-2xl">
+    <div class="flex items-start justify-between gap-4">
+      <h3 id="{{ id }}-title" class="text-lg font-bold text-primary">{{ title }}</h3>
+      <form method="dialog"><button class="btn btn-sm btn-ghost" aria-label="Close">✕</button></form>
+    </div>
+    <div class="mt-3 max-h-[60vh] overflow-auto">{{ caller() }}</div>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+{% endmacro %}
+{# Who placed or qualified, best place first (the service sorts by place). #}
+{# With `team` (a stage's team result), a switch above the list toggles
+   between the entries (shown first) and the meet's complete team scores. #}
+{% macro list_dialog(id, title, rows, show_year=false, team=none, list_title='') %}
+{% call dialog_shell(id, title) %}
+{% set standings = (team or {}).get('standings') or [] %}
+<div data-tabs>
+{% if standings and rows %}
+<div class="sticky top-0 z-10 mb-3 inline-flex items-center rounded-lg border border-base-300 bg-base-200 p-0.5" role="group" aria-label="Show">
+  {% for key, label in [('list', list_title), ('teams', 'Team scores')] %}
+  <button type="button" data-tab="{{ key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}" class="rounded-md px-3 py-1 text-sm transition {{ 'bg-white font-semibold text-primary shadow-sm' if loop.first else 'font-medium text-base-content/60 hover:text-base-content' }}">{{ label }}</button>
+  {% endfor %}
+</div>
+{% endif %}
+{% if rows %}
+<div data-tab-panel="list">
+<table class="table table-sm" data-sortable>
+  <thead><tr class="bg-base-200">{{ sort_th('Place', 'number', 'ascending') }}{{ sort_th('Athlete') }}{{ sort_th('Event', 'number') }}{{ sort_th('Mark', 'number') }}{% if show_year %}{{ sort_th('Year', 'number') }}{% endif %}</tr></thead>
+  <tbody>
+  {% for row in rows %}
+  <tr>
+    <td class="whitespace-nowrap font-semibold" data-sort="{{ row.get('place') if row.get('place') else '' }}">{% if row.get('place') %}{{ row.get('place') | ordinal }}{% if row.get('prelim') %} <span class="font-normal text-base-content/60">(prelim)</span>{% endif %}{% else %}—{% endif %}</td>
+    <td data-sort="{{ relay_name(row.get('event')) if row.get('is_relay') else display_name(row.get('name')) }}">{{ person(row) }}</td>
+    <td class="whitespace-nowrap" data-sort="{{ event_order.get(row.get('event'), 99) }}">{{ short_event(row.get('event')) }}</td>
+    <td class="whitespace-nowrap tabular-nums" data-sort="{{ row.get('mark_order') if row.get('mark_order') is not none else '' }}">{{ row.get('mark') or '—' }}</td>
+    {% if show_year %}<td data-sort="{{ row.get('year') or '' }}">{{ row.get('year') or '—' }}</td>{% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% if standings %}
+<div data-tab-panel="teams" {% if rows %}hidden{% endif %}>
+<table class="table table-sm">
+  <thead><tr class="bg-base-200"><th scope="col" class="w-16">Place</th><th scope="col">Team</th><th scope="col" class="w-20 text-right">Points</th></tr></thead>
+  <tbody>
+  {% for t in standings %}
+  {% set own = t.get('school_id') == sid %}
+  {# Tied teams share a place; "T-4th" says so. #}
+  {% set tied = t.get('tied') %}
+  <tr class="{{ 'bg-primary/10 font-semibold' if own }}" {% if own %}data-own-row{% endif %}>
+    <td class="whitespace-nowrap">{{ 'T-' if tied }}{{ t.get('rank') | ordinal }}</td>
+    <td>{% if own %}{{ t.get('name') }}{% else %}<a class="text-base-content no-underline transition hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=t.get('school_id'), gender=gender, season=season) }}">{{ t.get('name') }}</a>{% endif %}</td>
+    <td class="text-right tabular-nums">{{ '{:g}'.format(t.get('points')) }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+</div>
+{% endcall %}
+{% endmacro %}
+{# A performance card: the whole card opens that event's statewide list,
+   centred on this mark; the athlete's name still links to their page. #}
+{% macro performance(row) %}
+{% set rankable = row.get('rank') is not none %}
+<article {% if rankable %}role="button" tabindex="0" aria-haspopup="dialog" aria-label="{{ display_name(row.get('name')) if not row.get('is_relay') else relay_name(row.get('event')) }}, {{ short_event(row.get('event')) }}: {{ top_pct(row) }} — view the statewide list" class="ranklink {{ card_cls }} {{ click_cls }} flex flex-col" data-event="{{ row.get('event') }}" data-athlete="{{ row.get('athlete_id') or '' }}" data-rank="{{ row.get('all_time_rank') if all_time and row.get('all_time_rank') is not none else row.get('rank') }}" data-name="{{ row.get('name') or '' }}" data-season="{{ 'all-time' if all_time and row.get('all_time_rank') is not none else (row.get('year') or season) }}"{% else %}class="{{ card_cls }} flex flex-col"{% endif %}>
+  {% if rankable %}{{ chevron }}{% endif %}
+  {# All-Time cards lead with the all-time rank (best marks across every season);
+     season cards with that season's rank. #}
+  {% set at = all_time and row.get('all_time_rank') is not none %}
+  <p class="text-xs font-bold uppercase tracking-wider text-primary">{% if at %}{% if row.get('all_time_rank') == 1 %}#1 all-time{% else %}Top {{ [1, (100 * (1 - row.get('all_time_percentile'))) | round | int] | max }}% all-time{% endif %}{% else %}{{ top_pct(row) }}{% endif %}</p>
+  <p class="mt-2 font-impact text-lg italic leading-tight text-primary">{{ person(row) }}</p>
+  <p class="mt-1 text-base font-bold text-base-content">{{ short_event(row.get('event')) }} · {{ row.get('mark') or '—' }}{% if row.get('mark_prelim') %} <span class="text-xs font-semibold text-base-content/55">prelim</span>{% endif %}</p>
+  {% if at %}<p class="mt-1 text-sm font-semibold text-base-content/80">{{ row.get('all_time_rank') | ordinal }} of {{ '{:,}'.format(row.get('all_time_total')) }} all-time</p>{% endif %}
+  <p class="mt-auto pt-2 text-xs text-base-content/70">{% if all_time and row.get('year') %}{{ row.get('year') }} · {% endif %}{{ row.get('final_stage') or 'Playoffs' }}{% if row.get('place') %} · {{ row.get('place') | ordinal }} {{ 'in prelims' if row.get('prelim') else 'place' }}{% endif %}</p>
+</article>
+{% endmacro %}
+{% macro rank_button(row, event_name) %}
+  {%- if row.get('rank') is not none and not all_time -%}
+  <button type="button" class="ranklink font-semibold text-primary transition hover:text-primary/70" data-event="{{ event_name }}" data-athlete="{{ row.get('athlete_id') or '' }}" data-rank="{{ row.get('rank') }}" data-name="{{ row.get('name') or '' }}" aria-label="{{ row.get('rank') | ordinal }} statewide — view {{ event_name }} rankings">{{ row.get('rank') | ordinal }}</button>
+  {%- elif row.get('rank') is not none %}{{ row.get('rank') | ordinal }}{% else %}—{% endif -%}
+{% endmacro %}
+{% set section_cls = 'space-y-4 rounded-2xl border border-base-300 bg-white p-5 shadow-sm sm:p-6' %}
+{% set h2_cls = 'font-impact text-2xl italic text-primary' %}
+{% set eyebrow_cls = 'text-xs font-semibold uppercase tracking-wide text-base-content/60' %}
+{# The summary sentence: a short, large lede with the key numbers picked out. #}
+{% set lede_cls = 'font-[Georgia,Cambria,"Times_New_Roman",serif] text-base leading-relaxed text-base-content/90 sm:text-lg' %}
+{% set hl = 'font-semibold text-primary' %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/results-pages.css') }}?v={{ asset_version('css/results-pages.css') }}">
+<div id="school-page" class="ti-site-page min-h-screen bg-base-200 px-4 pb-24 pt-24 sm:px-6 sm:pt-28" data-school-id="{{ sid|default('') }}" data-gender="{{ gender }}" data-season="{{ season }}" data-latest-season="{{ years | first if years else '' }}">
+  <div class="mx-auto max-w-6xl space-y-6">
+    {% if not payload %}
+    <div class="alert alert-warning" role="status">Dashboard data is not available yet. Please try again later.</div>
+    {% else %}
+
+    {# ================================================================ header #}
+    {# One card for "whose page" and "which view". Seasons are underlined tabs
+       (newest first, All-Time last; seasons without results for this team are
+       dimmed); Boys/Girls is a quiet switch on the right. It scrolls away
+       with the page, leaving the full screen for content. #}
+    {% set active_years = participating | map(attribute='year') | list %}
+    {# Season and team are both segmented toggles, so the two controls match. #}
+    {% set seg_group = 'inline-flex items-center rounded-lg border border-base-300 bg-base-200/60 p-0.5' %}
+    {% set tab = 'shrink-0 whitespace-nowrap rounded-md px-3.5 py-1 text-sm no-underline transition focus-visible:outline-2 focus-visible:outline-primary' %}
+    {% set tab_on = 'bg-white font-semibold text-primary shadow-sm' %}
+    {% set tab_off = 'font-medium text-base-content/60 hover:text-base-content' %}
+    {% set tab_empty = 'font-medium text-base-content/30 hover:text-base-content/60' %}
+    <header class="rounded-2xl border border-base-300 bg-white shadow-sm">
+      <div class="flex items-center gap-4 px-5 pt-5 sm:px-7 sm:pt-6">
+        <div class="min-w-0 flex-1">
+          <h1 class="truncate font-impact text-3xl font-bold italic leading-tight text-primary sm:text-4xl">{{ school_name }}</h1>
+          <div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-base-content/70">
+            {# The city, unless it just repeats the school's name ("Chesterton"). #}
+            {% if school.get('city') and (school.get('city') | lower | trim) != (school_name | lower | trim) %}<span>{{ school.get('city') }}</span>{% endif %}
+            {% if school.get('school_type') %}<span class="badge badge-outline badge-sm">{{ school.get('school_type') }}</span>{% endif %}
+            {% if school.get('enrollment') is not none %}<span class="badge badge-outline badge-sm">Enrollment {{ '{:,}'.format(school.get('enrollment')) if school.get('enrollment') is number else school.get('enrollment') }}</span>{% endif %}
+          </div>
+          {# Said once here, so no section has to repeat it. #}
+          <p class="mt-2 text-xs text-base-content/55">Playoff results since {{ years | last if years else 2023 }}</p>
+        </div>
+        {% if school.get('logo_url') %}<img src="{{ school.get('logo_url') }}" alt="{{ school_name }} logo" class="h-16 w-16 shrink-0 object-contain sm:h-20 sm:w-20">{% endif %}
+      </div>
+      <nav class="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-base-200 px-5 py-3 sm:px-7" aria-label="Season and team">
+        <div class="{{ seg_group }} min-w-0 max-w-full overflow-x-auto" role="group" aria-label="Season">
+          {% for year in years %}{% set here = not all_time and year|string == season|string %}{% set empty = year not in active_years %}
+          <a data-nav href="{{ url_for('main.school_dashboard', school_id=sid, gender=gender, season=year) }}" {% if here %}aria-current="page"{% endif %} {% if empty and not here %}title="No {{ gender | lower }} playoff results in {{ year }}"{% endif %} class="{{ tab }} {{ tab_on if here else (tab_empty if empty else tab_off) }}">{{ year }}</a>
+          {% endfor %}
+          <span class="mx-1 h-4 w-px shrink-0 bg-base-300" aria-hidden="true"></span>
+          <a data-nav href="{{ url_for('main.school_dashboard', school_id=sid, gender=gender, season='all-time') }}" {% if all_time %}aria-current="page"{% endif %} class="{{ tab }} {{ tab_on if all_time else tab_off }}"><span class="sm:hidden">All</span><span class="hidden sm:inline">All-Time</span></a>
+        </div>
+        <div class="{{ seg_group }}" role="group" aria-label="Team">
+          {% for choice in ['Boys', 'Girls'] %}
+          <a data-nav href="{{ url_for('main.school_dashboard', school_id=sid, gender=choice, season=season) }}" {% if choice == gender %}aria-current="page"{% endif %} class="{{ tab }} {{ tab_on if choice == gender else tab_off }}">{{ choice }}</a>
+          {% endfor %}
+        </div>
+      </nav>
+    </header>
+
+
+    {% if summary.get('rank_cache_missing') or (not all_time and not rank and summary.get('ranked_schools') is none) %}
+    <div class="alert alert-warning" role="status">Statewide rankings for this season aren't available yet. Results below are complete; rank comparisons are not.</div>
+    {% elif all_time and (data.get('data') or {}).get('program_missing_years') %}
+    <div class="alert alert-warning" role="status">Statewide rankings aren't available for {{ (data.get('data') or {}).get('program_missing_years') | join(', ') }}, so the season-by-season ranks are incomplete.</div>
+    {% endif %}
+
+    {# ======================================================= postseason summary #}
+    {% set s_pl = summary.get('sectional_placer_athletes', 0) or 0 %}{% set s_pl_r = summary.get('sectional_placer_relays', 0) or 0 %}{% set s_ch = summary.get('sectional_champions', 0) or 0 %}
+    {% set r_q = summary.get('regional_qualifier_athletes', 0) or 0 %}{% set r_q_r = summary.get('regional_qualifier_relays', 0) or 0 %}{% set r_pl = summary.get('regional_placers', 0) or 0 %}
+    {% set st_q = summary.get('state_qualifier_athletes', 0) or 0 %}{% set st_q_r = summary.get('state_qualifier_relays', 0) or 0 %}{% set st_pl = summary.get('state_placers', 0) or 0 %}{% set st_ch = summary.get('state_champions', 0) or 0 %}
+    {% set lists = summary.get('qualifier_details') or {} %}
+    {# Each round's team result (None on All-Time): points, place, standings. #}
+    {% set teams = {'Sectional': summary.get('sectional_team') or {}, 'Regional': summary.get('regional_team') or {}, 'State': summary.get('state_team') or {}} %}
+    {% set has_dialog = {} %}{% for st in ['Sectional', 'Regional', 'State'] %}{% set _ = has_dialog.update({st: lists.get(st) or (teams[st].get('standings') and not all_time)}) %}{% endfor %}
+    {# Rounds not run anywhere in the state yet this season (e.g. right after Sectionals). #}
+    {% set pending = summary.get('pending') or [] %}
+    {% set pending_value %}<span class="text-base-content/45">Pending</span>{% endset %}
+    {% set best = namespace(rank=none, year=none, of=none) %}
+    {% for row in history %}{% set v = (row.get('rank') or {}).get('rank') %}{% if v is not none and v > 0 and (best.rank is none or v < best.rank) %}{% set best.rank = v %}{% set best.year = row.get('year') %}{% set best.of = row.get('ranked_schools') %}{% endif %}{% endfor %}
+
+    <section aria-labelledby="postseason-heading" class="{{ section_cls }}">
+      <h2 id="postseason-heading" class="{{ h2_cls }}">{% if all_time %}All-Time Playoff Totals{% else %}{{ season }} Playoffs{% endif %}</h2>
+
+      {# "18 athletes + 3 relays", the card wording for who competed or placed. #}
+      {% macro people_plus(a, r) -%}
+        {%- if a and r %}{{ plural(a, 'athlete') }} + {{ plural(r, 'relay') }}{% elif r %}{{ plural(r, 'relay') }}{% else %}{{ plural(a, 'athlete') }}{% endif -%}
+      {%- endmacro %}
+      {% if all_time %}
+      {# No paragraph here: the cards carry the story, each with a bar per
+         season so the totals show their trend at a glance. #}
+      {% set by_year = history | sort(attribute='year') | list %}
+      {% set sect_bars, reg_bars, state_bars = [], [], [] %}
+      {% for h in by_year %}
+        {% for bars, a, r, word, stage in [(sect_bars, h.get('sectional_placer_athletes', 0), h.get('sectional_placer_relays', 0), 'placed', 'Sectional'), (reg_bars, h.get('regional_qualifier_athletes', 0), h.get('regional_qualifier_relays', 0), 'qualified', 'Regional'), (state_bars, h.get('state_qualifier_athletes', 0), h.get('state_qualifier_relays', 0), 'qualified', 'State')] %}
+          {% set waiting = stage in (h.get('pending') or []) %}
+          {% set _ = bars.append(dict(year=h.get('year'), value=(a or 0) + (r or 0), pending=waiting, label=((stage ~ 's' if stage != 'State' else stage) ~ ' results not in yet') if waiting else (people_phrase(a or 0, r or 0) ~ ' ' ~ word))) %}
+        {% endfor %}
+      {% endfor %}
+      {# Statewide standing has its own chart below, so three cards here. #}
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {% set r_pa, r_pr = summary.get('regional_placer_athletes', 0), summary.get('regional_placer_relays', 0) %}
+        {% set st_pa, st_pr = summary.get('state_placer_athletes', 0), summary.get('state_placer_relays', 0) %}
+        {{ stat_card('Sectional placers', count_value(s_pl, s_pl_r), '', list_id='list-Sectional' if lists.get('Sectional'), extra=season_bars(sect_bars)) }}
+        {{ stat_card('Regional qualifiers', count_value(r_q, r_q_r), (people_plus(r_pa, r_pr) | trim ~ ' placed') if r_pa or r_pr else '', list_id='list-Regional' if lists.get('Regional'), extra=season_bars(reg_bars)) }}
+        {{ stat_card('State qualifiers', count_value(st_q, st_q_r), (people_plus(st_pa, st_pr) | trim ~ ' placed') if st_pa or st_pr else '', list_id='list-State' if lists.get('State'), extra=season_bars(state_bars)) }}
+      </div>
+
+      {% else %}
+      {% set sectional = summary.get('sectional_team') or {} %}
+      {% set regional_team = summary.get('regional_team') or {} %}
+      {% set state_team = summary.get('state_team') or {} %}
+      {% set s_any = s_pl or s_pl_r %}{% set r_any = r_q or r_q_r %}{% set st_any = st_q or st_q_r %}
+      {# The write-up (services/school_story.py): the lede, then each athlete's
+         honors in one sentence apiece behind "Read more". #}
+      <p class="{{ lede_cls }}">
+        {{ (story or {}).get('lede') or '' }}
+        {% if (story or {}).get('more') %}<span id="lede-more" hidden> {{ story.get('more') }}</span>
+        <button type="button" data-more-toggle aria-controls="lede-more" aria-expanded="false" class="ml-1 whitespace-nowrap font-sans text-sm font-semibold text-primary transition hover:text-primary/70 focus-visible:outline-2 focus-visible:outline-primary">Read more</button>{% endif %}
+      </p>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {# One box per round, all built the same way: the team's finish (a gray
+           dash when it scored no points there), its points, how many athletes
+           and relays competed, and how many placed (top 8 at Sectional and
+           Regional, top 9 at State). Nothing more -- details live in the list. #}
+        {% for stage, ca, cr, pa, pr in [
+            ('Sectional', summary.get('sectional_entry_athletes', 0), summary.get('sectional_entry_relays', 0), s_pl, s_pl_r),
+            ('Regional', r_q, r_q_r, summary.get('regional_placer_athletes', 0), summary.get('regional_placer_relays', 0)),
+            ('State', st_q, st_q_r, summary.get('state_placer_athletes', 0), summary.get('state_placer_relays', 0))] %}
+        {% set t = teams[stage] %}
+        {% if stage in pending %}{{ stat_card(stage, pending_value, 'Results not in yet') }}
+        {% else %}
+        {% set value %}{% if t.get('points') %}{{ t.get('rank') | ordinal }}<span class="ml-1 text-sm font-semibold text-base-content/60">of {{ t.get('total_teams') }}</span><span class="mx-1.5 text-base font-bold text-base-content/45" aria-hidden="true">·</span><span class="text-sm font-semibold text-base-content/60">{{ pts(t.get('points')) | trim }}</span>{% else %}<span class="text-base-content/35">—</span>{% endif %}{% endset %}
+        {% set detail %}
+          <span class="block">{% if ca or cr %}{{ people_plus(ca, cr) }} competed{% elif stage == 'Sectional' %}No entries{% else %}Didn't qualify{% endif %}</span>
+          {% if ca or cr %}<span class="block">{% if pa or pr %}{{ people_plus(pa, pr) }} placed{% else %}None placed{% endif %}</span>{% endif %}
+        {% endset %}
+        {{ stat_card(stage, value, detail, list_id='list-' ~ stage if has_dialog[stage]) }}
+        {% endif %}
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% for stage, title in [('Sectional', 'Sectional placers'), ('Regional', 'Regional qualifiers'), ('State', 'State qualifiers')] %}
+      {% set standings_here = teams[stage].get('standings') and not all_time %}
+      {% if has_dialog[stage] %}{{ list_dialog('list-' ~ stage, (season ~ ' ' ~ stage) if standings_here else (('All-Time ' if all_time else season ~ ' ') ~ (title | title)), lists.get(stage) or [], all_time, team=teams[stage] if standings_here, list_title=title) }}{% endif %}
+      {% endfor %}    </section>
+
+    {# ================================================ all-time: statewide rank #}
+    {% if all_time %}
+    {% set ranked = [] %}
+    {% for h in history | sort(attribute='year') %}
+      {% set hr = (h.get('rank') or {}).get('rank') %}{% set of = h.get('ranked_schools') %}
+      {% set sz = h.get('size_rank') or {} %}
+      {% set sect = h.get('sectional_team') or {} %}
+      {# A season with a statewide rank, a Sectional finish, or both; the
+         chart's switch picks which one it plots. #}
+      {% set state_ranked = hr and of %}
+      {% if state_ranked or sect.get('rank') %}{% set _ = ranked.append(dict(year=h.get('year'),
+            rank=hr if state_ranked else none, of=of if state_ranked else none,
+            p=(1 - (hr - 1) / of) if state_ranked else none,
+            top=([1, (100 * (hr - 1) / of) | round | int] | max) if state_ranked else none,
+            g_rank=sz.get('rank'), g_of=sz.get('of'), group=sz.get('group'), split=sz.get('split'),
+            s_rank=sect.get('rank'), s_of=sect.get('total_teams'), s_pts=sect.get('points'),
+            url=url_for('main.school_dashboard', school_id=sid, gender=gender, season=h.get('year')))) %}{% endif %}
+    {% endfor %}
+    {% if ranked | selectattr('rank') | list %}
+    <section aria-labelledby="standing-heading" class="{{ section_cls }}">
+      {# Rank among all programs, or among same-size schools (split at each
+         season's median enrollment, as in the rankings popup). The switch offers
+         the school's own group, named from the latest season. #}
+      {% set own_group = (ranked | map(attribute='group') | select | list | last) if ranked else none %}
+      {% set latest_split = (ranked | map(attribute='split') | select | list | last) if ranked else none %}
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="standing-heading" class="{{ h2_cls }}">Team Rank by Season</h2>
+          <p class="mt-1 text-sm text-base-content/70">Where the team ranked each season, statewide or at its Sectional. Closer to 1st is better.</p>
+        </div>
+        {% set any_sectional = ranked | selectattr('s_rank') | list %}
+        {% if own_group or any_sectional %}
+        <div class="flex flex-col items-end gap-1">
+          <div class="inline-flex items-center rounded-lg border border-base-300 bg-base-200/60 p-0.5" role="group" aria-label="Compare with">
+            <button type="button" data-standing-scope="all" aria-pressed="true" class="rounded-md bg-white px-3 py-1 text-sm font-semibold text-primary shadow-sm transition">All schools</button>
+            {% if own_group %}<button type="button" data-standing-scope="group" aria-pressed="false" class="rounded-md px-3 py-1 text-sm font-medium text-base-content/60 transition hover:text-base-content">{{ own_group | capitalize }} schools</button>{% endif %}
+            {% if any_sectional %}<button type="button" data-standing-scope="sectional" aria-pressed="false" class="rounded-md px-3 py-1 text-sm font-medium text-base-content/60 transition hover:text-base-content">Sectional</button>{% endif %}
+          </div>
+          {% if own_group %}<p class="text-xs text-base-content/55" data-standing-note="group">{{ own_group | capitalize }} schools: enrollment {{ 'under ' ~ '{:,}'.format(latest_split) if own_group == 'small' else '{:,}'.format(latest_split) ~ ' or more' }} (the median)</p>{% endif %}
+          {% if any_sectional %}<p class="text-xs text-base-content/55" data-standing-note="sectional" hidden>Team finish at its Sectional, by points</p>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+      {# Drawn by school-page.js at the container's pixel width
+         (12px text at any size). Up = better: the axis is "Top X%". #}
+      <figure class="w-full" aria-label="Team rank by season">
+        <div data-standing-chart class="w-full"></div>
+        <script type="application/json" data-standing-points>{{ ranked | tojson }}</script>
+        <noscript><ul class="text-sm">{% for pt in ranked if pt.rank %}<li>{{ pt.year }}: {{ pt.rank | ordinal }} of {{ pt.of }} (top {{ pt.top }}%)</li>{% endfor %}</ul></noscript>
+      </figure>
+    </section>
+    {% endif %}
+    {% endif %}
+
+    {# Before this team's first results of the season there are no marks to rank
+       or compare, and "no entries this season" would read as a fact, so the
+       season's detail waits along with the summary above. #}
+    {% if 'Sectional' not in pending %}
+    {# ================================================== statewide team ranking #}
+    {# Where the team's best marks rank among Indiana teams.
+
+       Overall: a horizontal scale (last to 1st) with the school's logo at its
+       spot and "Nth of Y" plus its Top Z% tag written under it. "See rankings by event
+       area" opens a grid of area cards, strongest first (bands mark the best
+       two), each with its rank, a red bar, a Top Z% tag when in the top 25%,
+       and an event table with points by round and their totals. Top Z% is
+       red for the top 25%, gray otherwise; Y counts only the teams with a mark
+       in that area or event. Ranks open the statewide list. #}
+    {% set strengths = summary.get('strengths') if not all_time else none %}
+    {% if strengths %}
+    {% set overall = strengths.get('overall') or {} %}
+    {% set area_icons = {
+      'Sprints': '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>',
+      'Distance': '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6M18.5 6.5l1.5-1.5"/>',
+      'Hurdles': '<rect x="3" y="5.5" width="18" height="4" rx="1"/><path d="M5.5 9.5V20M18.5 9.5V20M3 20h5M16 20h5"/>',
+      'Jumps': '<path d="M3.5 20.5h17"/><path d="M4.5 17C7 10 11.5 6.5 18.5 6.5"/><path d="M15.5 3.5l3 3-3 3"/>',
+      'Throws': '<circle cx="15.5" cy="8.5" r="4.5"/><path d="M3 21l7-7M3 15.5l4.5-4.5M8.5 21l4.5-4.5"/>',
+      'Relays': '<rect x="10" y="1.5" width="4" height="21" rx="1.5" transform="rotate(45 12 12)"/><path d="M3.5 3.5l3 3M17.5 17.5l3 3"/>',
+    } %}
+    {% set stages = [('Sectional', 'Sect'), ('Regional', 'Reg'), ('State', 'State')] %}
+    {% macro share_of(item) -%}{{ [1, (100 * (item.get('rank') - 1) / item.get('of')) | round | int] | max }}{%- endmacro %}
+    {% macro top_tag(item, size='sm') -%}
+      {%- set share = share_of(item) | int -%}
+      <span class="inline-block shrink-0 whitespace-nowrap rounded-md font-semibold tabular-nums {{ {'lg': 'px-2.5 py-1 text-sm', 'md': 'px-2 py-0.5 text-xs', 'sm': 'px-1.5 py-px text-[11px]'}[size] }} {{ 'bg-primary/10 text-primary' if share <= 25 else 'bg-base-200 text-base-content/60' }}">Top {{ share }}%</span>
+    {%- endmacro %}
+    {% macro rank_attrs(item, group='', kind='') -%}
+      data-event="" data-athlete="" data-group="{{ group }}" data-group-kind="{{ kind }}" data-rank="{{ item.get('rank') }}" data-name="{{ school_name }}" data-season="{{ season }}" aria-haspopup="dialog" aria-label="{{ item.get('name') }}: {{ item.get('rank') | ordinal }} of {{ item.get('of') }} Indiana teams, top {{ share_of(item) }} percent — view the list"
+    {%- endmacro %}
+    {% macro round_pts(n) %}{{ '{:g}'.format(n) if n else '–' }}{% endmacro %}
+    {# A points cell. With points and a dialog, the whole cell opens "who
+       scored these" (pointer and a hover tint; the dotted underline is kept for
+       ranks only, so the card isn't covered in them); "–" is plain text.
+       Right-aligned so decimals line up. #}
+    {% macro pts_cell(cell, value, dialog_id, strong) -%}
+      {%- if value and dialog_id -%}
+      <td class="{{ cell }} !p-0 text-right tabular-nums"><button type="button" data-open-list="{{ dialog_id }}" aria-haspopup="dialog" class="group/pt block w-full cursor-pointer px-2 py-0.5 text-right transition hover:bg-primary/5" aria-label="{{ '{:g}'.format(value) }} points — see who scored them"><span class="{{ strong }} transition group-hover/pt:text-primary group-hover/pt:underline group-hover/pt:underline-offset-2">{{ round_pts(value) }}</span></button></td>
+      {%- else -%}
+      <td class="{{ cell }} text-right tabular-nums {{ strong if value else 'text-base-content/30' }}">{{ round_pts(value) }}</td>
+      {%- endif -%}
+    {%- endmacro %}
+    {# Who scored a cell's points: one row per scorer (place, mark, points),
+       adding up to the number clicked. With show_event, rows from several
+       events (an area's total). #}
+    {% macro points_dialog(id, title, entries, show_event=false) %}
+    {% call dialog_shell(id, title) %}
+    <table class="table table-sm">
+      <thead><tr class="bg-base-200"><th scope="col">Athlete</th>{% if show_event %}<th scope="col">Event</th>{% endif %}<th scope="col">Place</th><th scope="col">Mark</th><th scope="col" class="text-right">Points</th></tr></thead>
+      <tbody>
+      {% for e in entries %}
+      <tr>
+        <td>{{ person(e) }}</td>
+        {% if show_event %}<td class="whitespace-nowrap">{{ short_event(e.get('event')) }}</td>{% endif %}
+        <td class="whitespace-nowrap">{{ e.get('place') | ordinal }}</td>
+        <td class="whitespace-nowrap tabular-nums">{{ e.get('mark') or '—' }}</td>
+        <td class="text-right font-semibold tabular-nums">{{ '{:g}'.format(e.get('points') | round(1)) }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr class="border-t-2 border-base-300 text-sm font-bold text-base-content"><td colspan="{{ 4 if show_event else 3 }}">Total</td><td class="text-right tabular-nums">{{ '{:g}'.format((entries | sum(attribute='points')) | round(1)) }}</td></tr></tfoot>
+    </table>
+    {% endcall %}
+    {% endmacro %}
+    <section aria-labelledby="standing-now-heading" class="{{ section_cls }}">
+      <div>
+        {# "How the ranking works" is a small info icon beside the title, not a
+           line of its own; it opens the explanation under the description. #}
+        <div class="flex items-center gap-1.5">
+          <h2 id="standing-now-heading" class="{{ h2_cls }}">Statewide Team Ranking</h2>
+          <button type="button" data-toggle-panel="how-ranking" aria-expanded="false" aria-controls="how-ranking"
+                  class="rounded-full p-0.5 text-base-content/35 transition hover:text-primary aria-expanded:text-primary"
+                  aria-label="How the ranking works" title="How the ranking works"><svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7-4a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM9 9a.75.75 0 0 0 0 1.5h.253a.25.25 0 0 1 .244.304l-.459 2.066A1.75 1.75 0 0 0 10.747 15H11a.75.75 0 0 0 0-1.5h-.253a.25.25 0 0 1-.244-.304l.459-2.066A1.75 1.75 0 0 0 9.253 9H9Z" clip-rule="evenodd"/></svg></button>
+        </div>
+        <p class="mt-1 max-w-3xl text-sm text-base-content/70">How the team's best marks this season stack up against every team in Indiana.</p>
+        {# The method in plain words -- a hypothetical statewide meet. Mirrors
+           queries/program_rankings.py; change both together. #}
+        <div id="how-ranking" class="mt-1.5" hidden>
+          {# Three numbered steps -- the meet, points by place (with the 5-entry
+             example drawn as bars), the team score. #}
+          {% set step_num = 'grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-content' %}
+          <div class="mt-2 max-w-3xl rounded-xl border border-base-200 bg-base-200/40 p-4 text-sm leading-relaxed text-base-content/80">
+            <ol class="space-y-4">
+              <li class="flex gap-3">
+                <span class="{{ step_num }}" aria-hidden="true">1</span>
+                <div>
+                  <p class="font-semibold text-base-content">One statewide meet</p>
+                  <p>Imagine one statewide meet using every athlete's best playoff mark.</p>
+                </div>
+              </li>
+              <li class="flex gap-3">
+                <span class="{{ step_num }}" aria-hidden="true">2</span>
+                <div class="min-w-0 flex-1">
+                  <p class="font-semibold text-base-content">Points by place</p>
+                  <p>In each event, athletes earn points based on their place: 1st gets N points, 2nd gets N-1 points, 3rd gets N-2 points, and so on, down to 1 point for last place (N = number of entries). Each athlete's points are then divided by N to normalize scores across events.</p>
+                  <div class="mt-2.5 max-w-sm rounded-lg bg-white px-3 py-2.5">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-base-content/50">Example: 5 entries</p>
+                    <ul class="mt-1.5 space-y-1">
+                      {% for place in range(1, 6) %}
+                      {% set earned = 6 - place %}
+                      <li class="grid grid-cols-[2rem_1fr_5.5rem] items-center gap-2 text-xs tabular-nums">
+                        <span class="font-semibold text-base-content">{{ place | ordinal }}</span>
+                        <span class="block h-2.5 rounded-full bg-base-200" aria-hidden="true"><span class="block h-full rounded-full bg-primary/70" style="width: {{ earned * 20 }}%"></span></span>
+                        <span class="text-right text-base-content/70">{{ earned }}/5 = <span class="font-semibold text-base-content">{{ '%.2f' | format(earned / 5) }}</span></span>
+                      </li>
+                      {% endfor %}
+                    </ul>
+                  </div>
+                </div>
+              </li>
+              <li class="flex gap-3">
+                <span class="{{ step_num }}" aria-hidden="true">3</span>
+                <div>
+                  <p class="font-semibold text-base-content">Team score</p>
+                  <p>Each team adds up its top two athletes per event and its relays. Most points ranks 1st.</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      {# ---- overall: one picture. A horizontal scale of every Indiana team --
+         last on the left, 1st on the right, the Top 25% zone shaded and
+         labeled on the bar (which also says which end is best) -- with the
+         school's logo above its spot, a line through the bar, and "169th of
+         394" under it (the rank underlined as the link cue). Near either end
+         the headline slides inward to stay in the box. Kept compact: no end
+         labels or Top Z% tag, which the bar already shows. The whole box
+         opens the statewide list. #}
+      {% if overall.get('rank') %}
+      {% set hot = (share_of(overall) | int) <= 25 %}
+      {% set x = [2, [98, (100 * overall.get('percentile')) | round(1)] | min] | max %}
+      {% set shift = '-translate-x-[80%]' if x >= 94 else ('-translate-x-[20%]' if x <= 6 else '-translate-x-1/2') %}
+      {% set label_shift = '-translate-x-[calc(100%-0.75rem)]' if x >= 75 else ('-translate-x-3' if x <= 25 else '-translate-x-1/2') %}
+      <button type="button" class="ranklink group/ov block w-full rounded-2xl border border-base-300 bg-white px-5 pb-2 pt-1 text-left transition hover:border-primary/40 sm:px-6" {{ rank_attrs(overall) }}>
+        <span class="relative mt-10 block">
+          {# The scale #}
+          <span class="relative block h-5 overflow-hidden rounded-full bg-base-200" aria-hidden="true">
+            <span class="absolute inset-y-0 right-0 flex w-1/4 items-center {{ 'justify-end pr-3' if 72 <= x <= 90 else 'justify-center' }} bg-primary/15 text-[11px] font-bold uppercase tracking-wider text-primary">Top 25%</span>
+          </span>
+          {# The team: logo above, a line across the bar. #}
+          <span class="absolute inset-y-0 w-0" style="left: {{ x }}%" aria-hidden="true">
+            <span class="absolute bottom-full mb-2 {{ shift }}">
+              {% if school.get('logo_url') %}<span class="grid h-8 w-8 place-items-center rounded-full border-2 {{ 'border-primary' if hot else 'border-base-content/70' }} bg-white p-1 shadow-md"><img src="{{ school.get('logo_url') }}" alt="" class="h-full w-full object-contain"></span>
+              {% else %}<span class="block h-5 w-5 rounded-full {{ 'bg-primary' if hot else 'bg-base-content/80' }}"></span>{% endif %}
+            </span>
+            <span class="absolute -bottom-1.5 -top-2 w-1 -translate-x-1/2 rounded-full {{ 'bg-primary' if hot else 'bg-base-content/80' }}"></span>
+          </span>
+        </span>
+        {# The headline, under the line #}
+        <span class="relative block h-8">
+          <span class="absolute top-2.5 w-0" style="left: {{ x }}%">
+            <span class="absolute top-0 flex items-baseline gap-1.5 whitespace-nowrap {{ label_shift }}">
+              <span class="text-2xl font-bold leading-none tabular-nums {{ 'text-primary' if hot else 'text-base-content' }} underline decoration-base-content/25 decoration-dotted decoration-2 underline-offset-[5px] transition group-hover/ov:decoration-solid group-hover/ov:decoration-primary">{{ overall.get('rank') | ordinal }}</span>
+              <span class="text-sm font-medium leading-none text-base-content/60">of {{ overall.get('of') }}</span>
+            </span>
+          </span>
+        </span>
+      </button>
+      {% else %}
+      <p class="rounded-2xl bg-base-200/60 px-5 py-4 text-sm text-base-content/50">Not ranked overall this season.</p>
+      {% endif %}
+
+      {% if strengths.get('areas') %}
+      {% set areas = strengths.get('areas') %}
+      <details class="group" data-areas>
+        <summary class="cursor-pointer list-none text-sm font-semibold text-primary transition hover:text-primary/70"><span class="group-open:hidden">See more</span><span class="hidden group-open:inline">See less</span></summary>
+        {# One card per area, best statewide rank first, reading left to right.
+           A band across the top marks the best two ("Best Statewide Rank",
+           "2nd Best Statewide Rank" -- worded so nobody reads it as most
+           points; the rest plain gray). Each card: icon and name, the
+           Overall scale in miniature ("66th of 350" and Top Z% under the
+           area's mark), and a bordered table, one event per row: rank, then
+           points by round under a "Points" header (Sect / Reg / State), with a
+           Total row. Cards in a row share a height. Ranks
+           carry a dotted underline (solid red on hover) and open that
+           statewide list. #}
+        <ol class="mt-4 grid auto-rows-fr grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {% for area in areas %}
+          {% set area_i = loop.index %}
+          {% set ranked = area.get('entered') and area.get('rank') %}
+          {% set band = ('Best Statewide Rank' if loop.index == 1 else ('2nd Best Statewide Rank' if loop.index == 2 else '')) if ranked and areas | length > 1 else '' %}
+          <li class="flex flex-col overflow-hidden rounded-xl border border-base-300 bg-white">
+            <div class="flex h-6 shrink-0 items-center gap-1.5 px-3.5 text-[11px] font-bold uppercase tracking-wider {{ 'bg-base-200' if not band else ('bg-primary text-primary-content' if loop.index == 1 else 'bg-base-content/70 text-white') }}" {{ 'aria-hidden="true"' | safe if not band }}>
+              {% if band %}<svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5L2.6 9.3l6.5-.9L12 2.5z"/></svg>{{ band }}{% endif %}
+            </div>
+            <div class="flex-1 px-3.5 pb-3.5 pt-3">
+            {# One line: icon and area name on the left, "82nd of 362" on the
+               right -- the area and its rank read as a pair, and the ranks line
+               up down the right edge of the grid. Then the Overall scale in
+               miniature: the Top 25% zone shaded and labeled (the label steps
+               aside when the mark is inside the zone) and a line at the area's
+               spot. The rank and the bar both open the statewide list. #}
+            {% set ax = [1.5, [98.5, (100 * area.get('percentile')) | round(1)] | min] | max if ranked else 0 %}
+            {% set ahot = ranked and (share_of(area) | int) <= 25 %}
+            <div class="flex items-center gap-2">
+              <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary" aria-hidden="true">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ area_icons.get(area.get('name'), '<circle cx="12" cy="12" r="7"/>') | safe }}</svg>
+              </span>
+              <h3 class="min-w-0 truncate text-base font-semibold text-base-content">{{ area.get('name') }}</h3>
+              {% if ranked %}
+              <button type="button" class="ranklink group/ar ml-auto flex shrink-0 items-baseline gap-1.5 whitespace-nowrap tabular-nums" {{ rank_attrs(area, area.get('name'), 'groups') }}>
+                <span class="text-base font-bold {{ 'text-primary' if ahot else 'text-base-content' }} underline decoration-base-content/40 decoration-dotted decoration-2 underline-offset-4 transition group-hover/ar:decoration-solid group-hover/ar:decoration-primary">{{ area.get('rank') | ordinal }}</span>
+                <span class="text-sm font-medium text-base-content/55">of {{ area.get('of') }}</span>
+              </button>
+              {% endif %}
+            </div>
+
+            {% if ranked %}
+            <button type="button" class="ranklink mt-3.5 block w-full" tabindex="-1" aria-hidden="true" {{ rank_attrs(area, area.get('name'), 'groups') }}>
+              <span class="relative block" aria-hidden="true">
+                <span class="relative block h-4 overflow-hidden rounded-full bg-base-200">
+                  <span class="absolute inset-y-0 right-0 flex w-1/4 items-center justify-center bg-primary/15 text-[9px] font-bold uppercase tracking-wider text-primary">{% if ax < 72 %}Top 25%{% endif %}</span>
+                </span>
+                <span class="absolute -bottom-1.5 -top-1.5 w-1 -translate-x-1/2 rounded-full {{ 'bg-primary' if ahot else 'bg-base-content/80' }}" style="left: {{ ax }}%"></span>
+              </span>
+            </button>
+
+            {% if area.get('events') %}
+            {# One event per row: statewide rank, then points by round; the area's
+               totals in the last row. #}
+            {% set cell = 'border border-base-200 px-2 py-0.5' %}
+            <table class="mt-3 w-full border-collapse text-xs">
+              <thead>
+                <tr class="bg-base-200/50 text-left text-[10px] font-semibold uppercase tracking-wider text-base-content/55">
+                  <th class="{{ cell }} align-top font-semibold" rowspan="2">Event</th>
+                  <th class="{{ cell }} align-top font-semibold" rowspan="2">Rank</th>
+                  <th class="{{ cell }} text-center font-medium text-base-content/40" colspan="3">Points</th>
+                </tr>
+                <tr class="bg-base-200/50 text-[10px] font-semibold uppercase tracking-wider text-base-content/55">
+                  {% for st, short in stages %}<th class="{{ cell }} w-11 text-right font-semibold" title="{{ st }} points">{{ short }}</th>{% endfor %}
+                </tr>
+              </thead>
+              <tbody>
+                {% for ev in area.get('events') %}
+                {% set ep = ev.get('points') or {} %}
+                {% set ev_i = loop.index %}
+                <tr>
+                  <td class="{{ cell }} whitespace-nowrap {{ 'font-medium text-base-content/85' if ev.get('entered') else 'text-base-content/35' }}">{{ short_event(ev.get('name')) | trim }}</td>
+                  {% if ev.get('entered') and ev.get('rank') %}
+                  <td class="{{ cell }} whitespace-nowrap"><button type="button" class="ranklink group/rk tabular-nums" {{ rank_attrs(ev, ev.get('name'), 'events') }}><span class="font-semibold text-base-content underline decoration-base-content/30 decoration-dotted underline-offset-2 transition group-hover/rk:text-primary group-hover/rk:decoration-solid group-hover/rk:decoration-primary">{{ ev.get('rank') | ordinal }}</span> <span class="text-base-content/45">of {{ ev.get('of') }}</span></button></td>
+                  {% for st, short in stages %}{{ pts_cell(cell, ep.get(st), ('pts-%s-%s-%s' | format(area_i, ev_i, st | lower)) if (ev.get('scorers') or {}).get(st), 'font-semibold text-base-content') }}{% endfor %}
+                  {% else %}
+                  <td class="{{ cell }} text-base-content/35">No entries</td>
+                  {% for st, short in stages %}<td class="{{ cell }} text-right text-base-content/30">–</td>{% endfor %}
+                  {% endif %}
+                </tr>
+                {% endfor %}
+              </tbody>
+              {% set ap = area.get('points') or {} %}
+              {% set has_scorers = namespace(by={}) %}
+              {% for ev in area.get('events') %}{% for st in (ev.get('scorers') or {}) %}{% set _ = has_scorers.by.update({st: true}) %}{% endfor %}{% endfor %}
+              <tfoot>
+                {# The sum as a summary strip: a faint neutral band (lighter than
+                   the header, so it doesn't read as one) with no grid lines
+                   inside, "Total points" and dark bold totals under their
+                   columns. Red stays for rank meaning only. #}
+                {% set band = 'border-y border-base-200 px-2 py-1 align-baseline' %}
+                <tr class="bg-base-content/[0.03]">
+                  <td class="{{ band }} border-l font-semibold text-base-content/80" colspan="2">Total points</td>
+                  {% for st, short in stages %}{{ pts_cell(band ~ (' border-r' if loop.last else ''), ap.get(st), ('pts-%s-total-%s' | format(area_i, st | lower)) if has_scorers.by.get(st), 'font-bold text-base-content') }}{% endfor %}
+                </tr>
+              </tfoot>
+            </table>
+            {# The dialogs those cells open: one per event and round with points,
+               and one per round for the area's total. #}
+            {% for st, short in stages %}
+            {% set all = namespace(rows=[]) %}
+            {% for ev in area.get('events') %}
+            {% set rows = (ev.get('scorers') or {}).get(st) %}
+            {% if rows %}
+            {% set all.rows = all.rows + rows %}
+            {{ points_dialog('pts-%s-%s-%s' | format(area_i, loop.index, st | lower), season ~ ' ' ~ st ~ ' · ' ~ (short_event(ev.get('name')) | trim) ~ ' points', rows) }}
+            {% endif %}
+            {% endfor %}
+            {% if all.rows %}{{ points_dialog('pts-%s-total-%s' | format(area_i, st | lower), season ~ ' ' ~ st ~ ' · ' ~ area.get('name') ~ ' points', all.rows, true) }}{% endif %}
+            {% endfor %}
+            {% endif %}
+            {% else %}
+            <p class="mt-1.5 text-sm text-base-content/45">No entries this season</p>
+            {% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ol>
+      </details>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {# ======================================================= best performances #}
+    <section aria-labelledby="top-heading" class="{{ section_cls }}">
+      <div>
+        <h2 id="top-heading" class="{{ h2_cls }}">{% if all_time %}Best All-Time Marks{% else %}Best Marks{% endif %}</h2>
+        <p class="mt-1 text-sm text-base-content/70">{% if all_time %}{{ school_name }}'s best marks, ranked against every Indiana athlete across all seasons.{% else %}{{ school_name }}'s marks with the highest statewide rank this season.{% endif %} Select one for the full list.</p>
+      </div>
+      {% if top %}
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">{% for row in top[:4] %}{{ performance(row) }}{% endfor %}</div>
+      {% if top|length > 4 %}
+      <details class="group">
+        <summary class="list-none text-sm font-semibold text-primary transition hover:text-primary/70"><span class="group-open:hidden">See more</span><span class="hidden group-open:inline">See less</span></summary>
+        <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">{% for row in top[4:12] %}{{ performance(row) }}{% endfor %}</div>
+      </details>
+      {% endif %}
+      {% else %}<p class="text-sm text-base-content/70">No ranked performances are available for this selection.</p>{% endif %}
+    </section>
+
+    {# ============================================================ comparison #}
+    {% if not all_time %}
+    <section aria-labelledby="compare-heading" class="{{ section_cls }}">
+      <div>
+        <h2 id="compare-heading" class="{{ h2_cls }}">Results by Event</h2>
+        <p class="mt-1 max-w-3xl text-sm text-base-content/70">Every Indiana athlete's best {{ season }} playoff mark. Shading shows the marks that made the Regional or State cut.</p>
+      </div>
+      {# Close calls: entries within 5% of the next round's cut (the same test
+         as the highlighted "short" chips below). The count opens the list;
+         each event in it opens that event's chart. #}
+      {% set close = [] %}
+      {% for event in events %}{% for row in results if row.get('event') == event.get('name') and row.get('entry_type') != 'none' and row.get('gap_stage') and row.get('gap_value') is not none and row.get('cutoff_value') %}
+        {% set ratio = row.get('gap_value') / row.get('cutoff_value') %}
+        {% if 0 <= ratio <= 0.0500000001 %}{% set _ = close.append(row) %}{% endif %}
+      {% endfor %}{% endfor %}
+      {% if close %}
+      <p class="text-sm text-base-content/80"><button type="button" data-open-list="close-calls" aria-haspopup="dialog" class="rounded bg-warning/30 px-1.5 py-0.5 font-semibold text-base-content underline decoration-base-content/30 underline-offset-2 transition hover:decoration-base-content">{{ plural(close | length, 'entry', 'entries') }}</button> finished within 5% of advancing (highlighted below).</p>
+      {% call dialog_shell('close-calls', season ~ ' Close Calls') %}
+      <p class="mb-2 text-sm text-base-content/70">Entries within 5% of the mark that advanced to the next round. Select an event to see its chart.</p>
+      <table class="table table-sm" data-sortable>
+        <thead><tr class="bg-base-200">{{ sort_th('Athlete') }}{{ sort_th('Event', 'number', 'ascending') }}<th scope="col">Mark</th>{{ sort_th('Short of', 'number') }}</tr></thead>
+        <tbody>
+        {% for row in close %}
+        {% set cell = (row.get('stages') or {}).get(row.get('final_stage')) or {} %}
+        <tr>
+          <td data-sort="{{ display_name(row.get('name')) }}">{{ person(dict(row, is_relay=row.get('entry_type') == 'relay')) }}</td>
+          <td class="whitespace-nowrap" data-sort="{{ event_order.get(row.get('event'), 99) }}"><button type="button" data-jump-event="{{ event_order.get(row.get('event')) }}" class="font-semibold text-primary underline decoration-primary/30 underline-offset-2 transition hover:decoration-primary">{{ short_event(row.get('event')) }}</button></td>
+          <td class="whitespace-nowrap tabular-nums">{{ cell.get('mark_display') or row.get('mark_display') or '—' }}</td>
+          <td class="whitespace-nowrap" data-sort="{{ row.get('gap_value') / row.get('cutoff_value') }}"><span class="font-semibold">{{ row.get('gap_display') }}</span> <span class="text-base-content/60">short of {{ row.get('gap_stage') ~ ('s' if row.get('gap_stage') != 'State' else '') }}{% if row.get('cutoff_display') %} ({{ row.get('cutoff_display') }}){% endif %}</span></td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% endcall %}
+      {% endif %}
+      {% set entered = [] %}{% for event in events %}{% if results | selectattr('event', 'equalto', event.get('name')) | rejectattr('entry_type', 'equalto', 'none') | list %}{% set _ = entered.append(loop.index0) %}{% endif %}{% endfor %}
+      {% set selected = (entered | first) if entered else (0 if events else none) %}
+      {# The event picker sits in its own tinted panel: it reads as the control
+         for the chart below without a dividing rule. Dashed = no entries. #}
+      <div class="space-y-2 rounded-xl bg-base-200/30 p-3" role="group" aria-label="Choose an event">
+        {% for label, groups in [('Track', ['Sprints', 'Distance', 'Hurdles', 'Running', 'Relays', 'Relay']), ('Field', ['Jumps', 'Throws', 'Field'])] %}
+        {% set group_events = [] %}{% for event in events %}{% if event.get('group') in groups %}{% set _ = group_events.append(loop.index0) %}{% endif %}{% endfor %}
+        {% if group_events %}
+        {% set divider = namespace(done=false, seen_running=false) %}
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="w-full text-xs font-semibold uppercase tracking-wide text-base-content/60 sm:w-12">{{ label }}</span>
+          {% for index in group_events %}{% set event = events[index] %}
+          {% set is_relay = event.get('group') in ['Relays', 'Relay'] %}
+          {% if is_relay and divider.seen_running and not divider.done %}<span class="mx-2 h-7 w-0.5 rounded-full bg-base-content/35" aria-hidden="true"></span>{% set divider.done = true %}{% endif %}
+          {% if not is_relay %}{% set divider.seen_running = true %}{% endif %}
+          {% set has = index in entered %}
+          <button type="button" class="btn btn-sm {{ 'btn-primary' if selected == index else 'btn-ghost border-base-300 bg-white' }} {{ '' if has else 'border-dashed' }} {{ 'text-base-content/55' if not has and selected != index }}" data-event-index="{{ index }}" {% if not has %}data-empty{% endif %} aria-pressed="{{ 'true' if selected == index else 'false' }}" aria-controls="event-panel-{{ index }}" title="{{ event.get('name') }}{% if not has %} — no {{ school_name }} entries{% endif %}">{{ short_event(event.get('label') or event.get('name')) }}</button>
+          {% endfor %}
+        </div>
+        {% endif %}
+        {% endfor %}
+      </div>
+
+      {% for event in events %}{% set index = loop.index0 %}
+      <div id="event-panel-{{ index }}" data-event-panel="{{ index }}" {% if index != selected %}hidden{% endif %}>
+        {% set dist = event.get('distribution') or {} %}
+        <h3 class="sr-only">{{ event.get('label') or event.get('name') or 'Event' }}</h3>
+        {% if dist.get('missing_years') %}<p class="text-sm text-warning-content/80" role="status">Statewide results for {{ dist.get('missing_years') | join(', ') }} aren't loaded yet, so this chart is incomplete.</p>{% elif dist.get('skipped_rows') %}<p class="text-sm text-base-content/60" role="status">A few statewide marks couldn't be read and are left out of this chart.</p>{% endif %}
+        <div data-distribution class="mt-2"></div>
+        <noscript><p class="mt-3 text-sm">Enable JavaScript to view the distribution chart.</p></noscript>
+        {% set event_rows = results | selectattr('event', 'equalto', event.get('name')) | rejectattr('entry_type', 'equalto', 'none') | list %}
+        {% if event_rows %}
+        {# Steady column widths, so the space falls evenly between columns.
+           Every data cell reads the same way: the main value on top at one
+           size, smaller gray detail (place, field size) on a second line. #}
+        <div data-scroll-edge class="group/scroll mt-4 w-full overflow-x-auto rounded-xl border border-base-300">
+          <table class="table w-full min-w-[640px] table-fixed text-sm">
+            <colgroup><col class="w-[28%]"><col class="w-[18%]"><col class="w-[18%]"><col class="w-[18%]"><col class="w-[18%]"></colgroup>
+            {# On a phone the table scrolls sideways; the name column stays
+               pinned so every mark keeps its owner in view. Pinned cells need
+               an opaque fill, so the header tint is mixed onto white. #}
+            {% set head_bg = 'bg-[color-mix(in_oklab,var(--color-base-200)_60%,white)]' %}
+            {% set pin = 'sticky left-0 z-10' %}
+            {# A faint dashed edge on the pinned name cells only (not the header),
+               inset from the row lines so it reads as a soft divider. #}
+            {# Shown only while the table is scrolled sideways (school-page.js
+               sets data-scrolled), when the marks slide under the names. #}
+            {% set pin_edge = "after:pointer-events-none after:absolute after:inset-y-2 after:right-0 after:hidden after:border-r after:border-dashed after:border-base-300 after:content-[''] group-data-[scrolled]/scroll:after:block" %}
+            {# While scrolled, a short fade off the pinned header's right edge
+               hides the clipped letters of the header sliding underneath, so
+               the gray band reads as one piece. #}
+            {% set head_fade = "after:pointer-events-none after:absolute after:inset-y-0 after:-right-4 after:hidden after:w-4 after:bg-linear-to-r after:from-[color-mix(in_oklab,var(--color-base-200)_60%,white)] after:to-transparent after:content-[''] group-data-[scrolled]/scroll:after:block" %}
+            <thead><tr class="border-b border-base-300 {{ head_bg }} text-sm uppercase tracking-wide text-base-content/60"><th scope="col" class="{{ pin }} {{ head_fade }} {{ head_bg }}">{{ 'Team' if event.get('group') in ['Relays', 'Relay'] else 'Athlete' }}</th>{#- daisyUI headers never wrap; on a phone "Statewide Rank" ran past the
+    table edge, outside the gray band. These wrap and fill their own cells. -#}
+{%- set head_cell = 'px-2 text-center align-middle leading-tight whitespace-normal ' ~ head_bg %}<th scope="col" class="{{ head_cell }}">Sectional</th>{% for stage in ['Regional', 'State'] %}<th scope="col" class="{{ head_cell }}">{{ stage }}{% if stage in pending %}<span class="block font-normal normal-case tracking-normal text-base-content/45">pending</span>{% endif %}</th>{% endfor %}<th scope="col" class="{{ head_cell }}">Statewide Rank</th></tr></thead>
+            <tbody>
+            {% set pre = namespace(shown=false) %}
+            {% for row in event_rows %}
+            <tr class="group transition-colors hover:bg-[color-mix(in_oklab,var(--color-base-200)_40%,white)]">
+              <td class="{{ pin }} {{ pin_edge }} truncate bg-white transition-colors group-hover:bg-[color-mix(in_oklab,var(--color-base-200)_40%,white)]">{{ person(dict(row, is_relay=row.get('entry_type') == 'relay')) }}{% if row.get('grade') %}<span class="ml-1.5 text-xs text-base-content/50">{{ row.get('grade') }}</span>{% endif %}</td>
+              {% for stage in ['Sectional', 'Regional', 'State'] %}
+              {% set cell = (row.get('stages') or {}).get(stage) %}
+              {% set has_gap = stage == row.get('gap_stage') and row.get('gap_display') is not none %}
+              {% set near = has_gap and row.get('gap_value') is not none and row.get('cutoff_value') and 0 <= row.get('gap_value') / row.get('cutoff_value') <= 0.0500000001 %}
+              <td class="text-center">
+                {% if cell %}<div class="whitespace-nowrap font-semibold tabular-nums">{{ cell.get('mark_display') or '—' }}</div>{% if cell.get('place') %}<div class="whitespace-nowrap text-xs text-base-content/55">{{ cell.get('place') | ordinal }}{% if cell.get('round') == 'Prelim' %}{% set pre.shown = true %} in prelims{% else %} place{% endif %}</div>{% endif %}
+                {#- The statewide rank uses the athlete's best mark from any round.
+                    When that mark came from this round's prelims (better than the
+                    final shown above), say so, so the ranked mark is on the page. -#}
+                {%- set bv, cv = row.get('result_value'), cell.get('result_value') -%}
+                {%- if stage == row.get('best_stage') and row.get('mark_display') and bv is not none and (cv is none or (bv - cv) | abs > 0.001) %}{% set pre.shown = true %}<div class="whitespace-nowrap text-xs text-base-content/55">{{ row.get('mark_display') }} in prelims</div>{% endif %}
+                {% elif not has_gap %}<span class="text-base-content/35">—</span>{% endif %}
+                {% if has_gap %}
+                <span class="{{ 'mt-1' if cell }} inline-block whitespace-nowrap text-xs {{ 'rounded bg-warning/30 px-1.5 py-0.5 font-semibold text-base-content' if near else 'text-base-content/55' }}" title="{{ row.get('gap_display') }} short of the {{ row.get('gap_stage') }} qualifying cut{% if row.get('cutoff_display') %} ({{ row.get('cutoff_display') }}){% endif %}, by the finals mark{% if near %} — highlighted: within 5% of it{% endif %}">{{ row.get('gap_display') }} short</span>
+                {% endif %}
+              </td>
+              {% endfor %}
+              <td class="text-center">
+                {# The rank on its own line with its "Top X%" chip, the field size
+                   below it. Every rank gets a chip; like the "short" chips, it is
+                   gray by default and coloured (red) only for the top 25%. #}
+                {%- set top = [1, (100 * (row.get('rank') - 1) / row.get('rank_total')) | round | int] | max if row.get('rank') is not none and row.get('rank_total') else none %}
+                {#- "211th of 669" on one line, "Top X%" under it: plain gray
+                    text, a red chip only for the top 25%. A chip means "look here". -#}
+                <div class="whitespace-nowrap">{{ rank_button(row, event.get('name') or '') }}{% if row.get('rank_total') %}<span class="text-xs text-base-content/55"> of {{ row.get('rank_total') }}</span>{% endif %}</div>
+                {%- if top is not none %}<span class="mt-1 inline-block whitespace-nowrap text-xs {{ 'rounded bg-primary/10 px-1.5 py-0.5 font-semibold text-primary' if top <= 25 else 'text-base-content/55' }}">Top {{ top }}%</span>{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {# The table shows each athlete's best mark of every round, but who advances is
+           decided by the final -- so a fast prelim can sit beside "short". #}
+        {% if pre.shown %}<p class="mt-2 text-xs text-base-content/50">Advancement is decided by each athlete's mark in the final; prelim marks are shown for reference.</p>{% endif %}
+        {% else %}
+        <p class="mt-4 rounded-xl border border-dashed border-base-300 px-4 py-3 text-sm text-base-content/60">{{ school_name }} had no {{ gender|lower }} entries in the {{ event.get('label') or event.get('name') }} this season.</p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </section>
+    {% endif %}
+    {% endif %}
+
+    {# ================================================================ outlook #}
+    {% if not all_time and data.get('latest_year') is not none and season|string == data.get('latest_year')|string and outlook.get('year') == data.get('latest_year') %}
+    {% set roster = outlook.get('roster') or [] %}
+    {% set returners = roster | selectattr('returning', 'sameas', true) | list %}
+    {% set graduating = roster | selectattr('returning', 'sameas', false) | list %}
+    <section aria-labelledby="outlook-heading" class="{{ section_cls }}">
+      <div>
+        <h2 id="outlook-heading" class="{{ h2_cls }}">{{ outlook.get('year') + 1 }} Returners</h2>
+        <p class="mt-1 text-sm text-base-content/70">Who from this season's playoffs is back next year.</p>
+        {% set outlook_points = outlook.get('points') or {} %}
+        {% if outlook.get('unknown_count') %}<p class="mt-1 text-sm text-base-content/60">Grade is unknown for {{ plural(outlook.get('unknown_count'), 'athlete') }}, so they are not counted as returning or graduating.</p>{% endif %}
+      </div>
+      {# Four cards like the summary: a count, a short name preview, the full list on click. #}
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {% for key, label, people in [('returning', 'From Sectionals', returners), ('regional', 'From Regionals', outlook.get('regional_returners') or []), ('state', 'From State', outlook.get('state_returners') or []), ('graduating', 'Graduating', graduating)] %}
+        {# One headline, the rest supporting: the share of athletes returning,
+           big, with "of athletes" beside it; then one small gray line with the
+           count and the share of individual points returning (relay points have
+           no roster to follow; hover says so). Graduating is a plain count;
+           nobody returning shows only the 0%. #}
+        {% set group_total = (roster | length) if key == 'returning' else ((roster | selectattr('regional_events') | list | length) if key == 'regional' else ((roster | selectattr('state_events') | list | length) if key == 'state' else none)) %}
+        {% set sp = outlook_points.get({'returning': 'Sectional', 'regional': 'Regional', 'state': 'State'}.get(key)) or {} %}
+        {% set individual_pts = ((sp.get('total') or 0) - (sp.get('relay') or 0)) | round(1) %}
+        {% set value %}{% if group_total %}{{ (100 * (people | length) / group_total) | round | int }}%<span class="ml-1.5 text-sm font-medium text-base-content/55">of athletes</span>
+          <span class="mt-0.5 block text-xs font-normal leading-snug text-base-content/55">{{ people | length }} of {{ group_total }} back{% if individual_pts > 0 and people %}<span class="mx-1" aria-hidden="true">·</span><span title="{{ '{:g}'.format(sp.get('returning')) }} of {{ '{:g}'.format(individual_pts) }} individual points (relay points not included)">{{ (100 * (sp.get('returning') or 0) / individual_pts) | round | int }}% of points</span>{% endif %}</span>
+        {% else %}{{ people | length }}{% endif %}{% endset %}
+        {% set preview %}{% if people %}<span class="mt-1.5 line-clamp-2 border-t border-base-200 pt-2"><span class="text-base-content/80">{% for athlete in people[:3] %}{{ display_name(athlete.get('name')) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% if people|length > 3 %} <span class="text-base-content/50">+{{ people|length - 3 }} more</span>{% endif %}</span>{% endif %}{% endset %}
+        {% set waiting = (key == 'regional' and 'Regional' in pending) or (key == 'state' and 'State' in pending) %}
+        {# Nobody competed at that round this season: a dash, not "0" and "None". #}
+        {% set nobody = key in ['regional', 'state'] and not group_total %}
+        {% if waiting %}
+        <div class="{{ card_cls }} flex flex-col">{{ card_body(label, pending_value, 'Results not in yet') }}</div>
+        {% elif nobody %}
+        <div class="{{ card_cls }} flex flex-col">{{ card_body(label, '<span class="text-base-content/35">—</span>' | safe, '') }}</div>
+        {% elif people %}
+        <button type="button" data-open-list="outlook-{{ key }}" aria-haspopup="dialog" class="{{ card_cls }} {{ click_cls }} flex flex-col">{{ chevron }}{{ card_body(label, value, preview) }}</button>
+        {% call dialog_shell('outlook-' ~ key, (outlook.get('year') + 1) ~ (' · Graduating' if key == 'graduating' else ' Returners · ' ~ (label | title))) %}
+        <table class="table table-sm" data-sortable>
+          {# Returners lists show each athlete's individual points at that round. #}
+          {% set pts_stage = {'returning': 'Sectional', 'regional': 'Regional', 'state': 'State'}.get(key) %}
+          <thead><tr class="bg-base-200">{{ sort_th('Athlete', 'text', 'ascending') }}{{ sort_th('Grade', 'number') }}{{ sort_th('Furthest', 'number') }}{{ sort_th('Events', 'number') }}{% if pts_stage %}{{ sort_th({'Sectional': 'Sect', 'Regional': 'Reg', 'State': 'State'}[pts_stage] ~ ' Points', 'number') }}{% endif %}</tr></thead>
+          <tbody>
+          {% for athlete in people %}
+          {% set evs = athlete.get('events') or [] %}
+          {# Events in meet-program order; the first one's position is the sort key. #}
+          {% set ordered = [] %}{% set first = namespace(i='') %}
+          {% for e in events %}{% if e.get('name') in evs %}{% if first.i == '' %}{% set first.i = loop.index0 %}{% endif %}{% set _ = ordered.append(short_event(e.get('name'))) %}{% endif %}{% endfor %}
+          <tr>
+            <td data-sort="{{ display_name(athlete.get('name')) }}">{{ person(athlete) }}</td>
+            <td data-sort="{{ {'FR': 9, 'SO': 10, 'JR': 11, 'SR': 12}.get(athlete.get('grade'), '') }}">{{ athlete.get('grade') or '—' }}</td>
+            <td data-sort="{{ {'Sectional': 1, 'Regional': 2, 'State': 3}.get(athlete.get('furthest'), '') }}">{{ athlete.get('furthest') or '—' }}</td>
+            <td data-sort="{{ first.i }}">{{ ordered | join(', ') if ordered else '—' }}</td>
+            {% if pts_stage %}{% set ap = (athlete.get('points') or {}).get(pts_stage) or 0 %}<td class="font-semibold tabular-nums {{ '' if ap else 'text-base-content/35' }}" data-sort="{{ ap }}">{{ '{:g}'.format(ap) if ap else '–' }}</td>{% endif %}
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% endcall %}
+        {% else %}
+        <div class="{{ card_cls }} flex flex-col">{{ card_body(label, value, preview) }}</div>
+        {% endif %}
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if all_time %}
+    {# ============================================== all-time: relay progression #}
+    {# One card per relay (teams are tracked as school relays; rosters are not
+       reliable). The program best leads; then each season newest first with
+       its mark, a stage tag and the statewide standing. Seasons add rows, not
+       columns; past five, the rest fold behind "Show earlier". #}
+    {% set relay_events = events | selectattr('group', 'in', ['Relays', 'Relay']) | list %}
+    {% set relay_rows = (data.get('performances') or []) | selectattr('is_relay') | list %}
+    {% if relay_rows %}
+    {% set relay_seasons = participating | map(attribute='year') | sort(reverse=true) | list %}
+    <section aria-labelledby="relays-heading" class="{{ section_cls }}">
+      <div>
+        <h2 id="relays-heading" class="{{ h2_cls }}">Relays by Season</h2>
+        <p class="mt-1 text-sm text-base-content/70">Each relay's best mark by season. Red marks the program best.</p>
+      </div>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        {% for ev in relay_events %}
+        {% set mine = relay_rows | selectattr('event', 'equalto', ev.get('name')) | list %}
+        {% set fastest = (mine | sort(attribute='value') | first) if mine else none %}
+        <article class="flex flex-col rounded-xl border border-base-300 bg-white" data-relay-card>
+          <header class="rounded-t-xl border-b border-base-300 bg-base-200/40 px-4 py-3">
+            <h3 class="text-sm font-bold uppercase tracking-wide text-base-content">{{ relay_name(ev.get('name')) }}</h3>
+          </header>
+          <ul class="divide-y divide-base-200">
+            {% for y in relay_seasons %}
+            {% set cell = mine | selectattr('year', 'equalto', y) | first %}
+            {% set is_best = cell and fastest and cell.get('value') == fastest.get('value') %}
+            <li class="flex items-center gap-3 px-4 py-2.5 {{ 'bg-primary/10 font-bold' if is_best }} {{ 'hidden' if loop.index > 5 }}" {% if loop.index > 5 %}data-earlier-row{% endif %}{% if is_best %} title="Program best"{% endif %}>
+              <span class="w-11 shrink-0 text-sm text-base-content/70">{{ y }}</span>
+              {% if cell %}
+              <span class="w-16 shrink-0 tabular-nums {{ 'font-bold text-primary' if is_best else 'text-base-content' }}">{{ cell.get('mark') }}</span>
+              <span class="whitespace-nowrap text-sm text-base-content/70">{{ cell.get('final_stage') }}{% if cell.get('place') %} · {{ cell.get('place') | ordinal }}{% endif %}</span>
+              {% if cell.get('percentile') is not none %}<span class="ml-auto whitespace-nowrap text-xs text-base-content/50">{{ top_pct(cell) | replace(' statewide', '') }}</span>{% endif %}
+              {% else %}<span class="text-sm text-base-content/35">Did not compete</span>{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+        </article>
+        {% endfor %}
+      </div>
+      {% if relay_seasons | length > 5 %}
+      <button type="button" class="text-sm font-semibold text-primary transition hover:text-primary/70" data-show-earlier aria-expanded="false">Show {{ plural(relay_seasons[5:] | length, 'earlier season') }}</button>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    {# ======================================================= all-time: record book #}
+    {# One card per school record -- a small honor for the athlete. A faint
+       event-type mark sits behind each card (stopwatch, jump arc, shot, baton).
+       Single-holder cards link to the athlete; relay and tied cards do not
+       (tied names link individually). #}
+    {% set group_of = {} %}{% for e in events %}{% set _ = group_of.update({e.get('name'): e.get('group')}) %}{% endfor %}
+    {% set record_art = {
+      'clock': '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 2.2M9.5 3h5M12 3v3M18.2 7.3l1.3-1.3"/>',
+      'jump': '<path d="M2.5 19.5C6 11 11 7.5 21 8.5"/><path d="M17.5 5.5l3.5 3-3.6 2.6"/><path d="M2 21.5h7"/>',
+      'throw': '<circle cx="7.5" cy="16.5" r="4.5"/><path d="M11.5 12.5C14 7.5 17 5 21.5 4.5"/><path d="M18 3.5l3.5 1-1.4 3.4"/>',
+      'baton': '<rect x="3" y="10" width="18" height="4.5" rx="2.25" transform="rotate(-28 12 12.25)"/><path d="M4.5 19.5l2.5-1.3M17 6.3l2.5-1.3"/>',
+    } %}
+    <section aria-labelledby="bests-heading" class="{{ section_cls }}">
+      <div>
+        <h2 id="bests-heading" class="{{ h2_cls }}">Program Records</h2>
+        <p class="mt-1 text-sm text-base-content/70">The school's best mark in each event.</p>
+      </div>
+      {% for label, groups, art in [('Sprints & Hurdles', ['Sprints', 'Hurdles'], 'clock'), ('Distance', ['Distance'], 'clock'), ('Jumps', ['Jumps'], 'jump'), ('Throws', ['Throws'], 'throw'), ('Relays', ['Relays', 'Relay'], 'baton')] %}
+      {% set group_bests = [] %}{% for b in data.get('bests') or [] %}{% if group_of.get(b.get('event')) in groups %}{% set _ = group_bests.append(b) %}{% endif %}{% endfor %}
+      {% if group_bests %}
+      <div class="pt-3">
+        <h3 class="mb-3 flex items-center gap-3 font-impact text-xl italic text-primary">{{ label }}<span class="h-px flex-1 bg-primary/20"></span></h3>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {% for b in group_bests %}{% set entries = b.get('entries') or [] %}
+          {% set relay = art == 'baton' %}
+          {# An athlete who tied their own record shows once, "matched 2024"; a
+             "tie" is between different athletes. #}
+          {% set people = namespace(rows=[], seen={}) %}
+          {% for row in entries %}
+            {% set key = row.get('athlete_id') if (row.get('athlete_id') and not relay) else 'row-' ~ loop.index %}
+            {% if key in people.seen %}{% set _ = people.seen[key].append(row.get('year')) %}
+            {% else %}{% set matched = [] %}{% set _ = people.seen.update({key: matched}) %}{% set people.rows = people.rows + [(row, matched)] %}{% endif %}
+          {% endfor %}
+          {% set single = people.rows | length == 1 and not relay and entries[0].get('athlete_id') %}
+          {% if entries %}
+          {% set inner %}
+            <p class="text-xs font-bold uppercase tracking-wide text-primary">{{ relay_name(b.get('event')) if relay else b.get('event') }}{% if people.rows | length > 1 %} <span class="font-semibold normal-case text-base-content/50">· tie</span>{% endif %}</p>
+            {% for row, matched in people.rows %}
+            <div class="relative mt-1.5">
+              <p class="font-impact text-lg italic leading-tight text-primary">{% if relay %}{{ row.get('year') }} Team{% elif single %}{{ display_name(row.get('name')) }}{% else %}{{ person(row) }}{% endif %}</p>
+              <p class="text-[11px] text-base-content/60">{{ row.get('year') }}{% if row.get('grade') and not relay %} · {{ row.get('grade') }}{% endif %}{% if row.get('stage') %} · set at {{ row.get('stage') }}{% endif %}{% if matched %} · matched {{ matched | join(', ') }}{% endif %}</p>
+            </div>
+            {% endfor %}
+            <p class="relative mt-auto pt-1.5 text-xl font-bold tabular-nums text-base-content">{{ entries[0].get('mark') }}</p>
+          {% endset %}
+          {% set card = 'relative flex flex-col overflow-hidden rounded-xl border border-base-300 border-t-2 border-t-primary bg-white p-3.5 shadow-sm' %}
+          {% if single %}
+          <a href="{{ url_for('main.athlete_dashboard', athlete_id=entries[0].get('athlete_id')) }}" class="{{ card }} no-underline transition hover:border-primary/50 hover:shadow-md" aria-label="{{ b.get('event') }} record: {{ display_name(entries[0].get('name')) }}, {{ entries[0].get('mark') }}">{{ inner }}</a>
+          {% else %}
+          <article class="{{ card }}">{{ inner }}</article>
+          {% endif %}
+          {% else %}
+          <article class="flex flex-col rounded-xl border border-dashed border-base-300 p-4">
+            <p class="text-xs font-bold uppercase tracking-wide text-base-content/50">{{ b.get('event') }}</p>
+            <p class="mt-auto pt-3 text-sm text-base-content/50">No playoff mark yet — this record is open.</p>
+          </article>
+          {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    <script id="school-page-events" type="application/json">{{ (chart_events or []) | tojson }}</script>
+    {# Chrome/Edge: fetch a season or team page as soon as the pointer rests on
+       its link, so the click usually lands on an already-loaded page. Other
+       browsers ignore this. #}
+    <script type="speculationrules">{"prefetch": [{"where": {"selector_matches": "a[data-nav]"}, "eagerness": "moderate"}]}</script>
+    {% endif %}
+  </div>
+</div>
+<script src="{{ url_for('static', filename='js/school-page-distribution.js') }}?v={{ asset_version('js/school-page-distribution.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/school-page-rank-popup.js') }}?v={{ asset_version('js/school-page-rank-popup.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/school-page.js') }}?v={{ asset_version('js/school-page.js') }}" defer></script>
+{% endblock %}

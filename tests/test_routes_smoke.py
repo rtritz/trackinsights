@@ -29,6 +29,9 @@ PARAMS = {
     'gender_slug': 'boys',
     'gender': 'Boys',
     'season': '2024',
+    'year': 2024,
+    'meet_type': 'sectional',
+    'num': 1,
 }
 
 # Query strings for routes that need them. Supplying real arguments exercises
@@ -43,12 +46,8 @@ QUERY = {
 # Routes that legitimately answer with something other than 200 for these
 # arguments, with the reason. Anything not listed must return 200.
 EXPECTED = {
-    # The v4 cache is built from the real database, so the fixture has no
-    # payload; the page says so rather than inventing one.
-    '/school-dashboard-v4/<int:school_id>': (200,),
-    '/school-dashboard-v4/<int:school_id>/<gender>/<season>': (200,),
-    # Ranked lists come from that same cache.
-    '/api/v4/rankings/<gender>/<season>': (200, 404),
+    # Ranked lists come from dashboard_cache.db, which may not hold this season.
+    '/api/rankings/<gender>/<season>': (200, 404),
     # These need query arguments to do anything; without them they answer, but
     # a 400 is a legitimate "you did not ask me anything".
     '/api/hypothetical-rank': (200, 400),
@@ -60,6 +59,8 @@ EXPECTED = {
     '/insights/hypothetical/result': (200, 400),
     # The About page moved onto the homepage; the old address sends people there.
     '/about': (301,),
+    # The nav's Results link now opens the meets pages; the old address sends people there.
+    '/results': (301,),
     # Rendering needs Playwright and Chromium. Where they are not installed the
     # route says so with a 503 rather than failing; where they are, it renders.
     '/card/<int:athlete_id>/<int:meet_id>/<path:event_name>.png': (200, 503),

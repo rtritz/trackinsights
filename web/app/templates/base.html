@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 
-  <link href="{{ url_for('static', filename='css/output.css') }}" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/output.css') }}?v={{ asset_version('css/output.css') }}" rel="stylesheet">
   {# Tailwind and daisyUI are compiled into output.css above, from input.css.
      These four were fetched on every page: 1.1MB of daisyUI, 38KB of themes, and
      a 282KB browser build that compiled CSS at runtime -- all render-blocking,
@@ -258,9 +258,9 @@
         </div>
       </div>
       </div>
-      <a href="{{ url_for('main.results_page') }}" class="site-nav-link pointer-events-auto">
+      <a href="{{ url_for('main.meets_page') }}" class="site-nav-link pointer-events-auto">
         <span class="site-nav-label-pair">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4M12 5V3M18 7l1.5-1.5"/></svg>
+          <svg class="site-nav-icon--results" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4M12 5V3M18 7l1.5-1.5"/></svg>
           <span>Results</span>
         </span>
       </a>
@@ -317,7 +317,7 @@
     <nav class="flex flex-col items-center gap-6 text-2xl font-impact tracking-wider text-center">
       <a href="{{ url_for('main.home') }}" class="mobile-menu-link uppercase">Home</a>
       <a href="{{ url_for('main.search_page') }}" class="mobile-menu-link uppercase">Search</a>
-      <a href="{{ url_for('main.results_page') }}" class="mobile-menu-link uppercase">Results</a>
+      <a href="{{ url_for('main.meets_page') }}" class="mobile-menu-link uppercase">Results</a>
       <a href="{{ url_for('main.events_page') }}" class="mobile-menu-link uppercase">Events</a>
       <a href="{{ url_for('main.interviews_page') }}" class="mobile-menu-link uppercase">Interviews</a>
       <a href="{{ url_for('main.home') }}#about" class="mobile-menu-link uppercase">About</a>
@@ -1058,6 +1058,8 @@
         margin: 0;
       }
       .site-nav-links .search-pill__icon { width: 1.2rem; height: 1.2rem; }
+      /* The stopwatch's crown makes it look high beside the other icons. */
+      .site-nav-label-pair > svg.site-nav-icon--results { transform: translateY(.06em); }
       .site-nav-links .search-pill__label {
         display: block;
         width: max-content;

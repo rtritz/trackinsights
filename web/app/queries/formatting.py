@@ -62,12 +62,14 @@ def _format_result_display(raw_value, event_type):
     if raw_value is None:
         return "—"
     if event_type == "Field":
-        total_inches = raw_value
+        # Quarter inches at most, no trailing zeros: 20'0.5", 23'1", 44'4.25".
+        total_inches = round(raw_value, 2)
         feet = int(total_inches // 12)
-        inches = total_inches % 12
-        if inches == int(inches):
-            return f"{feet}'{int(inches)}\""
-        return f"{feet}'{inches:.2f}\""
+        inches = round(total_inches - 12 * feet, 2)
+        if inches >= 12:
+            feet, inches = feet + 1, inches - 12
+        text = f"{inches:.2f}".rstrip('0').rstrip('.')
+        return f"{feet}'{text}\""
     else:
         seconds = raw_value
         if seconds >= 60:
