@@ -170,7 +170,7 @@
         {# A light gray header band sets the title apart from the podium. #}
         <div class="border-b border-base-200 bg-base-content/[0.035] px-5 py-3 sm:px-6">
         <h2 class="flex min-w-0 items-center justify-center gap-2.5 font-impact text-2xl italic tracking-wide text-base-content sm:text-3xl"><svg class="h-6 w-6 shrink-0 text-base-content/40 sm:h-7 sm:w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>{{ meet_link(st, season ~ ' ' ~ gender ~ ' State Finals', '') }}</h2>
-        <p class="mt-0.5 text-center text-sm text-base-content/55">{% if st.host %}at {{ st.host }}{% if st.team_count %}, {% endif %}{% endif %}{% if st.team_count %}{{ st.team_count }} teams entered{% endif %}{% if not st.has_results %}Results pending{% endif %}</p>
+        {% if not st.has_results %}<p class="mt-0.5 text-center text-sm text-base-content/55">Results pending</p>{% endif %}
         <span class="match-note hidden text-center text-xs font-medium text-primary"></span>
         </div>
         <div class="px-5 pb-4 pt-4 sm:px-6">

@@ -73,7 +73,6 @@
          Regional 1" (State: "2026 Boys State Finals"), then the host and team
          count beneath. #}
       <h1 class="font-impact italic text-3xl sm:text-4xl text-primary">{{ d.year }} {{ d.gender }} {{ m.title }}</h1>
-      {% if m.host or d.teams %}<p class="mt-0.5 text-sm text-base-content/55">{% if m.host %}at {{ m.host }}{% if d.teams %}, {% endif %}{% endif %}{% if d.teams %}{{ d.teams | length }} teams entered{% endif %}</p>{% endif %}
       </div>
 
       {% if not d.teams %}
@@ -92,7 +91,6 @@
           <span class="hidden [details[open]_&]:inline">Hide team places</span>
         </summary>
         <div class="mt-2 overflow-hidden rounded-lg border border-base-200">
-          <p class="border-b border-base-200 px-4 py-2 text-xs text-base-content/55">{{ d.teams | length }} teams entered. Places 1–{{ d.scoring_places }} score.</p>
           <table class="table table-sm w-full">
             <thead>
               <tr>
