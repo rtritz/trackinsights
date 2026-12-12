@@ -1,18 +1,20 @@
-"""Precompute every athlete card into web/data/cards.db.
+"""Precompute every athlete card into the card tables of dashboard_cache.db.
 
 One row per card for every athlete who has a postseason result: the accolade
 cards (champions, runners-up, qualifiers, state medalists) and, for any season
 an athlete competed without earning one of those, a single season card for their
 best result, plus a PR card for each individual event they ran or threw at two
-or more postseason meets. The site reads this file; when it is missing or was built from a
-different Track.db, the queries compute the same answer live.
+or more postseason meets. The site reads these tables; when they are missing or
+were built from a different Track.db, the queries compute the same answer live.
 
     cd web
     python -m app.jobs.precompute_cards
     python -m app.jobs.precompute_cards --check
 
-Commit web/data/cards.db along with Track.db. It is a few megabytes and the
-deploy clones it with everything else.
+The cards travel with the rest of the cache -- a GitHub release asset published
+on push (docs/publish.sh), not a file in git. Only the two card tables are
+replaced, in one transaction, so the rest of the cache is untouched and a reader
+sees either the old cards or the new ones, never half of each.
 """
 
 import os
@@ -66,53 +68,58 @@ def build_cards_db(path):
     theStart = time.time()
     theIds = [row[0] for row in db.session.execute(db.text("select athlete_id from athlete order by athlete_id")).fetchall()]
     print("we are building cards for " + str(len(theIds)) + " athletes")
-    theTemp = path + ".building"
-    if os.path.exists(theTemp) == True:
-        os.remove(theTemp)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    theConnection = sqlite3.connect(theTemp)
+    # Work out every card first, then write them in one short transaction, so
+    # the cache is only locked for the write, not for the whole computation.
+    theRows = []
+    theTotal = 0
+    theSeason = 0
+    theRecords = 0
+    for n in range(len(theIds)):
+        theCards = _compute_cards_for_athlete(theIds[n])
+        for i in range(len(theCards)):
+            theRow = []
+            for k in range(len(theCardColumns)):
+                theRow.append(theCards[i][theCardColumns[k]])
+            theRow.append(i)
+            theRows.append(tuple(theRow))
+            if theCards[i]["kind"] == "season":
+                theSeason = theSeason + 1
+            if theCards[i]["kind"] == "pr":
+                theRecords = theRecords + 1
+        theTotal = theTotal + len(theCards)
+        if n % 2000 == 0 and n > 0:
+            print("we are at athlete " + str(n) + " of " + str(len(theIds)) + " with " + str(theTotal) + " cards so far, " + str(int(time.time() - theStart)) + "s in", flush=True)
+            list_cards_for_athlete.cache_clear()
+    theMeta = [
+        ("db_fingerprint", _db_fingerprint()),
+        ("generated_at", datetime.now(timezone.utc).isoformat(timespec="seconds")),
+        ("athletes", str(len(theIds))),
+        ("cards", str(theTotal)),
+        ("season_cards", str(theSeason)),
+        ("pr_cards", str(theRecords)),
+        ("card_version", theCardsVersion),
+    ]
+
+    # Replace only the card tables; the file may be the whole dashboard cache.
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    theInsert = "insert into card (" + ", ".join(theCardColumns) + ", sort_order) values (" + ", ".join(["?"] * (len(theCardColumns) + 1)) + ")"
+    theConnection = sqlite3.connect(path, isolation_level=None)
     try:
-        theConnection.executescript(theSchema)
-        theInsert = "insert into card (" + ", ".join(theCardColumns) + ", sort_order) values (" + ", ".join(["?"] * (len(theCardColumns) + 1)) + ")"
-        theTotal = 0
-        theSeason = 0
-        theRecords = 0
-        theBatch = []
-        for n in range(len(theIds)):
-            theCards = _compute_cards_for_athlete(theIds[n])
-            for i in range(len(theCards)):
-                theRow = []
-                for k in range(len(theCardColumns)):
-                    theRow.append(theCards[i][theCardColumns[k]])
-                theRow.append(i)
-                theBatch.append(tuple(theRow))
-                if theCards[i]["kind"] == "season":
-                    theSeason = theSeason + 1
-                if theCards[i]["kind"] == "pr":
-                    theRecords = theRecords + 1
-            theTotal = theTotal + len(theCards)
-            if len(theBatch) >= 2000:
-                theConnection.executemany(theInsert, theBatch)
-                theBatch = []
-            if n % 2000 == 0 and n > 0:
-                print("we are at athlete " + str(n) + " of " + str(len(theIds)) + " with " + str(theTotal) + " cards so far, " + str(int(time.time() - theStart)) + "s in", flush=True)
-                list_cards_for_athlete.cache_clear()
-        if len(theBatch) > 0:
-            theConnection.executemany(theInsert, theBatch)
-        theMeta = [
-            ("db_fingerprint", _db_fingerprint()),
-            ("generated_at", datetime.now(timezone.utc).isoformat(timespec="seconds")),
-            ("athletes", str(len(theIds))),
-            ("cards", str(theTotal)),
-            ("season_cards", str(theSeason)),
-            ("pr_cards", str(theRecords)),
-            ("card_version", theCardsVersion),
-        ]
-        theConnection.executemany("insert into card_build (key, value) values (?, ?)", theMeta)
-        theConnection.commit()
+        theConnection.execute("begin immediate")
+        try:
+            theConnection.execute("drop table if exists card")
+            theConnection.execute("drop table if exists card_build")
+            for theStatement in theSchema.split(";"):
+                if theStatement.strip():
+                    theConnection.execute(theStatement)
+            theConnection.executemany(theInsert, theRows)
+            theConnection.executemany("insert into card_build (key, value) values (?, ?)", theMeta)
+            theConnection.execute("commit")
+        except BaseException:
+            theConnection.execute("rollback")
+            raise
     finally:
         theConnection.close()
-    os.replace(theTemp, path)
     print("we wrote " + str(theTotal) + " cards (" + str(theSeason) + " season cards, " + str(theRecords) + " PR cards) for " + str(len(theIds)) + " athletes to " + path + " in " + str(int(time.time() - theStart)) + "s")
     return theTotal
 
@@ -129,12 +136,12 @@ def check():
     with theApp.app_context():
         theStatus = cards_status()
     if theStatus["built"] == False:
-        print("cards.db: NOT BUILT -- run python -m app.jobs.precompute_cards")
+        print("cards: NOT BUILT -- run python -m app.jobs.precompute_cards")
         return 2
     if theStatus["stale"] == True:
-        print("cards.db: STALE (built " + str(theStatus["generated_at"]) + ") -- the results changed since; the site is computing cards live")
+        print("cards: STALE (built " + str(theStatus["generated_at"]) + ") -- the results changed since; the site is computing cards live")
         return 1
-    print("cards.db: current (" + str(theStatus["count"]) + " cards, built " + str(theStatus["generated_at"]) + ")")
+    print("cards: current (" + str(theStatus["count"]) + " cards, built " + str(theStatus["generated_at"]) + ")")
     return 0
 
 

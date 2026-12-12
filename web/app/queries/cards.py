@@ -17,7 +17,7 @@ from ..models import Athlete, AthleteResult, Event, Meet
 from common.const import CONST
 
 from .athletes import _fetch_relay_rows_for_athlete
-from .cache import _active_db_path, _db_fingerprint
+from .cache import _db_fingerprint
 from .shared import (
     _AUTO_DEPTH,
     _CALLBACK_SLOTS,
@@ -498,6 +498,9 @@ def _deck_order(card):
 
 
 def cards_db_path():
+    """Where the stored cards live: the card tables in dashboard_cache.db, so they
+    ship with the rest of the precomputed data (a release asset, not git).
+    CARDS_DB_PATH in the app config points somewhere else -- the tests use it."""
     from flask import current_app
 
     theConfigured = None
@@ -507,7 +510,9 @@ def cards_db_path():
         theConfigured = None
     if theConfigured:
         return theConfigured
-    return os.path.join(os.path.dirname(_active_db_path()), "cards.db")
+    from common import cache_db
+
+    return os.path.abspath(cache_db.CACHE_DB_PATH)
 
 
 def _open_cards_db(path):

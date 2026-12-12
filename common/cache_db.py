@@ -18,6 +18,9 @@ rankings      statewide ranked lists per gender/season/event ('' = programs),
 school_pages  one stored school page per school/gender/season ('all-time' too)
 artifacts     the report data (predictions, qualifier lists, tournament hosts),
               one JSON document per name, each stamped with what it was built from
+card          every athlete card, one plain row each, and card_build (key/value:
+card_build    which Track.db and card version they were built from). Written and
+              read by app/jobs/precompute_cards.py and app/queries/cards.py.
 
 Payloads are JSON, zlib-compressed (encode/decode). This module lives in
 common/ because both the site and common/tournament_hosts.py read it.

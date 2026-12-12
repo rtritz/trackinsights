@@ -59,7 +59,7 @@ JOBS = [
     ('state_qualifiers', 'app.jobs.precompute_state_qualifiers'),
     # The Percentiles page: every gender x grade view, pooled over all seasons.
     ('percentiles', 'app.jobs.precompute_percentiles'),
-    # Every athlete's cards, a few megabytes of rows in web/data/cards.db.
+    # Every athlete's cards: the card tables in dashboard_cache.db.
     ('cards', 'app.jobs.precompute_cards'),
 ]
 
@@ -244,11 +244,11 @@ def check():
     for problem in problems:
         print('  %s' % problem)
     if not cards['built']:
-        print('  cards.db: never built; the site is computing cards live')
+        print('  athlete cards: never built; the site is computing cards live')
     elif cards['stale']:
-        print('  cards.db: built %s, but the results have changed since; the site is computing cards live'
+        print('  athlete cards: built %s, but the results have changed since; the site is computing cards live'
               % cards['generated_at'])
-    print('  run: python -m app.jobs.build_all   (locally, then publish the cache and commit cards.db)')
+    print('  run: python -m app.jobs.build_all   (locally, then push to publish the cache)')
     return 1
 
 if __name__ == '__main__':

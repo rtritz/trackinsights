@@ -34,6 +34,9 @@ web/data/Track_archive.db
 # Releases are not part of the git object graph, so replacing the asset costs
 # nothing in clone size.
 web/data/dashboard_cache.db
+# cards.db was the athlete cards' own file before they moved into the cache above;
+# ignored so a leftover local copy is never committed again.
+web/data/cards.db
 
 node_modules/
 package-lock.json

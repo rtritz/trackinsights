@@ -311,9 +311,10 @@ rendered PNG. Blackout is the School Color layout on a near-black card: the rail
 year tag and accolade take the school's color brightened to read on black
 (`glow_color` in `school_colors.py`), and the result stays white.
 
-The cards are precomputed into `web/data/cards.db` by `app.jobs.precompute_cards`
-(part of `build_all`) and committed beside Track.db. The file records the
-Track.db fingerprint it was built from; when the results change before a
+The cards are precomputed by `app.jobs.precompute_cards` (part of `build_all`)
+into two tables, `card` and `card_build`, inside `dashboard_cache.db`, so they
+ship with the rest of the cache as the release asset (§10), not in git. The
+tables record the Track.db fingerprint they were built from; when the results change before a
 rebuild, the site computes the same cards live and `build_all --check` says so.
 
 | Piece | Where |
@@ -332,11 +333,11 @@ the same routine as every other precomputed artifact:
 cd web
 python -m app.jobs.precompute_cards          # ~50s for the whole roster
 python -m app.jobs.precompute_cards --check  # 0 current, 1 stale, 2 never built
-cd .. && git add web/data/cards.db && git commit -m "Rebuild cards after sectionals" && git push
+cd .. && git push                             # the pre-push hook publishes the cache
 ```
 
 `build_all` runs the cards job too, so a full rebuild after loading results
-already covers it. Until the rebuild is committed the site computes cards live
+already covers it. Until the rebuilt cache is published the site computes cards live
 from Track.db, so nothing breaks in between; the rebuild is what makes it fast.
 Pictures need no step at all: the server renders each card in memory when it
 is asked for. To export a season's images as files for posting,

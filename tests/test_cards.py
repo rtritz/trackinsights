@@ -133,6 +133,33 @@ def test_stored_cards_db_is_read_when_it_matches_the_results(app, tmp_path):
         assert theStored[1]["cardId"] == card_id(102, 5, "100 Meters", 2024, "Regional")
 
 
+def test_cards_build_inside_the_dashboard_cache_without_touching_the_rest(app, tmp_path):
+    # The cards live in dashboard_cache.db beside the rankings, school pages and
+    # artifacts; building (and rebuilding) them must replace only their own tables.
+    import sqlite3
+    from app.jobs.precompute_cards import build_cards_db
+
+    with app.app_context():
+        thePath = str(tmp_path / "dashboard_cache.db")
+        theConnection = sqlite3.connect(thePath)
+        theConnection.execute("create table school_pages (school_id integer, payload blob)")
+        theConnection.execute("insert into school_pages values (1, x'00')")
+        theConnection.commit()
+        theConnection.close()
+
+        app.config["CARDS_DB_PATH"] = thePath
+        theFirst = build_cards_db(thePath)
+        theSecond = build_cards_db(thePath)
+        assert theFirst == theSecond > 0
+        assert cards_status()["count"] == theSecond
+
+        theConnection = sqlite3.connect(thePath)
+        try:
+            assert theConnection.execute("select count(*) from school_pages").fetchone()[0] == 1
+        finally:
+            theConnection.close()
+
+
 def test_a_fourth_place_who_ran_the_next_round_is_a_qualifier(app):
     with app.app_context():
         theCard = get_card_data(101, 4, "100 Meters")
