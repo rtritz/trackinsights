@@ -205,7 +205,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const cells = PCTS.map(p => why ? td(dash, why) : td(esc(formatMark(row[String(p)])))).join('');
       state.exportRows.push([name, ...PCTS.map(p => (why ? '' : formatMark(row[String(p)])))]);
       const group = key === '100 Meters' ? band('Event') : '';
-      return `${group}<tr class="hover:bg-primary/5">
+      return `${group}<tr class="hover:bg-base-200/60">
         <td class="truncate font-medium ${why ? 'text-base-content/40' : 'text-base-content'}">${eventName(name)}</td>${cells}</tr>`;
     }).join('');
   };

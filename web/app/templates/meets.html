@@ -101,7 +101,7 @@
       {% set u = 'decoration-primary/50 underline-offset-4 group-[:hover:not(:has(.school-link:hover))]/card:underline' %}
     <a href="{{ url_for('main.meet_page', **m.slug) }}"
        class="flex min-w-0 items-center gap-1 leading-snug text-base-content transition after:absolute after:inset-0 group-[:hover:not(:has(.school-link:hover))]/card:text-primary focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary {{ 'text-sm font-semibold' if sectional else 'text-lg font-bold' }}"><span data-fit class="-mb-1.5 min-w-0 truncate pb-1.5 {{ u }}">{{ label }}</span><svg class="h-[0.95em] w-[0.95em] shrink-0 transition group-[:hover:not(:has(.school-link:hover))]/card:translate-x-0.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.75 5.5 4.5 4.5-4.5 4.5"/></svg></a>
-    {% if sectional %}<span class="mt-1 block">{{ first_place(m, 'text-[13px]', 'h-4 w-4', 'text-base-content/80', 'h-4 w-6 text-[11px]', true) }}</span>
+    {% if sectional %}<span class="mt-1 block">{{ first_place(m, 'text-[13px]', 'h-4 w-4', 'text-base-content/90', 'h-4 w-6 text-[11px]', true) }}</span>
     {% else %}<span class="mt-1.5 block">{{ first_place(m, 'text-sm', 'h-5 w-5', 'font-semibold text-base-content', 'h-5 w-7 text-[13px]') }}</span>{% endif %}
     <span class="match-note relative z-10 hidden text-xs font-medium text-primary"></span>
   </div>
