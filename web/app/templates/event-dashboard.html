@@ -1,0 +1,377 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ page_title }} - Track Insights{% endblock %}
+{% block meta_description %}Explore Indiana high school {{ event_name }} postseason marks with filters, percentiles, advancement benchmarks, and season trends.{% endblock %}
+
+{% block content %}
+<style>
+  .event-dashboard-page {
+    padding-top: 24px;
+    font-size: 1.05rem;
+    line-height: 1.6;
+  }
+
+  .event-dashboard-page .text-xs {
+    font-size: 0.8rem !important;
+  }
+
+  .event-dashboard-page .text-sm {
+    font-size: 0.92rem !important;
+  }
+
+  .event-dashboard-page .text-lg {
+    font-size: 1.12rem !important;
+  }
+
+  .event-dashboard-page .text-xl {
+    font-size: 1.35rem !important;
+  }
+
+  .event-dashboard-page .text-2xl {
+    font-size: 1.7rem !important;
+  }
+
+  .event-dashboard-page .section-heading {
+    font-size: 1.75rem;
+    line-height: 1.05;
+  }
+
+  .event-dashboard-page .percentile-times {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+  }
+
+  .event-dashboard-page .percentile-times[hidden] { display: none; }
+
+  .event-dashboard-page .percentile-times > :nth-child(1) {
+    grid-column: 1 / span 2;
+    grid-row: 1;
+  }
+
+  .event-dashboard-page .percentile-times > :nth-child(2) {
+    grid-column: 2 / span 2;
+    grid-row: 1;
+  }
+
+  .event-dashboard-page .percentile-times > :nth-child(3) {
+    grid-column: 3 / span 2;
+    grid-row: 1;
+  }
+
+  .event-dashboard-page .percentile-times > div { text-align: center; }
+
+  .distribution-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .75rem;
+  }
+
+  .event-inline-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-left: auto; }
+  .event-inline-controls select { width: 10rem; font-weight: 400; }
+
+  @media (max-width: 39.999rem) {
+    .event-inline-controls {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      width: 100%;
+      margin-left: 0;
+    }
+
+    .event-inline-controls select {
+      width: 100%;
+      min-width: 0;
+      padding-left: .65rem;
+      padding-right: 1.6rem;
+      font-size: .875rem;
+    }
+  }
+
+  .event-dashboard-page .percentile-times .percentile-label {
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  .event-dashboard-page .percentile-times .percentile-value {
+    font-size: 1.7rem;
+    line-height: 1;
+  }
+
+  @media (max-width: 39.999rem) {
+    .event-dashboard-page .percentile-times { gap: 0; }
+    .event-dashboard-page .percentile-times .percentile-value span { display: none; }
+    .event-dashboard-page .percentile-times { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .event-dashboard-page .percentile-times > :nth-child(n) { grid-column: auto; grid-row: 1; min-width: 0; }
+    .event-dashboard-page .percentile-times .percentile-label { font-size: clamp(.6rem, 2.9vw, .8rem); }
+  }
+
+  .event-dashboard-page .cutoff-tile .cutoff-label {
+    font-size: 1.6rem;
+  }
+
+  .event-dashboard-page .cutoff-tile .cutoff-range {
+    font-size: 2.2rem;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .event-dashboard-page .leaderboard-section {
+    font-size: 1.1875rem;
+  }
+
+  .dashboard-analytics-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .dashboard-trend-card {
+    grid-column: 1 / -1;
+  }
+
+  .event-trend-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; min-width: 0; }
+  .event-trend-option { display: inline-flex; flex: 0 0 auto; align-items: center; gap: .5rem; min-height: 2.25rem; padding: .3rem .75rem; border: 1px solid var(--trend-color); border-radius: 999px; background: color-mix(in srgb, var(--trend-color) 8%, white); color: var(--trend-color); font-size: .9rem; font-weight: 700; line-height: 1.2; white-space: nowrap; cursor: pointer; }
+  .event-trend-option input { appearance: auto; flex: 0 0 1rem; width: 1rem; height: 1rem; margin: 0; accent-color: var(--trend-color); }
+  .event-trend-option:focus-within { outline: 2px solid var(--trend-color); outline-offset: 2px; }
+
+  @media (max-width: 39.999rem) {
+    .event-trend-controls {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: .25rem;
+    }
+
+    .event-trend-option {
+      width: 100%;
+      min-width: 0;
+      justify-content: center;
+      gap: .2rem;
+      padding: .25rem;
+      font-size: .7rem;
+    }
+
+    .event-trend-option input { flex-basis: .75rem; width: .75rem; height: .75rem; }
+  }
+
+  .distribution-chart-frame,
+  .trend-chart-frame {
+    position: relative;
+  }
+
+  .distribution-chart-frame {
+    height: 14rem;
+  }
+
+  .trend-chart-frame {
+    height: 15rem;
+  }
+
+  .leaderboard-desktop {
+    display: none;
+  }
+
+  @media (min-width: 40rem) {
+    .distribution-chart-frame {
+      height: 16.5rem;
+    }
+
+    .trend-chart-frame {
+      height: 18rem;
+    }
+
+    .event-dashboard-page .section-heading {
+      font-size: 2.25rem;
+    }
+
+    .event-dashboard-page .percentile-times .percentile-value {
+      font-size: 2rem;
+    }
+
+    .event-dashboard-page .percentile-times .percentile-label {
+      font-size: 1rem;
+    }
+
+    .event-dashboard-page .cutoff-tile .cutoff-range {
+      font-size: 2.8rem;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .dashboard-analytics-grid {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+    }
+
+    .dashboard-analytics-grid.has-long-cutoffs {
+      grid-template-columns: minmax(0, 2.75fr) minmax(0, 1.25fr);
+    }
+
+    .event-dashboard-page .cutoff-tile .cutoff-range {
+      font-size: clamp(1.25rem, 2vw, 2rem);
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .event-dashboard-page .cutoff-tile .cutoff-range.is-compact {
+    font-size: 2.2rem;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+
+  @media (min-width: 40rem) {
+    .event-dashboard-page .cutoff-tile .cutoff-range.is-compact {
+      font-size: 2.85rem;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .event-dashboard-page .cutoff-tile .cutoff-range.is-compact {
+      font-size: clamp(1.4rem, 1.9vw, 1.9rem);
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .leaderboard-mobile {
+      display: none;
+    }
+
+    .leaderboard-desktop {
+      display: block;
+    }
+  }
+</style>
+
+<main class="event-dashboard-page min-h-screen bg-white pb-5 px-3 sm:px-6 font-sans">
+  <div class="relative max-w-6xl mx-auto">
+    <div class="absolute inset-0 -z-10 mx-0 sm:mx-[-40px] rounded-[48px] bg-gradient-to-b from-primary/5 via-transparent to-base-200/40 blur-3xl opacity-80 pointer-events-none"></div>
+
+    <div class="relative space-y-8">
+      <header class="text-center space-y-4">
+        <h1 class="font-impact italic text-4xl sm:text-5xl text-primary">{{ page_title }}</h1>
+  
+      </header>
+
+      <div class="rounded-[32px] bg-white/90 ring-1 ring-base-200 shadow-[0_25px_70px_rgba(15,23,42,0.08)] p-4 sm:p-6 space-y-6">
+
+    <section class="dashboard-analytics-grid" aria-label="Historical performance insights">
+      <article class="bg-white border border-base-200/80 rounded-2xl shadow-lg shadow-base-300/40 p-4 sm:p-5">
+        <div class="distribution-header">
+          <h2 class="section-heading font-impact italic text-primary">Performance Distribution</h2>
+          <div id="distribution-controls" class="event-inline-controls" data-url="{{ url_for('api.api_event_distribution', event_slug=event_slug) }}" data-gender="{{ gender }}">
+            <select id="distribution-meet-type" class="select select-bordered rounded-xl" aria-label="Distribution meet type">
+              {% for option in ['All', 'Sectional', 'Regional', 'State'] %}
+              <option value="{{ option }}" {% if meet_type == option %}selected{% endif %}>{{ 'All meets' if option == 'All' else option }}</option>
+              {% endfor %}
+            </select>
+            <select id="distribution-season" class="select select-bordered rounded-xl" aria-label="Distribution season">
+              <option value="All" {% if selected_year == 'All' %}selected{% endif %}>All seasons</option>
+              {% for year in years %}
+              <option value="{{ year }}" {% if selected_year|string == year|string %}selected{% endif %}>{{ year }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <p id="distribution-status" class="mt-2 text-sm text-error" role="status" hidden></p>
+        <div id="event-percentile-times" class="percentile-times mt-4" {% if not analytics.percentiles %}hidden{% endif %}>
+          {% for percentile in analytics.percentiles %}
+          <div>
+            <p class="percentile-label font-impact text-base-content/60">{{ percentile.label }} percentile</p>
+            <p class="percentile-value font-impact italic text-primary">{{ percentile.display }}{% if analytics.event_type != 'Field' %}<span class="ml-1 text-sm not-italic text-base-content/55">{% if percentile.value >= 60 %}min{% else %}sec{% endif %}</span>{% endif %}</p>
+          </div>
+          {% endfor %}
+        </div>
+        <div id="distribution-chart-frame" class="mt-1 distribution-chart-frame" {% if not analytics.distribution.labels %}hidden{% endif %}><canvas id="event-distribution-chart" aria-label="Filtered {{ event_name }} performance distribution" role="img"></canvas></div>
+        <p id="distribution-empty" class="py-10 text-center text-sm text-base-content/55" {% if analytics.distribution.labels %}hidden{% endif %}>No results match the selected filters.</p>
+      </article>
+
+      <article class="flex flex-col bg-white border border-base-200/80 rounded-2xl shadow-lg shadow-base-300/40 p-4 sm:p-5">
+        <h2 class="section-heading font-impact italic text-primary">Cutoffs</h2>
+        <div class="flex flex-1 flex-col gap-3 mt-4">
+          {% for target in ['Regional', 'State'] %}
+          {% set cutoff = analytics.advancement_ranges.get(target) %}
+          <div class="cutoff-tile flex flex-1 min-h-32 flex-col justify-center rounded-xl border border-base-200 bg-base-200/30 px-5 py-4 sm:px-6">
+            <p class="cutoff-label font-impact text-base-content/60">{{ target }}</p>
+            {% if cutoff %}
+            <p class="cutoff-range font-impact italic text-primary mt-1">{{ cutoff.low_display }}–{{ cutoff.high_display }}{% if cutoff.unit %}<span class="ml-1 text-base not-italic text-base-content/55">{{ cutoff.unit }}</span>{% endif %}</p>
+            {% else %}
+            <p class="text-sm text-base-content/55 mt-2">No results yet.</p>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </article>
+
+      <article class="dashboard-trend-card bg-white border border-base-200/80 rounded-2xl shadow-lg shadow-base-300/40 p-4 sm:p-5">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 class="section-heading font-impact italic text-primary">Event Trends</h2>
+          </div>
+        </div>
+        <fieldset class="event-trend-controls mt-3" aria-label="Choose trend lines">
+          <legend class="sr-only">Choose which meet-level trends to view</legend>
+          {% for level, color in [
+            ('Sectional', '#9f1239'),
+            ('Regional', '#c2410c'),
+            ('State', '#166534')
+          ] %}
+          <label class="event-trend-option" style="--trend-color: {{ color }}">
+            <input type="checkbox" class="event-trend-toggle" data-trend="{{ level }}" checked>
+            <span>{{ level }}</span>
+          </label>
+          {% endfor %}
+        </fieldset>
+        {% if analytics.trend.years %}
+        <div class="mt-3 trend-chart-frame"><canvas id="event-trend-chart" aria-label="Median {{ event_name }} mark by season and meet level" role="img"></canvas></div>
+        {% else %}
+        <p class="py-10 text-center text-sm text-base-content/55">No results are available for this gender.</p>
+        {% endif %}
+      </article>
+    </section>
+
+    <section class="leaderboard-section bg-white border border-base-200/80 rounded-2xl shadow-xl shadow-base-300/30 overflow-hidden" aria-labelledby="leaderboard-heading">
+      <div class="flex flex-wrap items-center gap-3 px-4 sm:px-6 py-4 border-b border-base-200">
+        <h2 id="leaderboard-heading" class="section-heading font-impact italic text-primary">Event Leaderboard</h2>
+        <div id="leaderboard-controls" class="event-inline-controls" data-url="{{ url_for('api.api_event_leaderboard', event_slug=event_slug) }}" data-gender="{{ gender }}">
+          <label class="label cursor-pointer gap-2 px-2 py-1 text-sm whitespace-nowrap">
+            <input id="leaderboard-include-duplicates" type="checkbox" class="checkbox checkbox-sm checkbox-primary" {% if include_duplicates %}checked{% endif %}>
+            <span>Repeat Athletes</span>
+          </label>
+          <select id="leaderboard-meet-type" class="select select-bordered rounded-xl" aria-label="Leaderboard meet level">
+            {% for option in ['All', 'Sectional', 'Regional', 'State'] %}
+            <option value="{{ option }}" {% if meet_type == option %}selected{% endif %}>{{ 'All meets' if option == 'All' else option }}</option>
+            {% endfor %}
+          </select>
+          <select id="leaderboard-season" class="select select-bordered rounded-xl" aria-label="Leaderboard season">
+            <option value="All" {% if selected_year == 'All' %}selected{% endif %}>All seasons</option>
+            {% for year in years %}
+            <option value="{{ year }}" {% if selected_year|string == year|string %}selected{% endif %}>{{ year }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <span id="leaderboard-count" class="badge badge-outline rounded-full" aria-live="polite">{{ results|length }} {% if is_relay %}relay{% else %}mark{% endif %}{% if results|length != 1 %}s{% endif %}</span>
+      </div>
+      <p id="leaderboard-status" class="px-4 sm:px-6 pt-2 text-sm text-error" role="status" hidden></p>
+
+      <div id="leaderboard-results">
+        {% include 'event-leaderboard-results.html' %}
+      </div>
+    </section>
+      </div>
+    </div>
+  </div>
+</main>
+<script type="application/json" id="event-chart-data">{{ {
+  "distribution": analytics.distribution,
+  "percentiles": analytics.percentiles,
+  "trend": analytics.trend,
+  "window": analytics.window,
+  "eventType": analytics.event_type,
+  "lowerIsBetter": analytics.lower_is_better,
+  "unitLabel": analytics.unit_label,
+  "distributionUsesMinutes": analytics.distribution_uses_minutes
+}|tojson }}</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+<script src="{{ url_for('static', filename='js/event-dashboard.js') }}?v={{ asset_version('js/event-dashboard.js') }}" defer></script>
+{% endblock %}

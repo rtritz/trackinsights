@@ -19,6 +19,7 @@ no configuration, which is one less thing to get wrong.
 The site is started by web/wsgi.py, one directory up.
 """
 import os
+import re
 
 from flask import Flask
 from flask_sqlalchemy import SQLAlchemy
@@ -76,6 +77,21 @@ def create_app(config_class=Config):
             return '%dth' % number
         return '%d%s' % (number, {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th'))
 
+    @app.template_filter('relay_names')
+    def _relay_names(value):
+        if not value:
+            return value
+
+        names = re.split(r'\band\b|&|/|;|,|\+', value, flags=re.IGNORECASE)
+        abbreviated = []
+        for name in names:
+            parts = name.split()
+            if len(parts) > 1:
+                abbreviated.append('%s. %s' % (parts[0][0].upper(), parts[-1]))
+            elif parts:
+                abbreviated.append(parts[0])
+        return ', '.join(abbreviated)
+
     # Points can be halves -- ties split the combined value of the slots they
     # occupy -- so they are floats. "27.0 points" is noise; "27.5" is the reason
     # they are floats at all.
@@ -104,10 +120,74 @@ def create_app(config_class=Config):
                 return '0'
         return {'asset_version': asset_version}
 
+    @app.context_processor
+    def _event_navigation_data():
+        # Keep the event picker aligned with the canonical DB event names while
+        # presenting familiar labels in the menu and homepage search.
+        from common.const import CONST
+        from .event_dashboards import EVENT_DASHBOARDS
+
+        pages_by_event = {page['event']: page for page in EVENT_DASHBOARDS}
+
+        def event_row(boys_event, boys_label, girls_event=None, girls_label=None):
+            girls_event = girls_event or boys_event
+            girls_label = girls_label or boys_label
+            return {'links': [
+                {
+                    'event_name': event_name,
+                    'label': f'{gender} {label}',
+                    'url': f"/events/{gender.lower()}/{pages_by_event[event_name]['slug']}",
+                    'gender': gender,
+                }
+                for gender, event_name, label in (
+                    ('Boys', boys_event, boys_label),
+                    ('Girls', girls_event, girls_label),
+                )
+            ]}
+
+        return {'event_nav_groups': [
+            {'label': 'Sprints', 'events': [
+                event_row(CONST.EVENT.E100, '100m Dash'),
+                event_row(CONST.EVENT.E200, '200m Dash'),
+                event_row(CONST.EVENT.E400, '400m Dash'),
+            ]},
+            {'label': 'Distance', 'events': [
+                event_row(CONST.EVENT.E800, '800m Run'),
+                event_row(CONST.EVENT.E1600, '1600m Run'),
+                event_row(CONST.EVENT.E3200, '3200m Run'),
+            ]},
+            {'label': 'Hurdles', 'events': [
+                event_row(CONST.EVENT.E110H, '110m Hurdles', CONST.EVENT.E100H, '100m Hurdles'),
+                event_row(CONST.EVENT.E300H, '300m Hurdles'),
+            ]},
+            {'label': 'Relays', 'events': [
+                event_row(CONST.EVENT.E400R, '4×100m Relay'),
+                event_row(CONST.EVENT.E1600R, '4×400m Relay'),
+                event_row(CONST.EVENT.E3200R, '4×800m Relay'),
+            ]},
+            {'label': 'Field Events', 'events': [
+                event_row(CONST.EVENT.ELJ, 'Long Jump'),
+                event_row(CONST.EVENT.EHJ, 'High Jump'),
+                event_row(CONST.EVENT.ESP, 'Shot Put'),
+                event_row(CONST.EVENT.EDT, 'Discus Throw'),
+                event_row(CONST.EVENT.EPV, 'Pole Vault'),
+            ]},
+        ]}
+
     # register blueprints
     from .routes import main_bp, api_bp
     app.register_blueprint(main_bp)
     app.register_blueprint(api_bp, url_prefix='/api')
+
+    # Athlete card PNGs are painted in-process with Pillow. If that cannot
+    # work here (package or font missing) say so at start-up, in the error
+    # log a deployer actually reads, instead of a 503 on every card.
+    from .services.cards import paint_problem
+    with app.app_context():
+        theCardProblem = paint_problem()
+    app.config['CARDS_RENDER_PROBLEM'] = theCardProblem
+    if theCardProblem is not None:
+        app.logger.error('athlete cards cannot render on this server: %s', theCardProblem)
 
     # Query results are cached in-process and keyed on their arguments, so
     # nothing evicts them when Track.db is replaced -- a worker would serve the

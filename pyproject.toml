@@ -18,6 +18,8 @@ dependencies = [
 web = [
     "Flask",
     "Flask-SQLAlchemy",
+    "Pillow",      # paints the athlete card PNGs and the logo silhouettes
+    "numpy",       # card gradients and washes
 ]
 standalone = [
     "requests",
@@ -32,6 +34,10 @@ standalone = [
     "svglib",
     "reportlab",
     "rlPyCairo",
+]
+cards = [
+    "Pillow",      # kept so an older `pip install -e ".[cards]"` still works; web covers it
+    "numpy",
 ]
 dev = [
     "pytest",

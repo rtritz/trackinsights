@@ -1,11 +1,20 @@
 from datetime import datetime
 
-from flask import render_template, request, url_for, Response
+from urllib.parse import unquote
+
+from flask import abort, redirect, render_template, request, url_for, Response, current_app
 from . import main_bp
 from ..queries import current_season, get_athletes
+from ..queries.event_ranking import (
+    get_event_dashboard_analytics,
+    get_event_leaderboard,
+)
 from ..models import Athlete, School
+from ..event_dashboards import EVENT_DASHBOARDS
 from ..videos import INTERVIEW_VIDEOS
+from ..services import cards
 from common import cache_db
+from common.const import CONST
 from common.regional_hosts import get_configured_regional_hosts
 from sqlalchemy.orm import joinedload
 
@@ -16,7 +25,6 @@ from ..analytics.regional_predictions import get_regional_predictions
 # pushing public; flip to True locally to spot-check the model.
 SHOW_2025_REGIONAL_PREDICTIONS = True
 
-
 @main_bp.route('/')
 def home():
     return render_template('home.html')
@@ -25,6 +33,18 @@ def home():
 @main_bp.route('/search')
 def search_page():
     return render_template('athlete-search.html')
+
+
+@main_bp.route('/events')
+def events_page():
+    selected_event = request.args.get('event', '')
+    for page in EVENT_DASHBOARDS:
+        if page['event'] == selected_event:
+            requested_gender = request.args.get('gender', '').title()
+            gender = (requested_gender if requested_gender in page['genders']
+                      else page['genders'][0]).lower()
+            return redirect(f"/events/{gender}/{page['slug']}")
+    return render_template('events.html')
 
 
 @main_bp.route('/insights')
@@ -40,7 +60,7 @@ def percentiles_report_page():
     return render_template(
         'insights/report-viewer.html',
         title='Percentiles Summary Report',
-        description='A comprehensive overview of track & field percentiles across all events, genders, and meet types.',
+        description='Percentiles for every event, both genders and every meet type.',
         pdf_url=url_for('static', filename='reports/percentiles_by10_readable.pdf'),
         download_name='TrackInsights_Percentiles_Summary.pdf',
     )
@@ -51,7 +71,7 @@ def top_returning_athletes_report_page():
     return render_template(
         'insights/report-viewer.html',
         title='Top Returning Athletes Report',
-        description='A summary of the top returning Indiana high school track and field athletes.',
+        description="Indiana's best athletes who return next season.",
         pdf_url=url_for('static', filename='reports/top_returning_athletes.pdf'),
         download_name='TrackInsights_Top_Returning_Athletes.pdf',
         show_credit_banner=True,
@@ -153,13 +173,13 @@ def regional_qualifiers_page():
         page_heading='Unofficial Regional Qualifiers',
         page_title='Unofficial Regional Qualifiers - Track Insights',
         page_description='Unofficial regional qualifier lists.',
-        page_subtitle="Unofficial lists — scratches made at Sectionals aren't reflected.",
+        page_subtitle="Unofficial lists. Scratches at Sectionals aren't shown.",
         coverage_unit='sectionals',
         completed_field='completed_sectionals',
         total_field='total_sectionals',
         missing_field='missing_sectionals',
-        load_error='Unable to load regional qualifiers.',
-        detail_unavailable_text='That regional is awaiting meet result data.',
+        load_error="The Regional qualifiers didn't load. Try again.",
+        detail_unavailable_text="That Regional's Sectional results aren't in yet.",
         api_status_url='/api/regional-qualifiers/status',
         api_detail_url='/api/regional-qualifiers',
         current_year=current_season(),
@@ -173,14 +193,14 @@ def state_qualifiers_page():
         page_heading='Unofficial State Qualifiers',
         page_title='Unofficial State Qualifiers - Track Insights',
         page_description='Unofficial state qualifier lists.',
-        page_subtitle="Unofficial lists — scratches made at Regionals aren't reflected.",
+        page_subtitle="Unofficial lists. Scratches at Regionals aren't shown.",
         coverage_unit='regional meet results',
         completed_field='completed_regionals',
         total_field='total_regionals',
         missing_field='missing_regionals',
-        load_error='Unable to load state qualifiers.',
-        status_error='Unable to load state status.',
-        pending_text='State qualifiers are pending.',
+        load_error="The State qualifiers didn't load. Try again.",
+        status_error="The State status didn't load. Try again.",
+        pending_text="State qualifiers aren't in yet.",
         api_status_url='/api/state-qualifiers/status',
         api_detail_url='/api/state-qualifiers',
         current_year=current_season(),
@@ -267,6 +287,11 @@ def interviews_page():
     return render_template('interviews.html', videos=INTERVIEW_VIDEOS)
 
 
+@main_bp.route('/results')
+def results_page():
+    return redirect(url_for('main.meets_page'), code=301)
+
+
 @main_bp.route('/athlete-dashboard/<int:athlete_id>')
 def athlete_dashboard(athlete_id):
     athlete = Athlete.query.options(joinedload(Athlete.school)).get(athlete_id)
@@ -283,6 +308,112 @@ def athlete_dashboard(athlete_id):
         school_name=athlete.school.school_name if athlete and athlete.school else None,
         athlete_videos=athlete_videos,
     )
+
+
+def _card_design():
+    theDesign = request.args.get('design', cards.theDefaultDesign).upper()
+    if cards.is_design(theDesign) == False:
+        abort(400, 'design must be E, B or A')
+    return theDesign
+
+
+def _card_or_404(athlete_id, meet_id, event_name):
+    theCard = cards.get_card(athlete_id, meet_id, event_name)
+    # WSGI hosts can leave percent escapes in the route parameter. Try the
+    # exact event first, then decode once so hosted preview/image URLs work.
+    if theCard is None:
+        theDecodedEvent = unquote(event_name)
+        if theDecodedEvent != event_name:
+            theCard = cards.get_card(athlete_id, meet_id, theDecodedEvent)
+    if theCard is None:
+        abort(404)
+    return theCard
+
+
+def _card_image_response(theRender, theCard, theDesign, theDownloadName):
+    try:
+        theData = theRender(theCard, theDesign)
+    except cards.CardRenderUnavailable as theError:
+        current_app.logger.warning('card image unavailable: %s', theError)
+        return Response('Card images are not available on this server yet.', status=503, mimetype='text/plain')
+    except Exception:
+        current_app.logger.exception('card image failed for %s', theCard['cardId'])
+        return Response('The card image could not be rendered. Try again in a moment.', status=503, mimetype='text/plain')
+    theResponse = Response(theData, mimetype='image/png')
+    theResponse.headers['Cache-Control'] = 'public, max-age=86400'
+    if request.args.get('download') == '1':
+        theResponse.headers['Content-Disposition'] = 'attachment; filename="' + theDownloadName + '"'
+    else:
+        theResponse.headers['Content-Disposition'] = 'inline; filename="' + theDownloadName + '"'
+    return theResponse
+
+
+@main_bp.route('/card/<int:athlete_id>/<int:meet_id>/<path:event_name>.png')
+def card_png(athlete_id, meet_id, event_name):
+    theDesign = _card_design()
+    theLayer = request.args.get('layer')
+    if cards.is_layer(theDesign, theLayer) == False:
+        abort(400, 'layer must be photo, on the Blackout design')
+    theCard = _card_or_404(athlete_id, meet_id, event_name)
+    theRender = cards.render_png
+    theName = cards.download_name(theCard, theDesign)
+    if theLayer is not None:
+        theRender = lambda theCard, theDesign: cards.render_png(theCard, theDesign, theLayer)
+        theName = 'layer-' + theName
+    return _card_image_response(theRender, theCard, theDesign, theName)
+
+
+@main_bp.route('/card/<int:athlete_id>/<int:meet_id>/<path:event_name>/sticker.png')
+def card_sticker(athlete_id, meet_id, event_name):
+    theDesign = _card_design()
+    theCard = _card_or_404(athlete_id, meet_id, event_name)
+    return _card_image_response(cards.render_sticker, theCard, theDesign, 'sticker-' + cards.download_name(theCard, theDesign))
+
+
+@main_bp.route('/card-logo/<int:school_id>/chip.png')
+def school_logo_chip(school_id):
+    theData = cards.chip_logo_png(school_id)
+    if theData is None:
+        abort(404)
+    theResponse = Response(theData, mimetype='image/png')
+    theResponse.headers['Cache-Control'] = 'public, max-age=604800'
+    return theResponse
+
+
+@main_bp.route('/card-logo/<int:school_id>/white.png')
+def school_logo_white(school_id):
+    theData = cards.white_logo_png(school_id)
+    if theData is None:
+        abort(404)
+    theResponse = Response(theData, mimetype='image/png')
+    theResponse.headers['Cache-Control'] = 'public, max-age=604800'
+    return theResponse
+
+
+@main_bp.route('/card/<int:athlete_id>/<int:meet_id>/<path:event_name>/share')
+def card_share_page(athlete_id, meet_id, event_name):
+    theDesign = _card_design()
+    theCard = _card_or_404(athlete_id, meet_id, event_name)
+    theSummary = cards.card_summary(theCard)
+    return render_template(
+        'card-share.html',
+        card=theCard,
+        summary=theSummary,
+        design=theDesign,
+        other_designs=[(code, cards.design_name(code)) for code in cards.theDesignCodes if code != theDesign],
+        design_name=cards.design_name(theDesign),
+        png_url=url_for('main.card_png', athlete_id=athlete_id, meet_id=meet_id, event_name=theCard['event'], design=theDesign, _external=True),
+        sticker_url=url_for('main.card_sticker', athlete_id=athlete_id, meet_id=meet_id, event_name=theCard['event'], design=theDesign, _external=True),
+        share_url=theSummary['share_url'][theDesign],
+        dashboard_url=url_for('main.athlete_dashboard', athlete_id=athlete_id, _external=True),
+    )
+
+
+@main_bp.route('/card/<int:athlete_id>/<int:meet_id>/<path:event_name>')
+def card_page(athlete_id, meet_id, event_name):
+    theDesign = _card_design()
+    theCard = _card_or_404(athlete_id, meet_id, event_name)
+    return Response(cards.card_html(theCard, theDesign), mimetype='text/html')
 
 
 @main_bp.route('/athlete-dashboard/<int:athlete_id>/result/<int:meet_id>/<path:event_name>')
@@ -302,7 +433,7 @@ def athlete_result_detail(athlete_id, meet_id, event_name):
 
 @main_bp.route('/about')
 def about():
-    return render_template('about.html')
+    return redirect(url_for('main.home') + '#about', code=301)
 
 
 @main_bp.route('/robots.txt')
@@ -330,8 +461,12 @@ def sitemap_xml():
         url_for('main.hypothetical_query_page', _external=True),
         url_for('main.regional_qualifiers_page', _external=True),
         url_for('main.state_qualifiers_page', _external=True),
-        url_for('main.about', _external=True),
     ]
+    pages.extend(
+        f"{request.url_root.rstrip('/')}/events/{gender.lower()}/{page['slug']}"
+        for page in EVENT_DASHBOARDS
+        for gender in page['genders']
+    )
 
     athletes = Athlete.query.with_entities(Athlete.athlete_id).all()
     for (aid,) in athletes:
@@ -353,3 +488,98 @@ def sitemap_xml():
     )
     return Response(xml, mimetype='application/xml')
 
+
+@main_bp.route('/events/<gender_slug>/<event_slug>')
+def gender_event_dashboard(gender_slug, event_slug):
+    if gender_slug not in ('boys', 'girls'):
+        return 'Not Found', 404
+    return event_dashboard(event_slug, fixed_gender=gender_slug.title())
+
+
+@main_bp.route('/100m', defaults={"event_slug": "100m"}, endpoint="hundred_meter_leaderboard")
+@main_bp.route('/200m', defaults={"event_slug": "200m"})
+@main_bp.route('/400m', defaults={"event_slug": "400m"})
+@main_bp.route('/800m', defaults={"event_slug": "800m"})
+@main_bp.route('/1600m', defaults={"event_slug": "1600m"})
+@main_bp.route('/3200m', defaults={"event_slug": "3200m"})
+@main_bp.route('/100h', defaults={"event_slug": "100h"})
+@main_bp.route('/110h', defaults={"event_slug": "110h"})
+@main_bp.route('/300h', defaults={"event_slug": "300h"})
+@main_bp.route('/4x100', defaults={"event_slug": "4x100"})
+@main_bp.route('/4x400', defaults={"event_slug": "4x400"})
+@main_bp.route('/4x800', defaults={"event_slug": "4x800"})
+@main_bp.route('/shot-put', defaults={"event_slug": "shot-put"})
+@main_bp.route('/discus', defaults={"event_slug": "discus"})
+@main_bp.route('/pole-vault', defaults={"event_slug": "pole-vault"})
+@main_bp.route('/high-jump', defaults={"event_slug": "high-jump"})
+@main_bp.route('/long-jump', defaults={"event_slug": "long-jump"})
+def event_dashboard(event_slug, fixed_gender=None):
+    event_page = next(
+        (page for page in EVENT_DASHBOARDS if page["slug"] == event_slug),
+        None,
+    )
+    if event_page is None:
+        return "Not Found", 404
+
+    available_genders = event_page["genders"]
+    if fixed_gender is not None and fixed_gender not in available_genders:
+        return 'Not Found', 404
+    gender = fixed_gender or request.args.get('gender', 'Boys')
+    if gender not in available_genders:
+        gender = available_genders[0]
+
+    meet_type = request.args.get('meet_type', 'All')
+    if meet_type not in ('All', *CONST.MEET_TYPE.ALL):
+        meet_type = 'All'
+
+    event_name = event_page["event"]
+    selected_year = request.args.get('year', 'All')
+    if selected_year != 'All':
+        try:
+            year = int(selected_year)
+        except ValueError:
+            year = None
+            selected_year = 'All'
+    else:
+        year = None
+
+    analytics = get_event_dashboard_analytics(
+        event_name,
+        gender,
+        meet_type=None if meet_type == 'All' else meet_type,
+        year=year,
+    )
+    years = sorted(analytics["years"], reverse=True)
+    if year is not None and year not in years:
+        year = None
+        selected_year = 'All'
+        analytics = get_event_dashboard_analytics(
+            event_name,
+            gender,
+            meet_type=None if meet_type == 'All' else meet_type,
+        )
+
+    include_duplicates = request.args.get('include_duplicates') == 'true'
+    results = get_event_leaderboard(
+        event_name,
+        gender,
+        meet_type=None if meet_type == 'All' else meet_type,
+        year=year,
+        include_duplicates=include_duplicates,
+    )
+    return render_template(
+        'event-dashboard.html',
+        results=results,
+        analytics=analytics,
+        gender=gender,
+        available_genders=available_genders,
+        meet_type=meet_type,
+        selected_year=selected_year,
+        years=years,
+        event_name=event_name,
+        event_slug=event_slug,
+        page_title=f"{gender} {event_page['label']}",
+        is_relay=event_page.get("is_relay", False),
+        include_duplicates=include_duplicates,
+    )
+   

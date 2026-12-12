@@ -232,27 +232,27 @@ class _Writer:
             return text
 
         def state_phrase(events, lead):
-            """"went on to place 5th in the long jump (18'4") and 6th in the 200m
-            (24.76) at State", or for one event already named, "went on to place
+            """"then placed 5th in the long jump (18'4") and 6th in the 200m
+            (24.76) at State", or for one event already named, "then placed
             7th at State (9:04.80)"."""
             named = lead and not relay or len(events) > 1
             if not named:
                 place = by_event[events[0]]['state']
-                verb = ('won the State title' if lead else 'went on to win the State title') if place == 1 else (
-                    f'placed {_ordinal(place)} at State' if lead else f'went on to place {_ordinal(place)} at State')
+                verb = ('won State' if lead else 'then won State') if place == 1 else (
+                    f'placed {_ordinal(place)} at State' if lead else f'then placed {_ordinal(place)} at State')
                 mark = marked(events[0], 'State', with_event=False)
                 return Markup('%s %s') % (verb, mark) if mark else escape(verb)
             titles = [e for e in events if by_event[e]['state'] == 1]
             places = sorted((e for e in events if by_event[e]['state'] != 1), key=lambda e: by_event[e]['state'])
             pieces = []
             if titles:
-                verb = ('won' if lead else 'win') + (' the State title in the ' if len(titles) == 1 else ' State titles in the ')
+                verb = 'won State in the '
                 pieces.append(Markup(verb) + _join([marked(e, 'State') for e in titles]))
             if places:
                 items = [Markup('%s in the %s') % (_ordinal(by_event[e]['state']), marked(e, 'State')) for e in places]
-                pieces.append(Markup('placed ' if lead else 'place ') + _join(items) + Markup(' at State'))
+                pieces.append(Markup('placed ') + _join(items) + Markup(' at State'))
             phrase = _join(pieces)
-            return phrase if lead else Markup('went on to ') + phrase
+            return phrase if lead else Markup('then ') + phrase
 
         def round_phrase(stage, kind, event=None, after=None):
             """One round with its own mark: "was Sectional runner-up in the 100m
@@ -261,9 +261,9 @@ class _Writer:
             the mark run in that round, so a Sectional mark is never read as the
             Regional one."""
             if after == kind:
-                words = f'the {stage} title' if kind == 'title' else f'{stage} runner-up'
+                words = f'{stage}s' if kind == 'title' else f'2nd at {stage}s'
             else:
-                words = f'won the {stage} title' if kind == 'title' else f'was {stage} runner-up'
+                words = f'won {stage}s' if kind == 'title' else f'was 2nd at {stage}s'
             if event is None:
                 mark = marked(events_now[0], stage, with_event=False)
                 return Markup('%s %s') % (words, mark) if mark else escape(words)
@@ -287,7 +287,7 @@ class _Writer:
             groups = [events] if len(seq) <= 1 or same_kind or len(events) == 1 else [[e] for e in events]
             for events_now in groups:
                 if same_kind:
-                    words = 'won Sectional and Regional titles' if seq[0][1] == 'title' else 'was Sectional and Regional runner-up'
+                    words = 'won Sectionals and Regionals' if seq[0][1] == 'title' else 'was 2nd at Sectionals and Regionals'
                     def pair(e):
                         marks = Markup(' and ').join(escape(by_event[e]['marks'][st]) for st, _ in seq)
                         return Markup('(%s)') % marks if relay else Markup('%s (%s)') % (event_words(e), marks)
@@ -313,6 +313,9 @@ class _Writer:
                     clause = state_phrase(events_now, lead=True)
                 clauses.append(clause)
         return self.subject(row, cap=True) + Markup(' ') + _join(clauses, loose=len(clauses) == 2) + Markup('.')
+
+
+_ROUND_PLACES = {'Sectional': 'Sectionals', 'Regional': 'Regionals', 'State': 'State'}
 
 
 def _story_rank(sig):
@@ -350,7 +353,7 @@ def season_story(payload):
     who = f"{school.get('name') or 'School'} {(payload.get('gender') or '').lower()}"
     pending = summary.get('pending') or []
     if 'Sectional' in pending:
-        return dict(lede=Markup('%s playoff results are pending.') % season, more=None)
+        return dict(lede=Markup('%s playoff results aren\'t in yet.') % season, more=None)
     lists = summary.get('qualifier_details') or {}
     order = {e.get('name'): i for i, e in enumerate(payload.get('events') or [])}
     grades = {r.get('athlete_id'): r.get('grade') for r in (payload.get('results') or {}).get('rows') or []
@@ -364,7 +367,7 @@ def season_story(payload):
     st_q, st_q_r, st_pl = n('state_qualifier_athletes'), n('state_qualifier_relays'), n('state_placers')
     sectional = summary.get('sectional_team') or {}
     if not (sectional.get('rank') or s_pl or s_pl_r or r_q or r_q_r):
-        return dict(lede=Markup('%s have no recorded playoff results for %s.') % (who, season), more=None)
+        return dict(lede=Markup('%s had no playoff results in %s.') % (who, season), more=None)
 
     out = []
     rank = sectional.get('rank')
@@ -379,12 +382,12 @@ def season_story(payload):
     if merged:
         bits = []
         if len(wins) > 1:
-            bits.append(Markup('won ') + _hl(_join(wins) + ' titles'))
+            bits.append(Markup('won ') + _hl(_join([_ROUND_PLACES[st] for st in wins])))
         elif wins:
             bits.append(Markup('won ') + _hl({'Sectional': 'Sectionals', 'Regional': 'its Regional',
-                                              'State': 'the State title'}[wins[0]]))
+                                              'State': 'State'}[wins[0]]))
         if seconds:
-            bits.append(Markup('finished ') + _hl(_join(seconds) + ' runner-up'))
+            bits.append(Markup('finished ') + _hl('2nd at ' + _join([_ROUND_PLACES[st] for st in seconds])))
         finish = _join(bits)
     elif rank:
         total = sectional.get('total_teams')
@@ -398,23 +401,23 @@ def season_story(payload):
     out.append(sentence + Markup('.'))
 
     if 'Regional' in pending:
-        out.append(Markup('Regional results are pending.'))
+        out.append(Markup('Regional results aren\'t in yet.'))
     elif r_q or r_q_r:
         regional_rows = lists.get('Regional') or []
         if r_q + r_q_r <= NAME_LIMIT:
             out.append(w.clause(regional_rows, 'advanced to Regionals', cap=True) + Markup('.'))
         if 'State' in pending:
-            out.append(Markup('State results are pending.'))
+            out.append(Markup('State results aren\'t in yet.'))
         elif st_q or st_q_r:
             state_rows = lists.get('State') or []
             state_keys = {_key(r) for r in state_rows}
             if st_q + st_q_r <= NAME_LIMIT:
-                # Everyone named for Regionals went on: "Both went on to compete at State."
+                # Everyone named for Regionals went on: "Both competed at State."
                 everyone = (r_q + r_q_r <= NAME_LIMIT and len(state_keys) > 1
                             and state_keys == {_key(r) for r in regional_rows}
                             and all(w.named.get(k) == w.sort_events({r.get('event') for r in state_rows if _key(r) == k})
                                     for k in state_keys if k[0] == 'athlete'))
-                at_state = Markup('went on to compete at ') + _hl('State')
+                at_state = Markup('competed at ') + _hl('State')
                 if everyone:
                     out.append(Markup(_NUMBER_WORDS.get(len(state_keys), 'All')) + Markup(' ') + at_state + Markup('.'))
                 else:
@@ -426,13 +429,13 @@ def season_story(payload):
     elif regional_team.get('rank') == 1:
         honors_team.append(Markup('won its ') + _hl('Regional'))
     elif regional_team.get('rank') == 2:
-        honors_team.append(Markup('finished ') + _hl('Regional runner-up'))
+        honors_team.append(Markup('finished ') + _hl('2nd at Regionals'))
     if merged:
         pass
     elif state_team.get('rank') == 1:
-        honors_team.append(Markup('won the ') + _hl('State title'))
+        honors_team.append(Markup('won ') + _hl('State'))
     elif state_team.get('rank') == 2:
-        honors_team.append(Markup('finished ') + _hl('State runner-up'))
+        honors_team.append(Markup('finished ') + _hl('2nd at State'))
     if honors_team:
         out.append(Markup('The team ') + Markup(' and ').join(honors_team) + Markup('.'))
 

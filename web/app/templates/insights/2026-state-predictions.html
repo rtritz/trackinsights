@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 
 {% block title %}2026 State Predictions - Track Insights{% endblock %}
-{% block meta_description %}A simulated look at the 2026 Indiana High School Track & Field State Finals — projected team scores built from regional finals.{% endblock %}
+{% block meta_description %}Projected 2026 Indiana State Finals team scores, built from the eight Regional finals.{% endblock %}
 
 {% block content %}
 <style>
@@ -120,16 +120,16 @@
   <div class="max-w-4xl mx-auto">
 
     <article class="rp-hero pt-2 pb-6">
-      <p class="rp-kicker text-xs sm:text-sm text-primary text-center">Track Insights · State Preview</p>
+      <p class="rp-kicker text-xs sm:text-sm text-primary text-center">State Preview</p>
       <h1 class="rp-headline text-5xl sm:text-6xl md:text-7xl text-center mt-3 text-base-content">
         {{ year }} State Predictions
       </h1>
       <p class="rp-dek text-lg sm:text-2xl text-base-content/70 text-center mt-4 max-w-2xl mx-auto">
-        Eight regionals in. One state title at stake.
+        Projected State team scores, from all eight Regionals.
       </p>
       <div class="rp-byline text-[0.7rem] sm:text-xs text-base-content/50 text-center mt-5">
         <span>By Track Insights</span>
-        <span class="mx-2">·</span>
+        <span class="mx-1">,</span>
         <span>Updated {{ updated_label }}</span>
       </div>
     </article>
@@ -139,10 +139,10 @@
     <!-- LEDE -->
     <section class="rp-body rp-dropcap mt-8">
       <p>
-        Using finals from all eight Regionals, we calculated projected State team scores to get an early look at the teams expected to contend for a State title. Scoring follows the IHSAA State convention — nine places deep (10, 8, 7, 6, 5, 4, 3, 2, 1).
+        We scored State using the finals from all eight Regionals, to show which teams are in the hunt for a State title. State scores nine places: 10, 8, 7, 6, 5, 4, 3, 2, 1.
       </p>
       <p>
-        Of course, only a fraction of regional finishers actually qualify to State, and championship races rarely run to form. Treat these as a projection, not a prophecy — the actual order will be written on the track.
+        Only some Regional finishers qualify for State, and big meets rarely go to form, so treat the order as a starting point.
       </p>
     </section>
 
@@ -150,23 +150,18 @@
       <aside class="rp-callout my-10 p-5 sm:p-6 rounded-r-xl">
         <p class="rp-section-label mb-1">Editor's Note</p>
         <p class="rp-body !mb-0">
-          Regional results for {{ year }} are not fully posted yet. Predictions will appear here once all eight regionals are in the database.
+          Not all {{ year }} Regional results are in yet. Predictions show up here once all eight are.
         </p>
       </aside>
     {% endif %}
 
-    <figure class="my-12 max-w-2xl mx-auto text-center">
-      <blockquote class="rp-pullquote text-2xl sm:text-3xl px-4">
-        "Pool the regionals. Score the top nine. Here are the projected team scores!"
-      </blockquote>
-    </figure>
 
     <!-- THE PREDICTIONS -->
     <section class="mt-4">
       <p class="rp-section-label mb-1">The Projections</p>
 
       {# Girls Section #}
-      <h2 class="rp-section-title text-3xl sm:text-4xl mb-2">{{ year }} Girls — Projected Team Scores</h2>
+      <h2 class="rp-section-title text-3xl sm:text-4xl mb-2">{{ year }} Girls Projected Team Scores</h2>
       {% if girls_unavailable %}
         <div class="rp-callout p-6 rounded-r-xl mb-10">
           <p class="rp-body !mb-0">
@@ -219,7 +214,7 @@
       {% endif %}
 
       {# Boys Section #}
-      <h2 class="rp-section-title text-3xl sm:text-4xl mb-2">{{ year }} Boys — Projected Team Scores</h2>
+      <h2 class="rp-section-title text-3xl sm:text-4xl mb-2">{{ year }} Boys Projected Team Scores</h2>
       {% if boys_unavailable %}
         <div class="rp-callout p-6 rounded-r-xl mb-10">
           <p class="rp-body !mb-0">

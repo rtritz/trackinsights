@@ -19,6 +19,8 @@ document.addEventListener('DOMContentLoaded', function () {
   const resultsPanel = document.getElementById('nav-search-results');
   const queriesButton = document.getElementById('queries-toggle');
   const aboutButton = document.getElementById('about-toggle');
+  const eventsDropdown = document.querySelector('.events-dropdown');
+  const eventsPanel = eventsDropdown?.querySelector('.events-dropdown__panel');
   const navbarEnd = document.querySelector('.desktop-nav');
   const mobileNavToggle = document.getElementById('mobile-nav-toggle');
   const mobileNavOverlay = document.getElementById('mobile-nav-overlay');
@@ -28,16 +30,63 @@ document.addEventListener('DOMContentLoaded', function () {
   let isSearchOpen = false;
   let resultsPanelTimeoutId = null;
 
-  const isMobileViewport = () => window.matchMedia('(max-width: 767px)').matches;
+  const isMobileViewport = () => window.matchMedia('(max-width: 1023px)').matches;
   const isHomePage = () => window.location.pathname === HOME_URL;
   const scrollToAbout = () => {
     const aboutSection = document.getElementById('about');
     if (!aboutSection) return;
     aboutSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+  // From another page, About opens the homepage at the top and then glides
+  // down to the About section, so the visitor sees where they landed.
+  const goToAbout = () => {
+    if (isHomePage()) {
+      scrollToAbout();
+      return;
+    }
+    try {
+      sessionStorage.setItem('ti-scroll-about', '1');
+      sessionStorage.setItem('ti-skip-intro', '1');
+      window.location.href = HOME_URL;
+    } catch (error) {
+      window.location.href = HOME_URL + '#about';
+    }
+  };
+  try {
+    if (isHomePage() && sessionStorage.getItem('ti-scroll-about')) {
+      sessionStorage.removeItem('ti-scroll-about');
+      window.scrollTo(0, 0);
+      setTimeout(scrollToAbout, 700);
+    }
+  } catch (error) {
+    /* Without sessionStorage the #about fallback link does the job. */
+  }
   const redirectToSearchPage = () => {
     window.location.href = SEARCH_URL;
   };
+
+  const alignEventsPanel = () => {
+    if (!eventsDropdown?.open || !eventsPanel || !navbarEnd) return;
+    const panelWidth = eventsPanel.getBoundingClientRect().width;
+    const viewportWidth = document.documentElement.clientWidth;
+    const buttonLeft = eventsDropdown.getBoundingClientRect().left;
+    const left = Math.min(Math.max(buttonLeft, 16), Math.max(16, viewportWidth - panelWidth - 16));
+    eventsPanel.style.left = `${left - navbarEnd.getBoundingClientRect().left}px`;
+    eventsPanel.style.right = 'auto';
+  };
+
+  if (eventsDropdown) {
+    eventsDropdown.addEventListener('toggle', () => {
+      if (eventsDropdown.open) {
+        alignEventsPanel();
+      } else {
+        eventsDropdown.querySelectorAll('.events-dropdown__category[open]').forEach(category => {
+          category.open = false;
+        });
+      }
+    });
+    window.addEventListener('resize', alignEventsPanel);
+  }
 
   const openMobileMenu = () => {
     if (!mobileNavOverlay) return;
@@ -66,11 +115,7 @@ document.addEventListener('DOMContentLoaded', function () {
       link.addEventListener('click', function(e) {
         e.preventDefault();
         closeMobileMenu();
-        if (isHomePage()) {
-          scrollToAbout();
-        } else {
-          window.location.href = HOME_URL + '#about';
-        }
+        goToAbout();
       });
     } else {
       link.addEventListener('click', closeMobileMenu);
@@ -80,29 +125,37 @@ document.addEventListener('DOMContentLoaded', function () {
   if (aboutButton) {
     aboutButton.addEventListener('click', function(e) {
       e.preventDefault();
-      if (isHomePage()) {
-        scrollToAbout();
-      } else {
-        window.location.href = HOME_URL + '#about';
-      }
+      goToAbout();
     });
   }
 
   const adjustResultsPanelBounds = () => {
-    if (!resultsPanel || !searchPill || !aboutButton || !navbarEnd) return;
+    if (!resultsPanel || !searchPill || !navbarEnd) return;
 
     const searchRect = searchPill.getBoundingClientRect();
-    const aboutRect = aboutButton.getBoundingClientRect();
     const navbarRect = navbarEnd.getBoundingClientRect();
 
     const leftOffset = Math.max(0, searchRect.left - navbarRect.left);
-    const width = Math.max(aboutRect.right - searchRect.left, 280);
+    const width = searchRect.width;
 
     resultsPanel.style.setProperty('--results-left', `${leftOffset}px`);
     resultsPanel.style.setProperty('--results-width', `${width}px`);
   };
 
+  const updateExpandedSearchWidth = () => {
+    if (!searchPill || !isSearchOpen || isMobileViewport()) return;
+    const searchSlot = searchPill.parentElement;
+    const brand = document.querySelector('.site-nav-brand');
+    if (!searchSlot || !brand) return;
+
+    const slotRect = searchSlot.getBoundingClientRect();
+    const brandRect = brand.getBoundingClientRect();
+    const availableWidth = Math.max(0, slotRect.right - brandRect.right - 24);
+    searchPill.style.setProperty('--search-open-width', `${availableWidth}px`);
+  };
+
   const scheduleResultsPanelUpdate = () => {
+    updateExpandedSearchWidth();
     adjustResultsPanelBounds();
     requestAnimationFrame(adjustResultsPanelBounds);
 
@@ -146,6 +199,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!searchPill || !isSearchOpen) return;
     isSearchOpen = false;
     setExpanded(false);
+    searchPill.style.removeProperty('--search-open-width');
     if (resultsPanel) {
       resultsPanel.classList.remove('open');
     }

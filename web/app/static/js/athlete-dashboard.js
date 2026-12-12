@@ -96,167 +96,1047 @@ const shareStatus = document.getElementById('share-dashboard-status');
         shareButton.addEventListener('click', handleShareButtonClick);
     }
 
-    const prelimTooltipMessage = 'Prelim result only — no finals performance recorded.';
+    function initializeAthleteCard(athlete, allCards, problem) {
+        // Links point at the public site so they work away from this computer;
+        // a tunnel or the deployed site shares its own address.
+        const isLocalHost = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
+        const siteOrigin = isLocalHost ? 'https://www.trackinsights.org' : window.location.origin;
+        const dashboardUrl = `${siteOrigin}/athlete-dashboard/${athleteId}`;
+        const name = athlete.full_name || 'Athlete';
+        const status = document.getElementById('athlete-card-share-status');
+        const setStatus = message => { status.textContent = message; };
+        const section = document.getElementById('athlete-cards');
+        const detail = document.getElementById('athlete-card-detail');
+        const stack = document.getElementById('athlete-card-stack');
+        const position = document.getElementById('athlete-card-position');
+        const previousButton = document.getElementById('athlete-card-previous');
+        const nextButton = document.getElementById('athlete-card-next');
+        const archiveButton = document.getElementById('athlete-card-archive');
+        const photoButton = document.getElementById('athlete-card-photo');
+        const photoInput = document.getElementById('athlete-card-photo-input');
+        const photoNote = document.getElementById('athlete-card-photo-note');
+        const photoTools = document.getElementById('athlete-card-photo-tools');
+        const adjustButton = document.getElementById('athlete-card-photo-adjust');
+        const resetButton = document.getElementById('athlete-card-photo-reset');
+        const zoomWrap = document.getElementById('athlete-card-zoom-wrap');
+        const zoomInput = document.getElementById('athlete-card-zoom');
+        const styleGroup = document.getElementById('athlete-card-photo-styles');
+        const styleButtons = [...styleGroup.querySelectorAll('[data-style]')];
+        const designButtons = [...document.querySelectorAll('.athlete-card-design')];
+        const imageButtons = ['athlete-card-instagram', 'athlete-card-snapchat', 'athlete-card-download']
+            .map(id => document.getElementById(id));
+        const isMobile = Boolean(navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+            || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+        const downloadButton = document.getElementById('athlete-card-download');
+        if (isMobile) {
+            downloadButton.classList.add('athlete-card-mobile');
+            downloadButton.querySelector('span').textContent = 'Add to Photos';
+        }
+        // The server paints each card once per design; the browser keeps the PNGs.
+        const cardImages = new Map();
+        const designs = designButtons.map(button => button.dataset.design);
+        const PHOTO_DESIGN = 'E';
+        let design = 'E';
+        let selectedCard = 0;
+        let sharingImage = false;
+        let photo = null;
+        let photoVersion = 0;
+        let adjusting = false;
+        let photoSharpness = 'sharp';
 
-    function createStageCell(stageData) {
-        const td = document.createElement('td');
-        td.className = 'text-xs sm:text-sm lg:text-base leading-relaxed overflow-visible';
+        // Only the latest season and the PR cards show at first; older seasons
+        // wait in the archive.
+        const seasonYears = allCards.filter(card => card.kind !== 'pr').map(card => card.year);
+        const latestYear = seasonYears.length ? Math.max(...seasonYears) : null;
+        const currentCards = allCards.filter(card => card.kind === 'pr' || card.year === latestYear);
+        const archivedCount = allCards.length - currentCards.length;
+        let showArchive = false;
+        let cards = currentCards;
 
-        if (!stageData) {
-            td.textContent = '–';
-            td.classList.add('text-gray-400');
-            return td;
+        const titleCase = value => String(value || '').toLowerCase()
+            .replace(/(^|[\s'\-(])([a-z])/g, (match, lead, letter) => lead + letter.toUpperCase());
+        const displayFirst = titleCase(athlete.first) || titleCase(name);
+        document.getElementById('athlete-card-caption').textContent =
+            `Share ${displayFirst}'s athlete cards.`;
+
+        function cardLink(card) {
+            if (!card) return `${dashboardUrl}#athlete-cards`;
+            return `${dashboardUrl}?card=${encodeURIComponent(card.card_id)}&design=${design}#athlete-cards`;
         }
 
-        const createPrelimMarker = () => {
-            const tooltip = document.createElement('span');
-            tooltip.className = 'tooltip tooltip-bottom tooltip-error ml-1 align-middle overflow-visible';
-            tooltip.dataset.tip = prelimTooltipMessage;
+        document.getElementById('athlete-card-copy').addEventListener('click', async () => {
+            const link = cardLink(cards[selectedCard]);
+            const copied = await copyTextToClipboard(link);
+            setStatus(copied ? 'Link copied. It opens this card on the athlete page.' : `Copy this link: ${link}`);
+        });
 
-            const marker = document.createElement('span');
-            marker.textContent = '(P)';
-            marker.className = 'text-[10px] sm:text-xs font-semibold text-primary cursor-pointer';
-            marker.setAttribute('role', 'note');
-            marker.tabIndex = 0;
+        function updateImageButtons() {
+            const image = cards.length ? cardImages.get(imageKey(selectedCard)) : null;
+            imageButtons.forEach(button => {
+                const needsImage = button.id === 'athlete-card-download';
+                button.disabled = !cards.length || sharingImage || (needsImage && !image?.blob);
+            });
+        }
 
-            tooltip.appendChild(marker);
-            return tooltip;
+        if (problem || !allCards.length) {
+            const emptyMessage = problem
+                ? 'Athlete cards cannot be drawn on this server yet: ' + problem
+                : 'No postseason cards yet. Place at a sectional, regional, or state meet to earn one.';
+            const empty = document.createElement('div');
+            empty.className = 'athlete-card-empty';
+            empty.textContent = emptyMessage;
+            stack.replaceChildren(empty);
+            position.textContent = '0 / 0';
+            previousButton.disabled = true;
+            nextButton.disabled = true;
+            designButtons.forEach(button => { button.disabled = true; });
+            photoButton.disabled = true;
+            detail.textContent = '';
+            cards = [];
+            updateImageButtons();
+            return;
+        }
+
+        function cardLabel(card) {
+            const second = card.acc2 ? `, ${card.acc2}` : '';
+            return `${card.year} ${card.meet_type} ${card.event}: ${card.acc1}${second}`;
+        }
+
+        function cardDetail(card) {
+            const second = card.acc2 ? ` · ${card.acc2}` : '';
+            const meet = card.kind === 'pr'
+                ? `${card.event} · ${card.result}`
+                : `${card.year} ${card.meet_type} · ${card.event} · ${card.result}`;
+            return `<strong>${escapeHtml(card.acc1)}${escapeHtml(second)}</strong>${escapeHtml(meet)}`;
+        }
+
+        const usesPhoto = () => Boolean(photo) && design === PHOTO_DESIGN;
+
+        function imageKey(index) {
+            const photoTag = usesPhoto() ? `photo${photoVersion}` : 'plain';
+            return `${cards[index].card_id}-${design}-${photoTag}`;
+        }
+
+        // The card HTML is 1080px wide; scale it down to whatever width the deck has.
+        function scaleFaces() {
+            const width = stack.getBoundingClientRect().width;
+            if (width > 0) stack.style.setProperty('--athlete-card-scale', (width - 6) / 1080);
+        }
+        if (typeof ResizeObserver === 'function') {
+            new ResizeObserver(scaleFaces).observe(stack);
+        } else {
+            window.addEventListener('resize', scaleFaces);
+        }
+
+        let suppressClickUntil = 0;
+        let cardButtons = [];
+
+        function buildDeck(selectId) {
+            stack.replaceChildren();
+            cardButtons = cards.map((card, index) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'athlete-card-option';
+                button.setAttribute('aria-label', cardLabel(card));
+                const face = document.createElement('span');
+                face.className = 'athlete-card-face';
+                face.setAttribute('aria-hidden', 'true');
+                const frame = document.createElement('iframe');
+                frame.src = card.html_url[design];
+                frame.title = cardLabel(card);
+                frame.loading = 'lazy';
+                frame.tabIndex = -1;
+                frame.setAttribute('scrolling', 'no');
+                face.appendChild(frame);
+                button.appendChild(face);
+                button.addEventListener('click', () => {
+                    if (adjusting || Date.now() < suppressClickUntil) return;
+                    // Only the top card can be clicked to step forward.
+                    if (index !== selectedCard || cards.length < 2) return;
+                    selectCard((selectedCard + 1) % cards.length);
+                });
+                button.addEventListener('keydown', event => {
+                    let next;
+                    if (event.key === 'ArrowRight') next = (selectedCard + 1) % cards.length;
+                    if (event.key === 'ArrowLeft') next = (selectedCard - 1 + cards.length) % cards.length;
+                    if (event.key === 'Home') next = 0;
+                    if (event.key === 'End') next = cards.length - 1;
+                    if (next === undefined) return;
+                    event.preventDefault();
+                    selectCard(next);
+                    cardButtons[next].focus();
+                });
+                stack.appendChild(button);
+                return button;
+            });
+            scaleFaces();
+            const single = cards.length < 2;
+            previousButton.disabled = single;
+            nextButton.disabled = single;
+            const found = cards.findIndex(card => card.card_id === selectId);
+            selectCard(found >= 0 ? found : 0);
+        }
+
+        function updateArchiveButton() {
+            archiveButton.hidden = archivedCount === 0;
+            archiveButton.setAttribute('aria-pressed', String(showArchive));
+            archiveButton.textContent = showArchive ? 'Hide archive' : `Archive (${archivedCount})`;
+            archiveButton.setAttribute('aria-label', showArchive
+                ? 'Hide cards from older seasons'
+                : `Show ${archivedCount} card${archivedCount === 1 ? '' : 's'} from older seasons`);
+        }
+
+        function setArchive(show, selectId) {
+            showArchive = show;
+            cards = show ? allCards : currentCards;
+            updateArchiveButton();
+            buildDeck(selectId);
+        }
+        archiveButton.addEventListener('click', () => {
+            const keep = cards[selectedCard]?.card_id;
+            setArchive(!showArchive, keep);
+            setStatus(showArchive ? 'Showing every season.' : 'Showing the latest season and PRs.');
+        });
+
+        // The card as a transparent layer of type and logos, drawn over the photo.
+        const photoLayers = new Map();
+        function loadPhotoLayer(card) {
+            if (!photoLayers.has(card.card_id)) {
+                const pending = fetch(card.photo_url).then(response => {
+                    if (!response.ok) throw new Error(`Card layer request failed (${response.status}).`);
+                    return response.blob();
+                }).then(async blob => {
+                    const objectUrl = URL.createObjectURL(blob);
+                    try {
+                        return await loadImage(objectUrl);
+                    } finally {
+                        URL.revokeObjectURL(objectUrl);
+                    }
+                });
+                pending.catch(() => photoLayers.delete(card.card_id));
+                photoLayers.set(card.card_id, pending);
+            }
+            return photoLayers.get(card.card_id);
+        }
+
+        let previewFrame = 0;
+        function showPhotoPreview() {
+            cancelAnimationFrame(previewFrame);
+            previewFrame = requestAnimationFrame(drawPhotoPreview);
+        }
+
+        async function drawPhotoPreview() {
+            const card = cards[selectedCard];
+            cardButtons.forEach((button, index) => {
+                if (index === selectedCard && usesPhoto()) return;
+                button.querySelector('.athlete-card-photo-preview')?.remove();
+            });
+            if (!card || !usesPhoto()) return;
+            let layer;
+            try {
+                layer = await loadPhotoLayer(card);
+            } catch (error) {
+                console.warn('Photo layer unavailable', error);
+                setStatus('The photo card could not be drawn right now. Try again in a moment.');
+                return;
+            }
+            if (!usesPhoto() || cards[selectedCard] !== card) return;
+            const face = cardButtons[selectedCard].querySelector('.athlete-card-face');
+            let preview = face.querySelector('.athlete-card-photo-preview');
+            if (!preview) {
+                preview = document.createElement('canvas');
+                preview.className = 'athlete-card-photo-preview';
+                preview.width = 540;
+                preview.height = 675;
+                face.appendChild(preview);
+            }
+            const result = window.CardPhoto.render(photo.image, layer, photo.plan, photo.adjust, 0.5, photo.style);
+            preview.getContext('2d').drawImage(result.canvas, 0, 0, preview.width, preview.height);
+            photoSharpness = result.sharpness;
+            updatePhotoButton();
+        }
+
+        function selectCard(index) {
+            selectedCard = index;
+            cardButtons.forEach((button, cardIndex) => {
+                const depth = (cardIndex - index + cards.length) % cards.length;
+                // Only the top few cards fan out; the rest wait behind them so a
+                // long season does not push the deck across the page.
+                button.style.setProperty('--stack-index', Math.min(depth, 3));
+                button.classList.toggle('athlete-card-option-deep', depth > 3);
+                button.setAttribute('aria-pressed', String(cardIndex === index));
+            });
+            position.textContent = `${index + 1} / ${cards.length}`;
+            detail.innerHTML = cardDetail(cards[index]);
+            prepareCardImage(index).then(showPhotoPreview);
+            showPhotoPreview();
+            // Warm the neighbours so the next step is instant.
+            if (cards.length > 1) {
+                prepareCardImage((index + 1) % cards.length);
+                prepareCardImage((index - 1 + cards.length) % cards.length);
+            }
+            updateImageButtons();
+        }
+
+        function setDesign(next) {
+            if (next === design || !designs.includes(next)) return;
+            design = next;
+            if (design !== PHOTO_DESIGN) adjusting = false;
+            designButtons.forEach(button => {
+                button.setAttribute('aria-pressed', String(button.dataset.design === design));
+            });
+            cardButtons.forEach((button, index) => {
+                button.querySelector('iframe').src = cards[index].html_url[design];
+            });
+            prepareCardImage(selectedCard).then(showPhotoPreview);
+            showPhotoPreview();
+            updatePhotoButton();
+            updateImageButtons();
+        }
+        designButtons.forEach(button => {
+            button.addEventListener('click', () => setDesign(button.dataset.design));
+        });
+
+        const stepCard = delta => {
+            if (cards.length < 2) return;
+            selectCard((selectedCard + delta + cards.length) % cards.length);
+        };
+        previousButton.addEventListener('click', () => stepCard(-1));
+        nextButton.addEventListener('click', () => stepCard(1));
+
+        // Swipe through the deck on touch screens and with a mouse drag.
+        let dragStartX = null;
+        let dragPointer = null;
+        // In adjust mode one finger (or the mouse) moves the photo and two
+        // fingers pinch to zoom it; outside adjust mode a drag swipes the deck.
+        const photoPointers = new Map();
+        let photoDrag = null;
+        let photoPinch = null;
+        const cardShare = (clientX, clientY) => {
+            const box = stack.getBoundingClientRect();
+            return {x: (clientX - box.left) / box.width, y: (clientY - box.top) / box.height, box};
+        };
+        function clearPhotoGesture() {
+            photoPointers.forEach((point, pointerId) => {
+                if (stack.hasPointerCapture(pointerId)) stack.releasePointerCapture(pointerId);
+            });
+            photoPointers.clear();
+            photoDrag = null;
+            photoPinch = null;
+        }
+        function startPhotoGesture() {
+            const points = [...photoPointers.values()];
+            photoDrag = null;
+            photoPinch = null;
+            if (points.length === 1) {
+                photoDrag = {x: points[0].x, y: points[0].y, adjust: photo.adjust};
+            } else if (points.length >= 2) {
+                const [first, second] = points;
+                photoPinch = {
+                    distance: Math.hypot(second.x - first.x, second.y - first.y) || 1,
+                    midX: (first.x + second.x) / 2,
+                    midY: (first.y + second.y) / 2,
+                    adjust: photo.adjust,
+                };
+            }
+        }
+        stack.addEventListener('pointerdown', event => {
+            if (event.button !== undefined && event.button !== 0) return;
+            if (adjusting && usesPhoto()) {
+                photoPointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+                stack.setPointerCapture(event.pointerId);
+                startPhotoGesture();
+                event.preventDefault();
+                return;
+            }
+            if (cards.length < 2) return;
+            dragStartX = event.clientX;
+            dragPointer = event.pointerId;
+            stack.classList.add('athlete-card-stack-dragging');
+        });
+        stack.addEventListener('pointermove', event => {
+            if (!adjusting || !photoPointers.has(event.pointerId)) return;
+            photoPointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+            const points = [...photoPointers.values()];
+            if (photoPinch && points.length >= 2) {
+                const [first, second] = points;
+                const distance = Math.hypot(second.x - first.x, second.y - first.y) || 1;
+                const middle = cardShare((first.x + second.x) / 2, (first.y + second.y) / 2);
+                const start = cardShare(photoPinch.midX, photoPinch.midY);
+                const zoomed = window.CardPhoto.zoomAt(photo.plan, photoPinch.adjust,
+                    photoPinch.adjust.zoom * distance / photoPinch.distance, start.x, start.y);
+                photo.adjust = window.CardPhoto.nudge(photo.plan, zoomed, middle.x - start.x, middle.y - start.y);
+            } else if (photoDrag) {
+                const box = stack.getBoundingClientRect();
+                photo.adjust = window.CardPhoto.nudge(photo.plan, photoDrag.adjust,
+                    (event.clientX - photoDrag.x) / box.width, (event.clientY - photoDrag.y) / box.height);
+            } else {
+                return;
+            }
+            zoomInput.value = String(photo.adjust.zoom);
+            showPhotoPreview();
+        });
+        const endPhotoDrag = event => {
+            if (!adjusting) clearPhotoGesture();
+            if (!photoPointers.has(event.pointerId)) return false;
+            photoPointers.delete(event.pointerId);
+            if (photoPointers.size) {
+                // One finger lifted from a pinch: carry on moving with the other.
+                startPhotoGesture();
+                return true;
+            }
+            photoDrag = null;
+            photoPinch = null;
+            commitPhotoChange();
+            return true;
+        };
+        const endDrag = event => {
+            if (endPhotoDrag(event)) return;
+            if (dragStartX === null || event.pointerId !== dragPointer) return;
+            const distance = event.clientX - dragStartX;
+            dragStartX = null;
+            dragPointer = null;
+            stack.classList.remove('athlete-card-stack-dragging');
+            if (Math.abs(distance) < 40) return;
+            event.preventDefault();
+            stepCard(distance < 0 ? 1 : -1);
+            // A swipe must not also count as a tap on the card underneath.
+            suppressClickUntil = Date.now() + 350;
+        };
+        stack.addEventListener('pointerup', endDrag);
+        stack.addEventListener('pointercancel', event => {
+            endPhotoDrag(event);
+            dragStartX = null;
+            dragPointer = null;
+            stack.classList.remove('athlete-card-stack-dragging');
+        });
+
+        // A horizontal wheel or trackpad swipe steps too, one card per gesture.
+        let wheelBusyUntil = 0;
+        // In adjust mode the wheel or a trackpad pinch zooms the photo.
+        let wheelCommit = 0;
+        stack.addEventListener('wheel', event => {
+            if (!adjusting || !usesPhoto()) return;
+            event.preventDefault();
+            const point = cardShare(event.clientX, event.clientY);
+            const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002));
+            photo.adjust = window.CardPhoto.zoomAt(photo.plan, photo.adjust, photo.adjust.zoom * factor, point.x, point.y);
+            zoomInput.value = String(photo.adjust.zoom);
+            showPhotoPreview();
+            clearTimeout(wheelCommit);
+            wheelCommit = setTimeout(commitPhotoChange, 250);
+        }, {passive: false});
+
+        // Keyboard: arrows move the photo (Shift for bigger steps), + and - zoom.
+        stack.addEventListener('keydown', event => {
+            if (!adjusting || !usesPhoto()) return;
+            const step = event.shiftKey ? 0.1 : 0.02;
+            const moves = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]};
+            if (moves[event.key]) {
+                photo.adjust = window.CardPhoto.nudge(photo.plan, photo.adjust, ...moves[event.key]);
+            } else if (event.key === '+' || event.key === '=') {
+                photo.adjust = window.CardPhoto.zoomAt(photo.plan, photo.adjust, photo.adjust.zoom * 1.1);
+            } else if (event.key === '-' || event.key === '_') {
+                photo.adjust = window.CardPhoto.zoomAt(photo.plan, photo.adjust, photo.adjust.zoom / 1.1);
+            } else if (event.key === 'Escape' || event.key === 'Enter') {
+                setAdjusting(false);
+            } else {
+                return;
+            }
+            event.preventDefault();
+            zoomInput.value = String(photo.adjust.zoom);
+            showPhotoPreview();
+            clearTimeout(wheelCommit);
+            wheelCommit = setTimeout(commitPhotoChange, 250);
+        });
+
+        stack.addEventListener('wheel', event => {
+            if (adjusting || cards.length < 2) return;
+            if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || Math.abs(event.deltaX) < 12) return;
+            event.preventDefault();
+            const now = Date.now();
+            if (now < wheelBusyUntil) return;
+            wheelBusyUntil = now + 450;
+            stepCard(event.deltaX > 0 ? 1 : -1);
+        }, {passive: false});
+
+        const loadImage = src => new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image);
+            image.onerror = () => reject(new Error('Image could not be read.'));
+            image.src = src;
+        });
+
+        // The photo never leaves the browser: card-photo.js crops it, evens out
+        // its exposure and darkens it behind the type, then the card's own
+        // transparent layer goes on top. The server never receives the photo.
+        async function renderPhotoCard(card) {
+            const layer = await loadPhotoLayer(card);
+            const result = window.CardPhoto.render(photo.image, layer, photo.plan, photo.adjust, 1, photo.style);
+            return new Promise((resolve, reject) => {
+                result.canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('Photo card could not be made.'))), 'image/png');
+            });
+        }
+
+        function prepareCardImage(index) {
+            const key = imageKey(index);
+            const thisDesign = design;
+            const withPhoto = usesPhoto();
+            let image = cardImages.get(key);
+            if (image) return image.pending;
+            image = {blob: null, file: null, pending: null};
+            cardImages.set(key, image);
+            const card = cards[index];
+            const filename = withPhoto
+                ? card.download_name[thisDesign].replace(/\.png$/, '-photo.png')
+                : card.download_name[thisDesign];
+            // Fetch before a tap: awaiting the download inside the click handler
+            // can lose the transient activation required by iOS Safari's share sheet.
+            const source = withPhoto
+                ? renderPhotoCard(card)
+                : fetch(card.png_url[thisDesign]).then(response => {
+                    if (!response.ok) throw new Error(`Card image request failed (${response.status}).`);
+                    return response.blob();
+                });
+            image.pending = source.then(blob => {
+                image.blob = blob;
+                image.file = typeof File === 'function' ? new File([blob], filename, {type: 'image/png'}) : null;
+            }).catch(error => {
+                console.warn('Card image unavailable:', error);
+                cardImages.delete(key);
+                if (cards[selectedCard] === card && design === thisDesign) {
+                    setStatus('The card image is not available right now. Try again in a moment.');
+                }
+            }).finally(updateImageButtons);
+            return image.pending;
+        }
+
+        function forgetPhotoImages() {
+            cardImages.forEach((image, key) => {
+                if (key.includes('-photo')) cardImages.delete(key);
+            });
+        }
+
+        // A finished drag, zoom or reset makes the full-size card again.
+        function commitPhotoChange() {
+            photoVersion += 1;
+            forgetPhotoImages();
+            prepareCardImage(selectedCard);
+            showPhotoPreview();
+            updateImageButtons();
+        }
+
+        function updatePhotoButton() {
+            photoButton.textContent = photo ? 'Remove photo' : 'Add your photo';
+            photoButton.setAttribute('aria-pressed', String(Boolean(photo)));
+            photoTools.hidden = !photo || design !== PHOTO_DESIGN;
+            styleGroup.hidden = photoTools.hidden;
+            styleButtons.forEach(button => {
+                button.setAttribute('aria-pressed', String(Boolean(photo) && button.dataset.style === photo.style));
+            });
+            adjustButton.textContent = adjusting ? 'Done' : 'Move & zoom';
+            adjustButton.setAttribute('aria-pressed', String(adjusting));
+            zoomWrap.hidden = !adjusting;
+            stack.classList.toggle('athlete-card-stack-adjusting', adjusting && usesPhoto());
+            photoNote.hidden = !photo;
+            if (!photo) return;
+            if (design !== PHOTO_DESIGN) {
+                photoNote.textContent = 'Photos show on the Blackout design. Switch back to Blackout to use it.';
+                return;
+            }
+            const parts = [];
+            if (adjusting) parts.push('Drag to move your photo. Pinch, scroll or use the slider to zoom.');
+            if (photoSharpness === 'blurry') parts.push('This photo is small, so the card may look blurry. A bigger photo will look sharper.');
+            else if (photo.plan.outOfFocus) parts.push('This photo looks out of focus. A sharper shot will look better on the card.');
+            else if (photoSharpness === 'soft') parts.push('Zoomed in this far, the photo looks a little soft.');
+            parts.push('Your photo stays on this device. It is never uploaded.');
+            photoNote.textContent = parts.join(' ');
+        }
+
+        function setAdjusting(next) {
+            adjusting = next && usesPhoto();
+            if (adjusting) {
+                stack.tabIndex = 0;
+                stack.setAttribute('aria-label', 'Photo position. Arrow keys move it, plus and minus zoom, Enter when done.');
+                stack.focus({preventScroll: true});
+            } else {
+                stack.removeAttribute('tabindex');
+                stack.removeAttribute('aria-label');
+                clearPhotoGesture();
+            }
+            zoomInput.value = String(photo ? photo.adjust.zoom : 1);
+            updatePhotoButton();
+        }
+
+        adjustButton.addEventListener('click', () => {
+            setAdjusting(!adjusting);
+            setStatus(adjusting ? 'Drag to move your photo. Pinch, scroll or use the slider to zoom.' : 'Photo placed.');
+        });
+
+        zoomInput.addEventListener('input', () => {
+            if (!photo) return;
+            photo.adjust = window.CardPhoto.zoomAt(photo.plan, photo.adjust, Number(zoomInput.value));
+            showPhotoPreview();
+        });
+        zoomInput.addEventListener('change', () => {
+            if (photo) commitPhotoChange();
+        });
+
+        const styleNames = {color: 'Color', bw: 'Black and white', team: 'School color'};
+        styleButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                if (!photo || photo.style === button.dataset.style) return;
+                photo.style = button.dataset.style;
+                commitPhotoChange();
+                updatePhotoButton();
+                setStatus(`${styleNames[photo.style]} photo.`);
+            });
+        });
+
+        resetButton.addEventListener('click', () => {
+            if (!photo) return;
+            photo.adjust = window.CardPhoto.newAdjust();
+            zoomInput.value = '1';
+            commitPhotoChange();
+            setStatus('Photo back to the automatic placement.');
+        });
+
+        photoButton.addEventListener('click', () => {
+            if (!photo) {
+                photoInput.click();
+                return;
+            }
+            photo = null;
+            forgetPhotoImages();
+            setAdjusting(false);
+            prepareCardImage(selectedCard);
+            showPhotoPreview();
+            updateImageButtons();
+            setStatus('Photo removed.');
+        });
+
+
+        photoInput.addEventListener('change', async () => {
+            const file = photoInput.files && photoInput.files[0];
+            photoInput.value = '';
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                setStatus('Choose a photo file, like a JPG or PNG.');
+                return;
+            }
+            if (!window.CardPhoto) {
+                setStatus('The photo tool did not load. Refresh the page and try again.');
+                return;
+            }
+            const objectUrl = URL.createObjectURL(file);
+            setStatus('Finding you in the photo...');
+            try {
+                const image = await loadImage(objectUrl);
+                const plan = await window.CardPhoto.analyze(image);
+                forgetPhotoImages();
+                photo = {image, plan, adjust: window.CardPhoto.newAdjust(), style: 'color'};
+                photoVersion += 1;
+                setDesign(PHOTO_DESIGN);
+                await prepareCardImage(selectedCard);
+                setAdjusting(true);
+                showPhotoPreview();
+                updateImageButtons();
+                setStatus('Photo added. Drag to move it, pinch or scroll to zoom, then tap Done.');
+            } catch (error) {
+                console.warn('Photo could not be used', error);
+                setStatus('That photo could not be opened. Try a JPG or PNG.');
+            } finally {
+                URL.revokeObjectURL(objectUrl);
+            }
+        });
+
+        // A copied link opens this page at the card it was copied from.
+        const linkParams = new URLSearchParams(window.location.search);
+        const linkedId = linkParams.get('card');
+        const linkedDesign = (linkParams.get('design') || '').toUpperCase();
+        if (designs.includes(linkedDesign)) {
+            design = linkedDesign;
+        }
+        designButtons.forEach(button => {
+            button.setAttribute('aria-pressed', String(button.dataset.design === design));
+        });
+        updatePhotoButton();
+        const linkedArchived = linkedId && !currentCards.some(card => card.card_id === linkedId)
+            && allCards.some(card => card.card_id === linkedId);
+        setArchive(Boolean(linkedArchived), linkedId);
+        if (linkedId || window.location.hash === '#athlete-cards') {
+            // The sections above fill in as their data arrives, so wait a beat
+            // before scrolling or the card lands off screen.
+            setTimeout(() => {
+                const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                section.scrollIntoView({behavior: calm ? 'auto' : 'smooth', block: 'center'});
+            }, 200);
+        }
+
+        function downloadCardImage(image, filename) {
+            const objectUrl = URL.createObjectURL(image.blob);
+            const link = document.createElement('a');
+            link.href = objectUrl;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            // Give mobile browsers time to start reading the download.
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+        }
+
+        // Snapchat's Creative Kit is the fallback when a phone browser cannot
+        // hand files to the share sheet: it deep links into Snapchat with the
+        // share page attached (card as sticker, athlete link).
+        const SNAP_SDK_ID = 'snapkit-creative-kit-sdk';
+        if (!document.getElementById(SNAP_SDK_ID)) {
+            const first = document.getElementsByTagName('script')[0];
+            const script = document.createElement('script');
+            script.id = SNAP_SDK_ID;
+            script.src = 'https://sdk.snapkit.com/js/v1/create.js';
+            script.async = true;
+            first.parentNode.insertBefore(script, first);
+        }
+        const snapAnchor = document.getElementById('snapchat-share-anchor');
+        const snapButtons = new Map();
+        function snapKitButton(url) {
+            if (snapButtons.has(url)) return snapButtons.get(url);
+            const kit = window.snap && window.snap.creativekit;
+            const init = kit && (kit.initalizeShareButtons || kit.initializeShareButtons);
+            if (typeof init !== 'function') return null;
+            const node = document.createElement('div');
+            node.className = 'snapchat-share-button';
+            node.setAttribute('data-share-url', url);
+            snapAnchor.appendChild(node);
+            init([node]);
+            snapButtons.set(url, node);
+            return node;
+        }
+        window.snapKitInit = () => {};
+
+        // Desktop hand-off: a QR code straight to this card's one-tap share page.
+        const handoff = document.getElementById('athlete-card-handoff');
+        const handoffQr = document.getElementById('athlete-card-handoff-qr');
+        const handoffLink = document.getElementById('athlete-card-handoff-link');
+        const handoffText = document.getElementById('athlete-card-handoff-text');
+        function showHandoff(platform, url) {
+            const tap = platform === 'Instagram' ? 'Add to Instagram Story' : 'Send to Snapchat';
+            handoffText.textContent = `${platform} stories can only be posted from the app. Scan this with your phone's camera, then tap "${tap}".`;
+            handoffLink.href = url;
+            try {
+                const code = qrcode(0, 'M');
+                code.addData(url);
+                code.make();
+                handoffQr.innerHTML = code.createSvgTag({cellSize: 4, margin: 8, scalable: true});
+            } catch (error) {
+                console.warn('QR code failed', error);
+                handoffQr.textContent = url;
+            }
+            if (typeof handoff.showModal === 'function') handoff.showModal();
+            else window.open(url, '_blank', 'noopener');
+        }
+
+        const shareToApp = async platform => {
+            const card = cards[selectedCard];
+            const shareUrl = card.share_url[design];
+            if (sharingImage) return;
+            sharingImage = true;
+            updateImageButtons();
+            try {
+                let image = cardImages.get(imageKey(selectedCard));
+                if (isMobile && !image?.file) {
+                    // The image is usually prefetched; if a tap beats it, wait
+                    // for it rather than bouncing to another page. The share
+                    // sheet still opens inside the browser's activation window.
+                    setStatus('Getting the card ready...');
+                    await prepareCardImage(selectedCard);
+                    image = cardImages.get(imageKey(selectedCard));
+                }
+                const canShareFile = Boolean(isMobile && image?.file && navigator.share && navigator.canShare
+                    && navigator.canShare({files: [image.file]}));
+                if (canShareFile) {
+                    // The share sheet hands the image straight to the app; the
+                    // story composer is the next tap. Snapchat and Instagram both
+                    // take images this way on iPhone and Android.
+                    await navigator.share({files: [image.file], title: `${name} - Track Insights`});
+                    setStatus(`Pick ${platform} in the sheet, then ${platform === 'Instagram' ? 'Your Story' : 'Story'} to post it.`);
+                    return;
+                }
+                if (isMobile && platform === 'Snapchat' && !usesPhoto()) {
+                    const kitButton = /^https:/.test(shareUrl) ? snapKitButton(shareUrl) : null;
+                    if (kitButton) {
+                        // Snap's handler lives on its own button inside this node.
+                        const target = kitButton.querySelector('button, a, [role="button"]') || kitButton;
+                        target.click();
+                        setStatus('Opening Snapchat with your card.');
+                        return;
+                    }
+                }
+                if (isMobile) {
+                    window.location.href = shareUrl;
+                    return;
+                }
+                if (usesPhoto()) {
+                    setStatus(`Your photo stays on this computer, so download the card and post it to ${platform} from your phone.`);
+                    return;
+                }
+                showHandoff(platform, shareUrl);
+                setStatus(`Scan the code with your phone to post the card to ${platform}.`);
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    setStatus('Sharing canceled.');
+                    return;
+                }
+                console.warn('Share failed', error);
+                setStatus(error.name === 'NotAllowedError'
+                    ? `Tap ${platform} again to open the share sheet.`
+                    : `Unable to hand the card to ${platform}. Use Download and share it from your photos.`);
+            } finally {
+                sharingImage = false;
+                updateImageButtons();
+            }
+        };
+        document.getElementById('athlete-card-instagram').addEventListener('click', () => shareToApp('Instagram'));
+        document.getElementById('athlete-card-snapchat').addEventListener('click', () => shareToApp('Snapchat'));
+
+        function showPhotoSave(image) {
+            const objectUrl = URL.createObjectURL(image.blob);
+            const dialog = document.createElement('dialog');
+            dialog.className = 'athlete-photo-save';
+            dialog.setAttribute('aria-labelledby', 'athlete-photo-save-title');
+            dialog.innerHTML = '<form method="dialog"><h2 id="athlete-photo-save-title">Add to Photos</h2>'
+                + '<p>Touch and hold the card, then choose Save Image, Save to Photos, or Download image. The option depends on your browser.</p>'
+                + '<button class="btn btn-primary" type="submit">Done</button></form>';
+            const preview = document.createElement('img');
+            preview.src = objectUrl;
+            preview.alt = cardLabel(cards[selectedCard]);
+            dialog.appendChild(preview);
+            dialog.addEventListener('close', () => {
+                URL.revokeObjectURL(objectUrl);
+                dialog.remove();
+            }, {once: true});
+            document.body.appendChild(dialog);
+            dialog.showModal();
+            setStatus('Touch and hold the full-size card to save it to your photos.');
+        }
+
+        const saveToPhotos = image => {
+            // The share sheet is the only road from a web page into the photo
+            // library; a download link always lands in Files. It must be called
+            // straight from the tap, with no await before it.
+            const canShareFile = Boolean(isMobile && image?.file && navigator.share && navigator.canShare
+                && navigator.canShare({files: [image.file]}));
+            if (!canShareFile) return false;
+            navigator.share({files: [image.file], title: `${name} - Track Insights`}).catch(error => {
+                if (error.name === 'AbortError') { setStatus('Saving canceled.'); return; }
+                console.warn('Share sheet failed', error);
+                showPhotoSave(image);
+            });
+            setStatus('Tap Save Image in the sheet to add the card to your Photos.');
+            return true;
         };
 
-        const textValue = stageData.text || '–';
-        const isPrelimOnly = stageData.result_type === 'Prelim';
-        if (stageData.has_detail && stageData.meet_id && stageData.event) {
-            const encodedEvent = encodeURIComponent(stageData.event);
-            let detailUrl = `/athlete-dashboard/${athleteId}/result/${stageData.meet_id}/${encodedEvent}`;
-            if (stageData.result_type) {
-                detailUrl += `?result_type=${encodeURIComponent(stageData.result_type)}`;
+        downloadButton.addEventListener('click', () => {
+            const image = cardImages.get(imageKey(selectedCard));
+            if (!image?.blob) return;
+            if (saveToPhotos(image)) return;
+            if (isMobile) { showPhotoSave(image); return; }
+            try {
+                downloadCardImage(image, image.file?.name || cards[selectedCard].download_name[design]);
+                setStatus('Athlete card downloaded.');
+            } catch {
+                setStatus('Unable to download the card. Please try again.');
             }
-
-            const link = document.createElement('a');
-            link.href = detailUrl;
-            link.textContent = textValue;
-            link.className = 'text-primary font-semibold underline decoration-solid underline-offset-2 hover:text-primary/80';
-            link.title = `See ranking breakdown for ${stageData.meet_type || 'this result'}`;
-            td.appendChild(link);
-            if (isPrelimOnly) {
-                td.appendChild(createPrelimMarker());
-            }
-        } else {
-            if (isPrelimOnly) {
-                td.appendChild(document.createTextNode(textValue + ' '));
-                td.appendChild(createPrelimMarker());
-            } else {
-                td.textContent = textValue;
-            }
-        }
-
-        return td;
+        });
     }
 
     const stageConfigs = {
-        sectional: {
-            title: 'Sectional Spotlight',
-            accent: 'text-rose-700',
-            encouragements: [
-                'A finals appearance is within reach. Keep pushing!',
-                'Your next PR will land you in the sectional finals.',
-                'Stay focused and keep training hard!'
-            ],
-        },
-        regional: {
-            title: 'Regional Rise',
-            accent: 'text-rose-700',
-            encouragements: [
-                'Regional history gets written by grinders like you.',
-                'You’re one race away from owning the regional stage.',
-                'Stay patient; the regional badge is saving you a spot.',
-            ],
-        },
-        state: {
-            title: 'State Legends',
-            accent: 'text-rose-700',
-            encouragements: [
-                'State is calling. Answer with your next PR.',
-                'Can\'t wait to see you on the big stage.',
-                'The state heat sheets have room for your name. Keep pushing.',
-            ],
-        },
+        sectional: {title: 'Sectionals'},
+        regional: {title: 'Regionals'},
+        state: {title: 'State'},
     };
 
-    const fallbackEncouragement = 'Keep grinding—your next milestone is closer than you think.';
+    const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[character]);
 
-    function getStageEncouragement(stageKey) {
-        if (stageKey === 'state' && Math.random() < 0.01) {
-            return 'John Pork wants you here...!';
-        }
-
-        const options = stageConfigs[stageKey]?.encouragements;
-        if (Array.isArray(options) && options.length > 0) {
-            const randomIndex = Math.floor(Math.random() * options.length);
-            return options[randomIndex];
-        }
-        return fallbackEncouragement;
+    function resultLink(result) {
+        const event = encodeURIComponent(result.event);
+        const type = encodeURIComponent(result.result_type || 'Final');
+        return `/athlete-dashboard/${athleteId}/result/${result.meet_id}/${event}?result_type=${type}`;
     }
 
-    function getMedalCircleClass(place) {
-        if (place === 1) {
-            return 'bg-yellow-300 text-yellow-900 shadow-lg shadow-yellow-500/50 ring-2 ring-white/60';
-        }
-        if (place === 2) {
-            return 'bg-slate-200 text-slate-800 shadow-md shadow-slate-400/40 ring-2 ring-white/50';
-        }
-        if (place === 3) {
-            return 'bg-amber-600 text-white shadow-lg shadow-amber-700/40 ring-2 ring-white/40';
-        }
-        if (typeof place === 'number' && place > 3) {
-            return 'bg-sky-100 text-sky-700 shadow-inner ring-2 ring-white/30';
-        }
-        return 'bg-slate-100 text-slate-700 shadow-inner ring-2 ring-white/30';
+    function ordinal(place) {
+        if (!place || place < 1) return '\u2014';
+        const remainder = place % 100;
+        return `${place}${remainder >= 11 && remainder <= 13 ? 'th' : ({1: 'st', 2: 'nd', 3: 'rd'}[place % 10] || 'th')}`;
     }
 
     function createMedalElement(entry) {
-        const wrapper = document.createElement('button');
-        wrapper.type = 'button';
-        wrapper.className = 'group relative flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 transition z-0';
-        wrapper.setAttribute('aria-label', `${entry.event || 'Event'} medal`);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'medal-button';
+        const label = entry.place_label || ordinal(entry.place);
+        button.setAttribute('aria-label', `${entry.year || ''} ${entry.event || 'Event'}, ${label}, ${entry.result || 'Qualified'}`);
+        const place = Number(entry.place);
+        const tone = place === 1 ? 'gold' : place === 2 ? 'silver' : place === 3 ? 'bronze' : 'dark';
+        const medalSvg = `<svg viewBox="0 0 64 80" aria-hidden="true" focusable="false">
+                <path d="M6 1h52a4 4 0 0 1 4 4v19L43 43H21L2 24V5a4 4 0 0 1 4-4Z" fill="#ff3344"/>
+                <path d="M42 1h16a4 4 0 0 1 4 4v19L43 43h-1Z" fill="#df0027"/>
+                <path d="M22 1h20v42H22Z" fill="#ffc4c8"/>
+                <circle cx="32" cy="54" r="25" class="medal-outer"/>
+                <path d="M32 29a25 25 0 0 1 0 50Z" fill="#000" opacity=".06"/>
+                <circle cx="32" cy="54" r="17.5" class="medal-inner"/>
+                <text x="32" y="55" dominant-baseline="middle" text-anchor="middle" class="medal-label">${escapeHtml(label)}</text>
+            </svg>`;
+        button.innerHTML = `<span class="medal-circle medal-${tone}">
+            ${medalSvg}</span>
+            <span class="medal-details" role="tooltip"><strong>${escapeHtml(entry.event || 'Event')}</strong>
+            ${escapeHtml(entry.year || '')}${entry.is_relay ? ' &middot; Relay' : ''}<br>
+            Result: ${escapeHtml(entry.result || 'Qualified')}<br>Place: ${escapeHtml(label)}</span>`;
+        button.addEventListener('mouseenter', () => button.style.zIndex = '40');
+        button.addEventListener('mouseleave', () => button.style.zIndex = '');
+        button.addEventListener('focus', () => button.style.zIndex = '40');
+        button.addEventListener('blur', () => button.style.zIndex = '');
+        return button;
+    }
 
-        const circleClass = getMedalCircleClass(entry.place);
-        const circle = document.createElement('div');
-        circle.className = `w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-lg font-extrabold tracking-tight shadow-lg ${circleClass}`;
-        circle.textContent = entry.place_label || 'Q';
+    function renderPersonalBests(bests) {
+        const container = document.getElementById('personal-bests-container');
+        container.style.setProperty('--personal-best-count', Math.max(bests.length, 3));
+        container.innerHTML = bests.map(best => {
+            const relay = /^(.*?)\s+Relay$/i.exec(best.event);
+            const label = relay
+                ? `<span class="personal-best-distance">${escapeHtml(relay[1])}</span> <span class="personal-best-relay">Relay</span>`
+                : escapeHtml(best.event);
+            return `<div class="personal-best">
+            <span class="personal-best-label">${label}</span>
+            <span class="personal-best-value">${escapeHtml(best.result)}</span>
+        </div>`;
+        }).join('') || '<p class="dashboard-empty">No personal bests recorded yet.</p>';
+    }
 
-        const detailPanel = document.createElement('div');
-        detailPanel.className = 'absolute top-full left-1/2 -translate-x-1/2 mt-3 w-48 sm:w-56 rounded-2xl bg-white shadow-2xl border border-rose-100 p-3 text-[11px] sm:text-xs text-gray-700 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition z-20';
-
-        const detailLines = [
-            entry.year ? `${entry.year}${entry.is_relay ? ' • Relay' : ''}` : (entry.is_relay ? 'Relay' : null),
-            entry.result ? `Result: ${entry.result}` : null,
-            entry.place_label ? `Place: ${entry.place_label}` : null,
-        ].filter(Boolean);
-
-        detailPanel.innerHTML = `
-            <p class="font-bold text-gray-900 text-sm">${entry.event || 'Event'}</p>
-            <div class="mt-1 space-y-1">
-                ${detailLines.map(line => `<p>${line}</p>`).join('') || '<p>Qualified</p>'}
-            </div>
-        `;
-
-        wrapper.appendChild(circle);
-        wrapper.appendChild(detailPanel);
-
-        const elevate = () => {
-            wrapper.style.zIndex = '40';
+    function renderProgression(eventName, rows, eventType) {
+        const fieldEvent = eventType === 'Field' || /jump|vault|throw|shot|discus|javelin/i.test(eventName);
+        const yearly = new Map();
+        rows.forEach(row => {
+            const value = row.result_value;
+            if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value >= 9999 || !row.year) return;
+            const current = yearly.get(row.year);
+            if (!current || (fieldEvent ? value > current.result_value : value < current.result_value)) yearly.set(row.year, row);
+        });
+        const points = [...yearly.values()].sort((a, b) => a.year - b.year);
+        if (points.length < 2) return '';
+        const values = points.map(point => point.result_value);
+        const low = Math.min(...values), high = Math.max(...values);
+        const pad = Math.max((high - low) * 0.45, high * 0.015, 0.1);
+        const min = Math.max(0, low - pad), max = high + pad;
+        const x = year => points.length === 1 ? 228 : 66 + (year - points[0].year) / (points.at(-1).year - points[0].year) * 316;
+        const y = value => 166 - (value - min) / (max - min) * 124;
+        const format = value => {
+            if (fieldEvent) return `${Math.floor(value / 12)}\u2032 ${Number((value % 12).toFixed(1))}\u2033`;
+            if (value >= 60) return `${Math.floor(value / 60)}:${(value % 60).toFixed(1).padStart(4, '0')}`;
+            return value.toFixed(2);
         };
-        const resetElevation = () => {
-            wrapper.style.zIndex = '';
+        const ticks = Array.from({length: 5}, (_, index) => min + (max - min) * index / 4);
+        return `<svg class="progression-chart" viewBox="0 0 420 220" role="img" aria-label="${escapeHtml(eventName)} yearly best playoff progression">
+            <title>${escapeHtml(eventName)} progression</title>
+            <desc>${escapeHtml(points.map(point => `${point.year}: ${point.result}`).join('; '))}</desc>
+            ${ticks.map(value => `<line x1="60" x2="400" y1="${y(value)}" y2="${y(value)}" stroke="#e4e8ef"/><text x="53" y="${y(value) + 4}" text-anchor="end">${format(value)}</text>`).join('')}
+            <text transform="translate(13 105) rotate(-90)" text-anchor="middle">${fieldEvent ? 'Distance (feet / inches)' : 'Time (seconds)'}</text>
+            <polyline points="${points.map(point => `${x(point.year)},${y(point.result_value)}`).join(' ')}" fill="none" stroke="#ad0a46" stroke-width="3" stroke-linejoin="round"/>
+            ${points.map((point, index) => `<circle cx="${x(point.year)}" cy="${y(point.result_value)}" r="4.5" fill="#ad0a46"><title>${escapeHtml(`${point.year}: ${point.result}`)}</title></circle>
+            <text class="point-label" x="${x(point.year)}" y="${y(point.result_value) - (index % 2 ? 13 : 15)}" text-anchor="middle">${escapeHtml(point.result)}</text>`).join('')}
+            ${points.filter((point, index) => points.length <= 6 || index % Math.ceil(points.length / 6) === 0 || index === points.length - 1).map(point => `<text x="${x(point.year)}" y="194" text-anchor="middle">${point.year}</text>`).join('')}
+        </svg>`;
+    }
+
+    function formatRank(rank) {
+        return rank && Number.isInteger(rank.rank) && Number.isInteger(rank.total)
+            ? `${rank.rank}/${rank.total}` : '\u2014';
+    }
+
+    function renderEventFolders(history, bests) {
+        const tabs = document.getElementById('event-tabs');
+        const panel = document.getElementById('event-panel');
+        const events = new Map();
+        history.forEach(row => {
+            if (!events.has(row.event)) events.set(row.event, []);
+            ['state', 'regional', 'sectional'].forEach(stage => {
+                if (row[stage]) events.get(row.event).push({...row[stage], year: row.year});
+            });
+        });
+        // Include personal-best events even when there is no playoff history.
+        bests.forEach(best => { if (!events.has(best.event)) events.set(best.event, []); });
+        const eventOrder = new Map([
+            '100 Meters', '100 Hurdles', '110 Hurdles', '4 x 100 Relay',
+            '200 Meters', '300 Hurdles', '400 Meters', '4 x 400 Relay',
+            '800 Meters', '4 x 800 Relay', '1600 Meters', '3200 Meters',
+            'Long Jump', 'High Jump', 'Pole Vault', 'Shot Put', 'Discus',
+        ].map((name, index) => [name, index]));
+        const names = [...events.keys()].sort((a, b) =>
+            (eventOrder.get(a) ?? Infinity) - (eventOrder.get(b) ?? Infinity)
+            || a.localeCompare(b));
+        tabs.classList.toggle('event-tabs-horizontal', names.length <= 2);
+        if (!names.length) {
+            tabs.hidden = true;
+            panel.innerHTML = '<p class="dashboard-empty">No event results recorded yet.</p>';
+            return;
+        }
+        const activate = index => {
+            [...tabs.children].forEach((tab, tabIndex) => {
+                tab.setAttribute('aria-selected', String(index === tabIndex));
+                tab.tabIndex = names.length > 1 && index === tabIndex ? 0 : -1;
+            });
+            const name = names[index];
+            panel.setAttribute('aria-labelledby', `event-tab-${index}`);
+            const rows = events.get(name).sort((a, b) => b.year - a.year);
+            const type = bests.find(best => best.event === name)?.event_type;
+            const progression = renderProgression(name, rows, type);
+            panel.innerHTML = `<div class="event-columns${progression ? '' : ' event-columns-results-only'}">
+                <div class="event-results"><h3>${escapeHtml(name)} Results</h3>
+                ${rows.length ? `<div class="event-table-scroll"><table><thead><tr><th scope="col">Year</th><th scope="col">Meet</th><th scope="col">${type === 'Field' || /jump|vault|throw|shot|discus/i.test(name) ? 'Mark' : 'Time'}</th><th scope="col">Place</th><th scope="col" title="Statewide rank for this event, year, gender and meet round">State Rank</th><th scope="col" title="Statewide rank among athletes in the same grade for this event, year, gender and meet round">Class Rank</th></tr></thead><tbody>
+                ${rows.map(row => `<tr><td>${escapeHtml(row.year)}</td><td>${escapeHtml(row.meet_type)}${row.result_type === 'Prelim' ? ' <span class="prelim-marker" title="Prelim result only; no final recorded">(P)</span>' : ''}</td><td>${escapeHtml(row.result || '\u2014')}</td><td>${ordinal(row.place)}</td><td>${formatRank(row.state_rank)}</td><td title="${escapeHtml(row.class_rank?.grade || (row.is_relay ? 'Class rank is unavailable for relay teams' : ''))}">${formatRank(row.class_rank)}</td></tr>`).join('')}
+                </tbody></table></div>` : '<p class="dashboard-empty">No playoff results recorded for this event.</p>'}</div>
+                ${progression ? `<div class="event-progression"><h3>${escapeHtml(name)} Progression</h3>${progression}</div>` : ''}
+            </div>`;
         };
-
-        wrapper.addEventListener('mouseenter', elevate);
-        wrapper.addEventListener('mouseleave', resetElevation);
-        wrapper.addEventListener('focus', elevate);
-        wrapper.addEventListener('blur', resetElevation);
-
-        return wrapper;
+        names.forEach((name, index) => {
+            const tab = document.createElement('button');
+            tab.type = 'button';
+            tab.disabled = names.length === 1;
+            tab.id = `event-tab-${index}`;
+            tab.className = 'event-tab';
+            tab.setAttribute('role', 'tab');
+            tab.setAttribute('aria-controls', 'event-panel');
+            tab.textContent = name;
+            tab.setAttribute('aria-label', name);
+            tab.addEventListener('click', () => activate(index));
+            tab.addEventListener('keydown', event => {
+                let next;
+                if (event.key === 'ArrowRight') next = (index + 1) % names.length;
+                if (event.key === 'ArrowLeft') next = (index - 1 + names.length) % names.length;
+                if (event.key === 'Home') next = 0;
+                if (event.key === 'End') next = names.length - 1;
+                if (next === undefined) return;
+                event.preventDefault();
+                activate(next);
+                tabs.children[next].focus();
+                tabs.children[next].scrollIntoView({block: 'nearest', inline: 'nearest'});
+            });
+            tabs.appendChild(tab);
+        });
+        const mobileTabs = window.matchMedia('(max-width: 767px)');
+        const updateTabLabels = () => {
+            [...tabs.children].forEach((tab, index) => {
+                tab.textContent = mobileTabs.matches
+                    ? names[index].replace(/\bMeters\b/gi, '').replace(/\s+/g, ' ').trim()
+                    : names[index];
+            });
+        };
+        mobileTabs.addEventListener('change', updateTabLabels);
+        updateTabLabels();
+        activate(0);
     }
 
     try {
@@ -306,9 +1186,9 @@ const shareStatus = document.getElementById('share-dashboard-status');
         const genderBadge = document.getElementById('athlete-gender');
         if (data.athlete.gender) {
             const genderText = data.athlete.gender === 'M' ? 'Boys' : data.athlete.gender === 'F' ? 'Girls' : data.athlete.gender;
-            const genderClass = data.athlete.gender === 'Boys'
+            const genderClass = genderText === 'Boys'
                 ? 'font-bold px-2 py-0.5 border-2 border-blue-500 text-blue-600 rounded-full'
-                : data.athlete.gender === 'Girls'
+                : genderText === 'Girls'
                     ? 'font-bold px-2 py-0.5 border-2 border-pink-500 text-pink-600 rounded-full'
                     : 'font-bold px-2 py-0.5 border-2 border-gray-400 text-gray-600 rounded-full';
             genderBadge.textContent = genderText;
@@ -335,28 +1215,21 @@ const shareStatus = document.getElementById('share-dashboard-status');
             const config = stageConfigs[stageKey];
 
             const badgeCard = document.createElement('div');
-            badgeCard.className = 'rounded-3xl border border-gray-200 bg-gray-50/80 p-4 sm:p-6 flex flex-col gap-4 shadow-sm';
+            badgeCard.className = 'achievement-card';
 
-            const headingLabel = stageData?.label || `${stageKey.charAt(0).toUpperCase()}${stageKey.slice(1)} Stage`;
-            const totalAppearances = stageData?.entries?.length || 0;
-            const emptyStateText = getStageEncouragement(stageKey);
 
             badgeCard.innerHTML = `
                     <div class="flex flex-wrap items-center gap-3 justify-between">
                         <div>
-                            <h3 class="text-2xl font-black text-gray-900">${config.title}</h3>
-                            <p class="hidden text-sm text-gray-600">${headingLabel}</p>
+                            <h3>${config.title}</h3>
                         </div>
                     </div>
-                    <div class="flex flex-wrap gap-3 sm:gap-4" data-stage-medals="${stageKey}"></div>
-                    ${(!stageData || !stageData.entries || stageData.entries.length === 0)
-                    ? `<p class="text-sm text-gray-500 italic">${emptyStateText}</p>`
-                    : ''}
+                    <div class="medal-grid" data-stage-medals="${stageKey}"></div>
                 `;
 
             const medalWrap = badgeCard.querySelector(`[data-stage-medals="${stageKey}"]`);
             if (stageData?.entries?.length) {
-                stageData.entries.forEach(entry => {
+                stageData.entries.filter(entry => Number(entry.place) > 0).forEach(entry => {
                     medalWrap.appendChild(createMedalElement(entry));
                 });
             }
@@ -364,60 +1237,29 @@ const shareStatus = document.getElementById('share-dashboard-status');
             badgesContainer.appendChild(badgeCard);
         });
 
-        // Populate playoff history
-        const playoffContainer = document.getElementById('playoff-history-container');
-        playoffContainer.innerHTML = '';
+        renderPersonalBests(data.personal_bests || []);
+        renderEventFolders(data.playoff_history || [], data.personal_bests || []);
 
-        if (data.playoff_history && data.playoff_history.length > 0) {
-            // Create table
-            const table = document.createElement('div');
-            table.className = 'overflow-x-auto overflow-y-visible w-full max-w-full';
-            table.innerHTML = `
-                    <table class="table table-compact sm:table-normal w-full min-w-full">
-                        <thead>
-                            <tr class="text-primary">
-                                <th class="text-sm sm:text-base lg:text-lg">Year</th>
-                                <th class="text-sm sm:text-base lg:text-lg">Event</th>
-                                <th class="text-sm sm:text-base lg:text-lg">Sectional</th>
-                                <th class="text-sm sm:text-base lg:text-lg">Regional</th>
-                                <th class="text-sm sm:text-base lg:text-lg">State</th>
-                            </tr>
-                        </thead>
-                        <tbody id="playoff-table-body">
-                        </tbody>
-                    </table>
-                `;
-            playoffContainer.appendChild(table);
-
-            // Populate table rows
-            const tbody = document.getElementById('playoff-table-body');
-            data.playoff_history.forEach(row => {
-                const tr = document.createElement('tr');
-                tr.className = 'hover:bg-primary/5';
-
-                const yearCell = document.createElement('td');
-                yearCell.className = 'font-semibold text-xs sm:text-sm lg:text-base whitespace-nowrap';
-                yearCell.textContent = row.year || '–';
-                tr.appendChild(yearCell);
-
-                const eventCell = document.createElement('td');
-                eventCell.className = 'text-xs sm:text-sm lg:text-base';
-                eventCell.textContent = row.event || '–';
-                tr.appendChild(eventCell);
-
-                tr.appendChild(createStageCell(row.sectional));
-                tr.appendChild(createStageCell(row.regional));
-                tr.appendChild(createStageCell(row.state));
-
-                tbody.appendChild(tr);
-            });
-        } else {
-            playoffContainer.innerHTML = '<p class="text-gray-600 text-center py-8">No playoff history available</p>';
+        // The cards come last and from their own request, so a slow card query
+        // or a rendering problem never holds up or hides the rest of the page.
+        let athleteCards = [];
+        let cardProblem = null;
+        try {
+            const cardsResponse = await fetch(`/api/athletes/${athleteId}/cards`);
+            if (cardsResponse.ok) {
+                const cardsPayload = await cardsResponse.json();
+                athleteCards = cardsPayload.cards || [];
+                cardProblem = cardsPayload.problem || null;
+            }
+        } catch (error) {
+            console.warn('Unable to load athlete cards:', error);
         }
+        initializeAthleteCard(data.athlete, athleteCards, cardProblem);
 
     } catch (error) {
         console.error('Error loading athlete data:', error);
         loadingState.classList.add('hidden');
+        dashboardContent.classList.add('hidden');
         errorState.classList.remove('hidden');
     }
 });

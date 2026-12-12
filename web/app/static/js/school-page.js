@@ -191,9 +191,9 @@
         pts.forEach(pt => {
             const g = el('g', {});
             g.append(el('title', {}, grouped
-                ? `${pt.year}: ${ordinal(pt.shownRank)} of ${pt.shownOf} ${pt.group} schools (${standingLabel(pt).toLowerCase()}) · ${ordinal(pt.rank)} of ${pt.of} overall`
+                ? `${pt.year}: ${ordinal(pt.shownRank)} of ${pt.shownOf} ${pt.group} schools (${standingLabel(pt).toLowerCase()}), ${ordinal(pt.rank)} of ${pt.of} overall`
                 : sectional
-                    ? `${pt.year}: ${ordinal(pt.s_rank)} of ${pt.s_of} at Sectionals${pt.s_pts != null ? ` · ${pt.s_pts} pts` : ''}`
+                    ? `${pt.year}: ${ordinal(pt.s_rank)} of ${pt.s_of} at Sectionals${pt.s_pts != null ? `, ${pt.s_pts} pts` : ''}`
                     : `${pt.year}: ${ordinal(pt.rank)} of ${pt.of} programs (${standingLabel(pt).toLowerCase()})`));
             g.append(el('circle', { cx: pt.cx, cy: pt.cy, r: 4.5, fill: '#fff', stroke: 'var(--color-primary)', 'stroke-width': 2.5 }));
             // The rank only; the shaded halves give the standing, the tooltip the
@@ -314,7 +314,7 @@
             (Array.isArray(event.state_cutoff) && event.state_cutoff.length > 1)) {
             const note = document.createElement('p');
             note.className = 'mt-2 text-xs text-base-content/60';
-            note.textContent = 'Cuts differed between meets this season, so they are not drawn on this chart.';
+            note.textContent = 'Each meet had a different cut this season, so the chart leaves them off.';
             container.appendChild(note);
         }
         renderedWidth.set(index, width);

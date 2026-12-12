@@ -23,9 +23,12 @@
   <meta property="og:description" content="{% block og_description %}Explore Indiana high school track and field data ΓÇö athlete dashboards, school comparisons, percentile rankings, and sectional projections.{% endblock %}" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="{{ request.url }}" />
-  <meta property="og:image" content="{{ url_for('static', filename='images/favicon-ti.webp', _external=True) }}" />
+  <meta property="og:image" content="{% block og_image %}{{ url_for('static', filename='images/brand/app-icon-512.png', _external=True) }}{% endblock %}" />
+  {% block head_extra %}{% endblock %}
 
-  <link rel="icon" type="image/webp" href="{{ url_for('static', filename='images/favicon-ti.webp') }}" />
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/brand/app-icon.svg') }}" />
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/brand/apple-touch-icon.png') }}" />
+  <meta name="theme-color" content="#88052F" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -80,13 +83,13 @@
       data-home-url="{{ url_for('main.home') }}"
       data-search-url="{{ url_for('main.search_page') }}">
 
-  <div id="loading-overlay" class="fixed inset-0 bg-white z-[9999] flex flex-col items-center justify-center">
-    <div class="text-center">
-      <div id="track-text" class="font-impact italic text-primary text-8xl md:text-9xl font-bold opacity-0">
-        Track
+  <div id="loading-overlay" class="fixed inset-0 bg-white z-[9999] flex flex-col items-center justify-center" aria-label="Track Insights">
+    <div class="intro-logo-stack" aria-hidden="true">
+      <div id="track-text" class="intro-logo-half opacity-0">
+        <img src="{{ url_for('static', filename='images/brand/logo-two-line-lanes-beside-on-white.svg') }}" alt="" />
       </div>
-      <div id="insights-text" class="font-impact italic text-primary text-8xl md:text-9xl font-bold opacity-0">
-        Insights
+      <div id="insights-text" class="intro-logo-half opacity-0">
+        <img src="{{ url_for('static', filename='images/brand/logo-two-line-lanes-beside-on-white.svg') }}" alt="" />
       </div>
     </div>
   </div>
@@ -119,6 +122,30 @@
     .float-in {
       animation: floatIn 0.2s ease-out forwards;
     }
+
+    .intro-logo-stack {
+      position: relative;
+      width: min(90vw, 745px);
+      aspect-ratio: 9203.87 / 1614.72;
+    }
+    .intro-logo-half {
+      position: absolute;
+      left: 0;
+      width: 100%;
+      overflow: hidden;
+    }
+    #track-text { top: 0; height: 50%; }
+    #insights-text { bottom: 0; height: 50%; }
+    .intro-logo-half img {
+      position: absolute;
+      display: block;
+      width: 100%;
+      max-width: none;
+      height: auto;
+      left: 0;
+      top: 0;
+    }
+    #insights-text img { top: -100%; }
 
     .slide-out {
       animation: slideOutRight .5s ease-in-out forwards;
@@ -174,9 +201,11 @@
   </style>
 
   
-  <nav class="navbar fixed top-0 left-0 right-0 w-screen max-w-screen px-3 sm:px-5 z-50 bg-white shadow-md md:bg-transparent md:shadow-none md:pointer-events-none navbar-mobile-pad" aria-label="Primary" style="--nav-top-desktop: 0.75rem;">
-    <div class="flex w-full items-center justify-center relative md:hidden min-w-0">
-      <a href="{{ url_for('main.home') }}" class="font-impact italic text-primary text-3xl font-bold tracking-wide truncate">Track Insights</a>
+  <nav class="navbar relative w-full max-w-screen px-3 sm:px-5 z-50 site-navbar navbar-mobile-pad {% if request.path == '/' %}navbar-home{% endif %}" aria-label="Primary" style="--nav-top-desktop: 0.75rem;">
+    <div class="site-nav-compact flex w-full items-center justify-start relative min-w-0">
+      <a href="{{ url_for('main.home') }}" class="mobile-nav-brand" aria-label="Track Insights home">
+        <img class="mobile-nav-brand-logo" src="{{ url_for('static', filename='images/brand/logo-horizontal-on-crimson.svg') }}" alt="Track Insights" />
+      </a>
       <div class="flex items-center gap-2 shrink-0 absolute right-0">
         <a href="{{ url_for('main.search_page') }}" class="btn btn-circle btn-sm border-2 border-gray-900 text-primary bg-white/90 mobile-nav-btn"
           aria-label="Go to search">
@@ -195,19 +224,15 @@
         </button>
       </div>
     </div>
-    <div class="desktop-nav hidden md:flex w-full gap-2 sm:gap-3 relative overflow-visible justify-end pointer-events-none" style="padding-left: 2.5rem; padding-right: 2.5rem; padding-top: var(--nav-top-desktop);">
-      <a href="{{ url_for('main.home') }}" aria-label="Home" class="nav-pill pointer-events-auto">
-        <span class="nav-pill__icon-bubble" aria-hidden="true">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="nav-pill__icon" aria-hidden="true"
-            focusable="false">
-            <path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-6v-6h-4v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor"
-              stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </span>
-        <span class="nav-pill__label">Home</span>
+    <div class="desktop-nav site-nav-full w-full items-center gap-6 relative overflow-visible justify-between pointer-events-none site-nav-desktop">
+      <a href="{{ url_for('main.home') }}" class="site-nav-brand pointer-events-auto" aria-label="Track Insights home">
+        <img class="site-nav-brand-logo" src="{{ url_for('static', filename='images/brand/logo-horizontal-on-crimson.svg') }}" alt="Track Insights" />
       </a>
+      <div class="site-nav-links flex items-center gap-6 pointer-events-auto">
+      <div class="site-nav-search-slot">
       <div id="nav-search-pill" class="search-pill pointer-events-auto" data-open="false" role="button" tabindex="0"
         aria-expanded="false" aria-controls="nav-search-results">
+        <span class="search-pill__pair">
         <span class="search-pill__icon-bubble" aria-hidden="true">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
             stroke-linecap="round" stroke-linejoin="round" class="search-pill__icon">
@@ -216,10 +241,11 @@
           </svg>
         </span>
         <span class="search-pill__label">Search</span>
+        </span>
         <div class="search-pill__content">
           <form id="navSearchForm" class="search-pill__form" role="search" onsubmit="return false;" novalidate>
-            <label for="navSearchInput" class="sr-only">Search for your athlete's name and school</label>
-            <input id="navSearchInput" name="q" type="text" placeholder="Search for your athlete's name and school"
+            <label for="navSearchInput" class="sr-only">Search athletes, schools, and events</label>
+            <input id="navSearchInput" name="q" type="text" placeholder="Search athletes, schools, or events"
               autocomplete="off" class="search-pill__input" />
           </form>
           <button type="button" id="nav-search-close" class="search-pill__close" aria-label="Close search">
@@ -231,35 +257,51 @@
           </button>
         </div>
       </div>
-      <a href="{{ url_for('main.insights_page') }}" id="queries-toggle" aria-label="Insights" class="nav-pill pointer-events-auto">
-        <span class="nav-pill__icon-bubble" aria-hidden="true">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" class="nav-pill__icon" fill="currentColor"
-            aria-hidden="true" focusable="false">
-            <path
-              d="m665.216 768 110.848 192h-73.856L591.36 768H433.024L322.176 960H248.32l110.848-192H160a32 32 0 0 1-32-32V192H64a32 32 0 0 1 0-64h896a32 32 0 1 1 0 64h-64v544a32 32 0 0 1-32 32H665.216zM832 192H192v512h640V192zM352 448a32 32 0 0 1 32 32v64a32 32 0 0 1-64 0v-64a32 32 0 0 1 32-32zm160-64a32 32 0 0 1 32 32v128a32 32 0 0 1-64 0V416a32 32 0 0 1 32-32zm160-64a32 32 0 0 1 32 32v192a32 32 0 1 1-64 0V352a32 32 0 0 1 32-32z" />
-          </svg>
+      </div>
+      <a href="{{ url_for('main.meets_page') }}" class="site-nav-link pointer-events-auto">
+        <span class="site-nav-label-pair">
+          <svg class="site-nav-icon--results" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4M12 5V3M18 7l1.5-1.5"/></svg>
+          <span>Results</span>
         </span>
-        <span class="nav-pill__label">Insights</span>
       </a>
-      <a href="{{ url_for('main.interviews_page') }}" aria-label="Interviews" class="nav-pill nav-pill--wide pointer-events-auto">
-        <span class="nav-pill__icon-bubble" aria-hidden="true">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="nav-pill__icon" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-            <path d="M15 10l4.553-2.277A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z" />
-          </svg>
+      <details class="events-dropdown pointer-events-auto">
+        <summary class="events-dropdown__toggle">
+          <span class="events-dropdown__pair">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M6 17V7m6 10V4m6 13V9" /></svg>
+          <span class="events-dropdown__label">Events</span>
+          </span>
+          <svg class="events-dropdown__chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <div class="events-dropdown__panel">
+          {% for group in event_nav_groups %}
+          <details class="events-dropdown__category">
+            <summary>
+              <span>{{ group.label }}</span>
+              <svg class="events-dropdown__chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+            </summary>
+            <ul>
+              {% for row in group.events %}
+              <li class="events-dropdown__event-row">
+                {% for link in row.links %}
+                <a href="{{ link.url }}" data-event-name="{{ link.event_name }}" data-gender="{{ link.gender }}">{{ link.label }}</a>
+                {% endfor %}
+              </li>
+              {% endfor %}
+            </ul>
+          </details>
+          {% endfor %}
+        </div>
+      </details>
+      <a href="{{ url_for('main.interviews_page') }}" class="site-nav-link pointer-events-auto">
+        <span class="site-nav-label-pair">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>
+          <span>Interviews</span>
         </span>
-        <span class="nav-pill__label">Interviews</span>
       </a>
-      <a href="{{ url_for('main.home') }}#about" id="about-toggle" aria-label="About" class="nav-pill pointer-events-auto">
-        <span class="nav-pill__icon-bubble" aria-hidden="true">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="nav-pill__icon" aria-hidden="true"
-            focusable="false">
-            <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.8" />
-            <rect x="11.1" y="10.4" width="1.8" height="6.1" rx="0.9" fill="currentColor" />
-            <circle cx="12" cy="7.3" r="1.2" fill="currentColor" />
-          </svg>
-        </span>
-        <span class="nav-pill__label">About</span>
+      <a href="{{ url_for('main.home') }}#about" id="about-toggle" class="site-nav-link pointer-events-auto" aria-label="About" title="About">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
       </a>
+      </div>
       <div id="nav-search-results" class="search-results-panel text-base-content pointer-events-auto"></div>
     </div>
   </nav>
@@ -275,7 +317,8 @@
     <nav class="flex flex-col items-center gap-6 text-2xl font-impact tracking-wider text-center">
       <a href="{{ url_for('main.home') }}" class="mobile-menu-link uppercase">Home</a>
       <a href="{{ url_for('main.search_page') }}" class="mobile-menu-link uppercase">Search</a>
-      <a href="{{ url_for('main.insights_page') }}" class="mobile-menu-link uppercase">Insights</a>
+      <a href="{{ url_for('main.meets_page') }}" class="mobile-menu-link uppercase">Results</a>
+      <a href="{{ url_for('main.events_page') }}" class="mobile-menu-link uppercase">Events</a>
       <a href="{{ url_for('main.interviews_page') }}" class="mobile-menu-link uppercase">Interviews</a>
       <a href="{{ url_for('main.home') }}#about" class="mobile-menu-link uppercase">About</a>
     </nav>
@@ -383,7 +426,7 @@
       box-shadow: 3px 3px 0 0 #111827;
       cursor: pointer;
       overflow: hidden;
-      transition: width 340ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms ease, padding 220ms ease, box-shadow 100ms ease, transform 100ms ease;
+      transition: width 340ms cubic-bezier(0.22, 1, 0.36, 1), flex-basis 340ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms ease, padding 220ms ease, box-shadow 100ms ease, transform 100ms ease;
     }
 
     .search-pill:not([data-open="true"]):not(.open):hover,
@@ -497,13 +540,14 @@
       min-width: 0;
       border: none;
       background: transparent;
-      color: inherit;
+      color: #8c0327;
       font-size: clamp(0.95rem, 1.3vw, 1.05rem);
       padding: 0.35rem 0.4rem;
     }
 
     .search-pill__input::placeholder {
-      color: rgba(140, 3, 39, 0.55);
+      color: #8c0327;
+      opacity: 1;
     }
 
     .search-pill__input:focus-visible {
@@ -760,15 +804,359 @@
       padding-top: 0;
     }
 
-    @media (max-width: 767px) and (orientation: portrait) {
+    @media (max-width: 1023px) and (orientation: portrait) {
       .navbar-mobile-pad {
         padding-top: 0.5rem; /* Reduced for better vertical centering */
       }
     }
 
-    @media (min-width: 768px) {
+    body > main { overflow-x: clip; }
+    .site-navbar { background: #fff; box-shadow: 0 4px 6px -1px rgba(0,0,0,.1); }
+    .site-nav-full { display: none; }
+    @media (min-width: 1024px) {
+      .site-navbar { background: transparent; box-shadow: none; pointer-events: none; }
+      .site-nav-compact { display: none; }
+      .site-nav-full { display: flex; }
+    }
+
+    @media (min-width: 1024px) {
       .navbar-mobile-pad {
         padding-top: 0.5rem; /* Tailwind pt-2 */
+      }
+    }
+
+    /* Desktop navigation over the rotating homepage photography. */
+    @media (min-width: 1024px) {
+      .navbar-home {
+        position: absolute;
+        top: 0;
+        left: 0;
+        min-height: 5rem;
+        padding: .25rem 2rem 0;
+        background: transparent !important;
+      }
+      .navbar-home .desktop-nav { font-family: 'Oswald', 'Arial Narrow', sans-serif; }
+      .navbar:not(.navbar-home) .desktop-nav { font-family: 'Oswald', 'Arial Narrow', sans-serif; }
+      .navbar-home::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 auto;
+        height: 6rem;
+        background: linear-gradient(180deg, rgba(12, 10, 10, .64) 0%, rgba(12, 10, 10, .34) 68%, rgba(12, 10, 10, 0) 100%);
+        pointer-events: none;
+        z-index: 0;
+      }
+      .navbar-home .desktop-nav { position: relative; z-index: 1; }
+      .site-nav-desktop { padding: 0 1rem; min-height: 4rem; }
+      .site-nav-brand {
+        display: inline-flex;
+        align-items: center;
+        padding: .35rem 0;
+      }
+      .site-nav-brand img {
+        display: block;
+        width: clamp(14rem, 19vw, 20rem);
+        height: auto;
+        flex: none;
+      }
+      .navbar-home .site-nav-brand img { filter: drop-shadow(0 2px 8px rgba(0,0,0,.45)); }
+      .site-nav-label-pair,
+      .events-dropdown__pair,
+      .site-nav-links .search-pill__pair {
+        display: inline-flex;
+        align-items: flex-end;
+        line-height: 1;
+      }
+      .site-nav-label-pair { gap: .3rem; }
+      .events-dropdown__pair { gap: .2rem; }
+      .site-nav-links .search-pill__pair { gap: .3rem; }
+      .site-nav-links { gap: clamp(.65rem, .95vw, 1rem); }
+      .site-nav-links > .site-nav-search-slot,
+      .site-nav-links > .events-dropdown,
+      .site-nav-links > .site-nav-link {
+        width: max-content;
+        height: clamp(2.6rem, 2.8vw, 3.5rem);
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .site-nav-search-slot {
+        position: relative;
+        flex: 0 0 auto;
+        width: max-content;
+        height: clamp(2.6rem, 2.8vw, 3.5rem);
+      }
+      .events-dropdown { position: static; width: max-content; flex: 0 0 auto; }
+      .events-dropdown__toggle {
+        display: inline-flex;
+        width: max-content;
+        height: 100%;
+        align-items: center;
+        justify-content: center;
+        gap: .2rem;
+        padding: 0 .4rem;
+        border-radius: 999px;
+        color: #fff;
+        cursor: pointer;
+        font-size: clamp(.9rem, 1.4vw, 1.75rem);
+        font-weight: 500;
+        list-style: none;
+        text-shadow: 0 2px 10px rgba(0,0,0,.5);
+        white-space: nowrap;
+        transition: background-color 150ms ease, box-shadow 150ms ease;
+      }
+      .events-dropdown__toggle:hover,
+      .events-dropdown__toggle:focus-visible { background: rgba(255,255,255,.14); box-shadow: 0 0 0 1px rgba(255,255,255,.3); outline: none; }
+      .events-dropdown__toggle::-webkit-details-marker { display: none; }
+      .events-dropdown__pair > svg,
+      .site-nav-label-pair > svg { width: clamp(1rem, 1.2vw, 1.5rem); height: clamp(1rem, 1.2vw, 1.5rem); flex: none; }
+      .events-dropdown__chevron {
+        display: block;
+        width: clamp(1rem, 1.1vw, 1.35rem) !important;
+        height: clamp(1rem, 1.1vw, 1.35rem) !important;
+        flex: 0 0 clamp(1rem, 1.1vw, 1.35rem) !important;
+        transform-origin: center center;
+        transition: transform 160ms ease;
+      }
+      .events-dropdown__toggle > .events-dropdown__chevron { position: relative; top: .08em; }
+      .events-dropdown[open] > .events-dropdown__toggle .events-dropdown__chevron,
+      .events-dropdown__category[open] > summary .events-dropdown__chevron { transform: rotate(180deg); }
+      .events-dropdown__panel {
+        position: absolute;
+        top: calc(100% + .5rem);
+        right: 1rem;
+        z-index: 70;
+        display: flex;
+        flex-direction: column;
+        gap: .25rem;
+        width: min(26rem, calc(100vw - 2rem));
+        max-height: min(75vh, 36rem);
+        overflow-y: auto;
+        padding: .85rem 1.1rem;
+        border: 1px solid rgba(0,0,0,.14);
+        border-radius: 1rem;
+        background: rgba(255,255,255,.98);
+        color: #171717;
+        box-shadow: 0 14px 40px rgba(0,0,0,.28);
+      }
+      .events-dropdown__category > summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .4rem;
+        margin: 0;
+        padding: .65rem .15rem;
+        border-bottom: 1px solid #ddd;
+        font-size: .95rem;
+        font-weight: 700;
+        cursor: pointer;
+        list-style: none;
+      }
+      .events-dropdown__category > summary:hover,
+      .events-dropdown__category > summary:focus-visible { color: #8c0327; outline: none; }
+      .events-dropdown__category > summary::-webkit-details-marker { display: none; }
+      .events-dropdown__category ul { list-style: none; margin: 0; padding: 0; }
+      .events-dropdown__category a {
+        display: block;
+        padding: .32rem 0;
+        color: #262626;
+        font-size: .88rem;
+        line-height: 1.3;
+      }
+      .events-dropdown__category a:hover,
+      .events-dropdown__category a:focus-visible { color: #8c0327; text-decoration: underline; }
+      .events-dropdown__event-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: .75rem;
+        padding: .35rem 0;
+      }
+      .events-dropdown__event-row a { display: inline; padding: 0; }
+      .events-dropdown__event-row a[data-gender="Boys"] { color: #1d4ed8; }
+      .events-dropdown__event-row a[data-gender="Girls"] { color: #db2777; }
+      .events-dropdown__event-row a:hover,
+      .events-dropdown__event-row a:focus-visible { text-decoration: underline; }
+      .site-nav-link {
+        display: inline-flex;
+        width: max-content;
+        height: 100%;
+        justify-content: center;
+        align-items: center;
+        border-radius: 999px;
+        line-height: 1;
+        padding: 0 .4rem;
+        gap: .3rem;
+        color: #fff;
+        font-size: clamp(.9rem, 1.4vw, 1.75rem);
+        font-weight: 500;
+        text-shadow: 0 2px 10px rgba(0,0,0,.5);
+        transition: background-color 150ms ease, box-shadow 150ms ease;
+        white-space: nowrap;
+      }
+      .site-nav-brand > span,
+      .site-nav-label-pair > span,
+      .events-dropdown__pair > .events-dropdown__label,
+      .site-nav-links .search-pill__label { line-height: 1; }
+      .site-nav-links .search-pill[data-open="true"] .search-pill__pair,
+      .site-nav-links .search-pill.open .search-pill__pair { align-items: center; }
+      .site-nav-links .search-pill[data-open="true"] .search-pill__icon-bubble,
+      .site-nav-links .search-pill.open .search-pill__icon-bubble { align-items: center; }
+      .site-nav-link:hover,
+      .site-nav-link:focus-visible {
+        background: rgba(255,255,255,.14);
+        box-shadow: 0 0 0 1px rgba(255,255,255,.3);
+        outline: none;
+      }
+      .site-nav-link#about-toggle {
+        width: clamp(2.6rem, 2.8vw, 3.5rem);
+        flex: 0 0 clamp(2.6rem, 2.8vw, 3.5rem);
+        align-items: center;
+        padding: 0;
+      }
+      .site-nav-link#about-toggle svg {
+        width: clamp(1.35rem, 1.6vw, 2rem);
+        height: clamp(1.35rem, 1.6vw, 2rem);
+        transform: translateY(.08em);
+      }
+      .site-nav-links .search-pill {
+        width: max-content;
+        min-width: 0;
+        height: clamp(2.6rem, 2.8vw, 3.5rem);
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: flex-start;
+        padding: 0 .4rem;
+        gap: .3rem;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+        overflow: visible;
+      }
+      .site-nav-links .search-pill:not([data-open="true"]):not(.open) {
+        width: max-content;
+        align-items: center;
+        justify-content: center;
+      }
+      .site-nav-links .search-pill:not([data-open="true"]):not(.open):hover,
+      .site-nav-links .search-pill:not([data-open="true"]):not(.open):focus-visible {
+        width: max-content;
+        justify-content: center;
+        padding: 0 .4rem;
+        background: rgba(255,255,255,.14);
+        box-shadow: 0 0 0 1px rgba(255,255,255,.3);
+        border-radius: 999px;
+      }
+      .site-nav-links .search-pill__icon-bubble,
+      .site-nav-links .search-pill:not([data-open="true"]):not(.open):hover .search-pill__icon-bubble,
+      .site-nav-links .search-pill:not([data-open="true"]):not(.open):focus-visible .search-pill__icon-bubble {
+        position: static;
+        transform: none;
+        align-items: flex-end;
+        width: clamp(1.2rem, 1.4vw, 1.75rem);
+        height: clamp(1.2rem, 1.4vw, 1.75rem);
+        margin: 0;
+      }
+      .site-nav-links .search-pill__icon { width: 1.2rem; height: 1.2rem; }
+      /* The stopwatch's crown makes it look high beside the other icons. */
+      .site-nav-label-pair > svg.site-nav-icon--results { transform: translateY(.06em); }
+      .site-nav-links .search-pill__label {
+        display: block;
+        width: max-content;
+        flex: 0 0 auto;
+        padding-right: .1rem;
+        white-space: nowrap;
+        opacity: 1;
+        transform: none;
+        pointer-events: auto;
+        color: #fff;
+        font-size: clamp(.9rem, 1.4vw, 1.75rem);
+        font-weight: 500;
+        letter-spacing: 0;
+        text-transform: none;
+        text-shadow: 0 2px 10px rgba(0,0,0,.5);
+      }
+      .site-nav-links .search-pill:not([data-open="true"]):not(.open) .search-pill__icon-bubble svg {
+        width: clamp(1rem, 1.2vw, 1.5rem);
+        height: clamp(1rem, 1.2vw, 1.5rem);
+      }
+      .site-nav-links .search-pill:not([data-open="true"]):not(.open) .search-pill__content {
+        display: none;
+      }
+      .site-nav-links .search-pill:not([data-open="true"]):not(.open) .search-pill__icon-bubble {
+        flex: 0 0 clamp(1.2rem, 1.4vw, 1.75rem);
+      }
+      .site-nav-links .search-pill[data-open="true"],
+      .site-nav-links .search-pill.open {
+        position: absolute;
+        top: 50%;
+        right: 0;
+        left: auto;
+        z-index: 61;
+        width: var(--search-open-width, clamp(9rem, calc(100vw - 40rem), 52rem));
+        flex: 0 0 var(--search-open-width, clamp(9rem, calc(100vw - 40rem), 52rem));
+        padding: 0 .7rem;
+        transform: translateY(-50%);
+        background: #fff;
+        box-shadow: 0 8px 28px rgba(0,0,0,.25);
+      }
+      .navbar:not(.navbar-home) .site-nav-brand,
+      .navbar:not(.navbar-home) .site-nav-link,
+      .navbar:not(.navbar-home) .site-nav-links .search-pill__label {
+        color: #fff;
+        text-shadow: none;
+      }
+      .navbar:not(.navbar-home) {
+        background: var(--color-primary) !important;
+        box-shadow: none !important;
+      }
+      .navbar:not(.navbar-home) .events-dropdown__toggle { color: #fff; text-shadow: none; }
+      .navbar:not(.navbar-home) .site-nav-links .search-pill__icon-bubble { color: #fff; }
+      .navbar:not(.navbar-home) .site-nav-links .search-pill[data-open="true"],
+      .navbar:not(.navbar-home) .site-nav-links .search-pill.open {
+        color: #111;
+        background: #fff;
+      }
+      .navbar:not(.navbar-home) .site-nav-links .search-pill[data-open="true"] .search-pill__icon-bubble,
+      .navbar:not(.navbar-home) .site-nav-links .search-pill.open .search-pill__icon-bubble { color: #111; }
+      .navbar:not(.navbar-home) .site-nav-links .search-pill__input { color: #8c0327; }
+      .navbar:not(.navbar-home) .site-nav-links .search-pill__input::placeholder { color: #8c0327; opacity: 1; }
+    }
+    .mobile-nav-brand { display: block; min-width: 0; max-width: calc(100% - 6rem); }
+    .mobile-nav-brand-logo { display: block; width: min(15rem, 100%); height: auto; }
+    @media (max-width: 1023px) {
+      .navbar-home .mobile-nav-brand-logo { filter: drop-shadow(0 2px 8px rgba(0,0,0,.5)); }
+      .navbar-home { font-family: 'Oswald', 'Arial Narrow', sans-serif; }
+      .navbar-home {
+        position: absolute;
+        top: 0;
+        left: 0;
+        background: transparent !important;
+        box-shadow: none !important;
+      }
+      .navbar-home::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 auto;
+        height: 5rem;
+        background: linear-gradient(180deg, rgba(12,10,10,.68) 0%, rgba(12,10,10,.3) 62%, transparent 100%);
+        pointer-events: none;
+        z-index: 0;
+      }
+      .navbar-home > div { position: relative; z-index: 1; }
+      .navbar-home .mobile-nav-brand { color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.5); }
+      .navbar-home .mobile-nav-btn { border-color: rgba(255,255,255,.85); }
+      .navbar:not(.navbar-home) {
+        background: var(--color-primary) !important;
+        box-shadow: none !important;
+        color: #fff;
+        font-family: 'Oswald', 'Arial Narrow', sans-serif;
+      }
+      .navbar:not(.navbar-home) .mobile-nav-brand { color: #fff; }
+      .navbar:not(.navbar-home) .mobile-nav-btn {
+        color: #fff !important;
+        background: var(--color-primary) !important;
+        border-color: #fff;
       }
     }
   </style>

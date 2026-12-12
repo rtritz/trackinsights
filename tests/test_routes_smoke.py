@@ -25,6 +25,8 @@ PARAMS = {
     'school_id': 1,
     'meet_id': 4,
     'event_name': '100 Meters',
+    'event_slug': '100m',
+    'gender_slug': 'boys',
     'gender': 'Boys',
     'season': '2024',
     'year': 2024,
@@ -55,6 +57,14 @@ EXPECTED = {
     '/api/regional-qualifiers/top-list': (200, 400),
     '/api/state-qualifiers': (200, 400),
     '/insights/hypothetical/result': (200, 400),
+    # The About page moved onto the homepage; the old address sends people there.
+    '/about': (301,),
+    # The nav's Results link now opens the meets pages; the old address sends people there.
+    '/results': (301,),
+    # Rendering needs Playwright and Chromium. Where they are not installed the
+    # route says so with a 503 rather than failing; where they are, it renders.
+    '/card/<int:athlete_id>/<int:meet_id>/<path:event_name>.png': (200, 503),
+    '/card/<int:athlete_id>/<int:meet_id>/<path:event_name>/sticker.png': (200, 503),
 }
 
 

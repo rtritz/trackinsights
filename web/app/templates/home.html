@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 
 {% block title %}Track Insights - Indiana High School Track & Field Data{% endblock %}
-{% block meta_description %}Track Insights is your go-to app for Indiana high school track and field playoff data. Explore athlete dashboards, school comparisons, percentile rankings, and sectional projections.{% endblock %}
+{% block meta_description %}Every Indiana high school track and field playoff result since 2023: athlete dashboards, school pages, percentiles and shareable result cards.{% endblock %}
 
 <style>
   html {
@@ -11,11 +11,11 @@
 
 {% block content %}
 
+<div class="homepage-font">
 
 
-
-<!-- Fixed hero background -->
-<div class="w-full h-screen fixed top-0 left-0 z-0">
+<!-- Homepage hero and photo slideshow stay in normal document flow. -->
+<div class="relative w-full h-screen z-0">
   <div style="isolation:isolate"
     class="w-full h-screen flex items-center justify-center bg-transparent relative overflow-hidden">
     <!-- Background image slideshow -->
@@ -27,16 +27,27 @@
         class="absolute top-0 left-0 w-full h-full object-cover transition-opacity duration-500 ease-in-out"
         style="opacity: 0; object-position: top;" />
     </div>
-
     <script src="{{ url_for('static', filename='js/home.js') }}?v={{ asset_version('js/home.js') }}" defer></script>
 
-  <div class="hero-title no-select" tabindex="0">
-      <span class="hero-title__text">
-        Track Insights
-      </span>
-      
+  <section class="home-search-hero" aria-label="Search Indiana track and field">
+    <h1 class="home-hero-title">TRACK INSIGHTS</h1>
+    <div class="home-search-wrap">
+      <form id="homeSearchForm" role="search" autocomplete="off">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+        <label for="homeSearchInput" class="sr-only">Search athletes, events, and schools</label>
+        <input id="homeSearchInput" name="q" type="search" placeholder="Search by event, school, or athlete name" data-placeholder-short="Event, school, or athlete" aria-label="Search by event, school, or athlete name" />
+      </form>
+      <div id="home-search-results" class="home-search-results" aria-live="polite"></div>
     </div>
+    <nav class="home-qualifier-links" aria-label="Qualifier lists">
+      <a href="{{ url_for('main.regional_qualifiers_page') }}">Unofficial Regional Qualifiers</a>
+      <a href="{{ url_for('main.state_qualifiers_page') }}">Unofficial State Qualifiers</a>
+    </nav>
+  </section>
 
+  <a href="#about" class="home-scroll-cue" aria-label="Scroll down to learn about Track Insights">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </a>
   <div class="absolute bottom-4 right-4 md:bottom-6 md:right-6 text-[10px] sm:text-xs  uppercase text-white/80 drop-shadow-lg font-semibold no-select">
       Images licensed from IndyStar
     </div>
@@ -55,6 +66,15 @@
 
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Impact:wght@400&display=swap');
+    .homepage-font {
+      font-family: 'Oswald', 'Arial Narrow', 'Segoe UI', Arial, sans-serif;
+    }
+    .homepage-font input,
+    .homepage-font button,
+    .homepage-font select,
+    .homepage-font textarea {
+      font-family: inherit;
+    }
     .no-select {
       -webkit-user-select: none;
       -moz-user-select: none;
@@ -208,6 +228,150 @@
       animation: fade-bounce 2s ease-in-out infinite;
     }
 
+    .home-search-hero {
+      position: absolute;
+      z-index: 5;
+      top: 48%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      box-sizing: border-box;
+      width: min(90vw, 46rem);
+      padding: clamp(1.15rem, 3vw, 2rem);
+      text-align: center;
+      color: #fff;
+      text-shadow: 0 2px 16px rgba(0, 0, 0, .65);
+    }
+    .home-search-hero::before {
+      content: '';
+      position: absolute;
+      inset: -40% -30%;
+      z-index: -1;
+      pointer-events: none;
+      background: radial-gradient(ellipse at center, rgba(13, 11, 11, .42) 0%, rgba(13, 11, 11, .28) 40%, rgba(13, 11, 11, 0) 72%);
+    }
+    .home-search-hero h1.home-hero-title {
+      margin: 0 auto clamp(1.25rem, 2.7vw, 2.9rem);
+      font-family: 'Oswald', 'Arial Narrow', 'Segoe UI', 'Arial', sans-serif;
+      font-size: clamp(3.4rem, 7vw, 8.5rem);
+      line-height: .95;
+      font-weight: 600;
+      letter-spacing: .01em;
+      color: #fff;
+      text-shadow: 0 8px 24px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .45);
+    }
+    #bg-slideshow img {
+      transform-origin: 50% 30%;
+      animation: home-hero-zoom 22s ease-in-out infinite alternate;
+    }
+    #bg-image-2 { animation-delay: -11s; }
+    @keyframes home-hero-zoom {
+      from { transform: scale(1); }
+      to { transform: scale(1.07); }
+    }
+    .home-scroll-cue {
+      position: absolute;
+      left: 50%;
+      bottom: 1.4rem;
+      z-index: 5;
+      width: 2.6rem;
+      height: 2.6rem;
+      margin-left: -1.3rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(255, 255, 255, .36);
+      border-radius: 999px;
+      background: rgba(24, 20, 20, .45);
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, .3);
+      animation: home-cue-bob 2.4s ease-in-out infinite;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+    .home-scroll-cue svg { width: 1.2rem; height: 1.2rem; }
+    .home-scroll-cue:hover, .home-scroll-cue:focus-visible { background: rgba(24, 20, 20, .75); border-color: rgba(255, 255, 255, .7); outline: none; }
+    @keyframes home-cue-bob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(5px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #bg-slideshow img, .home-scroll-cue { animation: none; }
+    }
+    .home-search-wrap { position: relative; text-shadow: none; }
+    #homeSearchForm {
+      height: 3.75rem;
+      display: flex;
+      align-items: center;
+      gap: .8rem;
+      padding: 0 1.15rem;
+      border-radius: 999px;
+      background: #fff;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
+      color: #8c0327;
+    }
+    #homeSearchForm svg { width: 1.35rem; height: 1.35rem; flex: none; }
+    #homeSearchInput {
+      width: 100%; min-width: 0; border: 0; outline: 0; background: transparent;
+      color: #8c0327; font-size: 1.05rem;
+    }
+    #homeSearchInput::placeholder { color: #8c0327; opacity: 1; }
+    .home-search-results {
+      display: none; position: absolute; z-index: 15; top: calc(100% + .6rem); left: 0; right: 0;
+      max-height: min(35vh, 18rem); overflow-y: auto; padding: .75rem;
+      border-radius: 1.25rem; border: 1px solid rgba(0,0,0,.12); background: rgba(255,255,255,.98);
+      box-shadow: 0 18px 48px rgba(0,0,0,.28); text-align: left;
+    }
+    .home-search-results.open { display: block; }
+    .home-search-results ul { list-style: none; padding: 0; margin: 0; display: grid; gap: .4rem; }
+    .home-search-results .btn { width: 100%; justify-content: space-between; text-align: left; white-space: normal; height: auto; min-height: 2.8rem; }
+    .home-search-results .loading, .home-search-results .no-results { color: #555; padding: .65rem; text-shadow: none; }
+    .home-qualifier-links {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: .6rem;
+      margin-top: .8rem;
+    }
+    .home-qualifier-links a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 3.25rem;
+      max-width: 100%;
+      padding: .75rem 1.5rem;
+      border: 1px solid rgba(255,255,255,.36);
+      border-radius: 999px;
+      background: rgba(24,20,20,.55);
+      color: #fff;
+      font-size: 1.1rem;
+      font-weight: 500;
+      text-align: center;
+      text-shadow: 0 1px 5px rgba(0,0,0,.4);
+      box-shadow: 0 6px 20px rgba(0,0,0,.38);
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+    .home-qualifier-links a:hover,
+    .home-qualifier-links a:focus-visible {
+      background: rgba(24,20,20,.78);
+      border-color: rgba(255,255,255,.7);
+      outline: none;
+    }
+    @media (min-width: 1024px) {
+      .home-search-hero { width: clamp(40rem, 54vw, 68rem); }
+      .home-search-hero h1.home-hero-title { white-space: nowrap; }
+      #homeSearchForm { height: clamp(3.5rem, 3.5vw, 4.5rem); padding: 0 clamp(1.15rem, 1.2vw, 1.6rem); gap: clamp(.8rem, .8vw, 1rem); }
+      #homeSearchForm svg { width: clamp(1.35rem, 1.15vw, 1.5rem); height: clamp(1.35rem, 1.15vw, 1.5rem); }
+      #homeSearchForm input { font-size: clamp(1.05rem, .95vw, 1.25rem); }
+      .home-qualifier-links { margin-top: clamp(.9rem, 1vw, 1.25rem); gap: clamp(.6rem, .7vw, .9rem); }
+    }
+    @media (max-width: 640px) {
+      .home-search-hero { top: 48%; width: calc(100vw - 2rem); }
+      .home-search-hero h1.home-hero-title { margin-bottom: 1.75rem; }
+      .home-scroll-cue { bottom: 1rem; }
+      #homeSearchForm { height: 3.4rem; }
+      .home-qualifier-links { gap: .65rem; }
+      .home-qualifier-links a { font-size: 1rem; padding: .7rem 1.25rem; }
+    }
+
   </style>
 
   <script>
@@ -260,209 +424,169 @@
 </div>
 </div>
 
-<!-- Spacer for fixed hero -->
-<div class="h-screen"></div>
-
-<!-- About Section -->
-<div id="about" class="relative z-10 bg-white min-h-screen pt-28 sm:pt-32 pb-24 sm:pb-32 px-2 sm:px-4">
-  <div class="max-w-6xl mx-auto space-y-8 sm:space-y-12">
-    <div
-      class="bg-gradient-to-br from-white via-primary/5 to-secondary/10 border border-primary/10 shadow-xl hover:shadow-2xl rounded-2xl sm:rounded-3xl p-6 sm:p-10">
-      <h1 class="font-impact italic text-primary text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold mb-6">
-        About Track Insights
-      </h1>
-      <div class="text-base sm:text-lg md:text-xl text-gray-700 leading-relaxed space-y-6">
-        <p>
-          Welcome to <b>Track Insights</b>, your go-to app for IHSAA track and field playoff performances and data
-          insights. Our mission is to promote Indiana high school track and field, celebrate achievements, motivate
-          athletes, and provide meaningful insights for athletes, coaches, and fans.
-        </p>
-        <div class="bg-white/70 border border-primary/20 rounded-2xl p-5 sm:p-6 space-y-2">
-          <p>
-            The inspiration for this app came from a single question posed by an athlete:
-          </p>
-          <p class="italic font-bold text-primary text-lg sm:text-xl">
-            "I wonder how our 4x800 time would place in other Sectionals?"
-          </p>
-        </div>
-        <p>
-          Manually checking state-wide results is tedious and error-prone. This challenge inspired our first project: to
-          automate this functionality and help athletes quickly and easily see how their performances stack up in other
-          Sectionals across the state. From there, many more ideas emerged, leading to the creation of additional tools
-          designed to inform, motivate, and promote Indiana high school track and field.
-        </p>
-        <p>
-          Track Insights is a student-led initiative, developed by Park Tudor Computer Science students, and this app
-          serves as a platform to share our work with you.
-        </p>
-        <p>
-          We hope you enjoy using Track Insights!
-        </p>
-      </div>
-    </div>
-    <div
-      class="bg-gradient-to-br from-white via-secondary/10 to-primary/5 border border-secondary/10 shadow-xl hover:shadow-2xl rounded-2xl sm:rounded-3xl p-6 sm:p-10 space-y-6">
-      <h2 class="font-impact italic text-primary text-2xl sm:text-3xl md:text-4xl font-bold">
-        History
-      </h2>
-      <div class="space-y-4 text-base sm:text-lg md:text-xl text-gray-700 leading-relaxed">
-        <div class="rounded-2xl border border-primary/10 bg-white/80 p-5 space-y-2">
-          <p class="font-impact text-primary text-xl sm:text-2xl">2023 – 2024</p>
-          <p>
-            Created our first program that shows how athlete results would place in other Sectionals across the state.
-            Shortly thereafter, we built a tool to generate result percentiles (e.g., 50th percentile for all events
-            based on all Sectional performances), which was used at Park Tudor to help set fair Varsity Letter standards
-            for each event.
-          </p>
-        </div>
-        <div class="rounded-2xl border border-primary/10 bg-white/80 p-5 space-y-2">
-          <p class="font-impact text-primary text-xl sm:text-2xl">2024 – 2025</p>
-          <p>
-            Cal B, Malcolm H, Aashiv J, Justin L, Daniel L, Emily W, Owen W, Allison X: Designed and created the database
-            and developed multiple data analysis tools. Results were posted on Instagram:
-            <a href="https://www.instagram.com/trackinsights/" target="_blank" rel="noopener noreferrer"
-              class="text-primary font-semibold hover:underline">@trackinsights</a>
-          </p>
-        </div>
-        <div class="rounded-2xl border border-primary/10 bg-white/80 p-5 space-y-2">
-          <p class="font-impact text-primary text-xl sm:text-2xl">2025 – 2026</p>
-          <p>
-            Arnay G, Justin L, Owen Z: Designed and created the web application, enhanced existing analysis tools, and
-            developed new tools.
-          </p>
-        </div>
-      </div>
-    </div>
-
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
-      <div
-        class="card bg-gradient-to-br from-white via-primary/5 to-secondary/10 border border-primary/10 shadow-xl hover:shadow-2xl transition-all">
-        <div class="card-body p-6 sm:p-8 space-y-2">
-          <div class="flex items-center gap-3">
-
-            <h2 class="card-title font-impact italic text-primary text-xl sm:text-2xl md:text-3xl lg:text-4xl">
-              Key Features
-            </h2>
-          </div>
-          <div class="space-y-4">
-            <div class="flex gap-4">
-              <span class="text-primary font-impact text-2xl">01</span>
-              <p class="text-base sm:text-lg text-gray-700"><b>Athlete Dashboards</b>: View athlete IHSAA performance
-                marks in one easy-to-read place.</p>
-            </div>
-            <div class="flex gap-4">
-              <span class="text-primary font-impact text-2xl">02</span>
-              <p class="text-base sm:text-lg text-gray-700"><b>Achievement Badges</b>: View athlete badges for
-                achievements.</p>
-            </div>
-            <div class="flex gap-4">
-              <span class="text-primary font-impact text-2xl">03</span>
-              <p class="text-base sm:text-lg text-gray-700"><b>Performance Rankings</b>: See how athlete performances
-                rank across categories such as grade level and school size.</p>
-            </div>
-            <div class="flex gap-4">
-              <span class="text-primary font-impact text-2xl">04</span>
-              <p class="text-base sm:text-lg text-gray-700"><b>Advanced Queries</b>: Explore data insights and track
-                trends in IHSAA playoff performances.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div
-        class="card bg-gradient-to-br from-white via-secondary/5 to-primary/10 border border-secondary/10 shadow-xl hover:shadow-2xl transition-all">
-        <div class="card-body p-6 sm:p-8 space-y-1">
-          <div class="flex items-center gap-3">
-            <h2 class="card-title font-impact italic text-primary text-xl sm:text-2xl md:text-3xl lg:text-4xl">
-              Stats
-            </h2>
-          </div>
-          <p class="text-base sm:text-lg md:text-xl text-gray-700 leading-relaxed">
-            Our app focuses on IHSAA playoff results (Sectional, Regional, and State) from 2023 to the present. Our
-            database includes:
-          </p>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="rounded-2xl border border-primary/10 bg-white/80 p-4">
-              <p class="text-3xl font-impact text-primary">23,000+</p>
-              <p class="text-sm sm:text-base uppercase tracking-wide text-gray-500">Athletes</p>
-            </div>
-            <div class="rounded-2xl border border-primary/10 bg-white/80 p-4">
-              <p class="text-3xl font-impact text-primary">8,150+</p>
-              <p class="text-sm sm:text-base uppercase tracking-wide text-gray-500">Relay Results</p>
-            </div>
-            <div class="rounded-2xl border border-primary/10 bg-white/80 p-4">
-              <p class="text-3xl font-impact text-primary">62,500+</p>
-              <p class="text-sm sm:text-base uppercase tracking-wide text-gray-500">Individual Results</p>
-            </div>
-            <div class="rounded-2xl border border-primary/10 bg-white/80 p-4">
-              <p class="text-3xl font-impact text-primary">400+</p>
-              <p class="text-sm sm:text-base uppercase tracking-wide text-gray-500">Member Schools</p>
-            </div>
-            <div class="rounded-2xl border border-primary/10 bg-white/80 p-4">
-              <p class="text-3xl font-impact text-primary">246</p>
-              <p class="text-sm sm:text-base uppercase tracking-wide text-gray-500">Meets</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div
-      class="bg-gradient-to-br from-white via-primary/5 to-secondary/10 border border-primary/10 shadow-xl hover:shadow-2xl rounded-2xl sm:rounded-3xl p-6 sm:p-10 space-y-6">
-      <h2 class="font-impact italic text-primary text-2xl sm:text-3xl md:text-4xl font-bold">
-        Development Team:
-      </h2>
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div
-          class="rounded-2xl border border-primary/10 bg-white/80 p-6 flex flex-col items-center text-center space-y-3">
-          <img src="{{ url_for('static', filename='images/developer_portraits/arnay.webp') }}" alt="Arnay G."
-            class="w-28 h-28 rounded-full object-cover" />
-          <div>
-            <p class="font-impact text-primary text-2xl sm:text-3xl">Arnay G.</p>
-            <p class="text-sm sm:text-base uppercase tracking-wide text-gray-500">FrontEnd User Interface & User Experience</p>
-          </div>
-        </div>
-        <div
-          class="rounded-2xl border border-primary/10 bg-white/80 p-6 flex flex-col items-center text-center space-y-3">
-          <img src="{{ url_for('static', filename='images/developer_portraits/justin.webp') }}" alt="Justin L."
-            class="w-28 h-28 rounded-full object-cover" />
-          <div>
-            <p class="font-impact text-primary text-2xl sm:text-3xl">Justin L.</p>
-            <p class="text-sm sm:text-base uppercase tracking-wide text-gray-500">Backend Software & Database Management</p>
-          </div>
-        </div>
-        <div
-          class="rounded-2xl border border-primary/10 bg-white/80 p-6 flex flex-col items-center text-center space-y-3">
-          <img src="{{ url_for('static', filename='images/developer_portraits/owen.webp') }}" alt="Owen Z."
-            class="w-28 h-28 rounded-full object-cover" />
-          <div>
-            <p class="font-impact text-primary text-2xl sm:text-3xl">Owen Z.</p>
-            <p class="text-sm sm:text-base uppercase tracking-wide text-gray-500">Frontend and Backend API Integration</p>
-          </div>
-        </div>
-      </div>
-      <div
-        class="card border border-primary/10 bg-white/80 p-5 rounded-2xl sm:rounded-3xl flex flex-col items-start gap-3">
-        <div class="flex items-center gap-3">
-          <svg xmlns="http://www.w3.org/2000/svg" class="stroke-current h-6 w-6 text-primary" fill="none"
-            viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <h3 class="font-impact italic text-primary text-xl sm:text-2xl">
-            Contact
-          </h3>
-        </div>
-        <p class="text-base sm:text-lg md:text-xl px-2 text-gray-700 space-y-1">
-          <span class="block">We'd love to hear from you! Please reach out to us at: <a
-              href="mailto:trackinsights@yahoo.com"
-              class="text-primary font-semibold hover:underline">trackinsights@yahoo.com</a></span>
-          <br>
-          <span class="block">See our past posts on Instagram: <a href="https://www.instagram.com/trackinsights/"
-              target="_blank" rel="noopener noreferrer"
-              class="text-primary font-semibold hover:underline">@trackinsights</a></span>
-        </p>
-      </div>
-    </div>
-  </div>
 </div>
+
+<!-- About: the original About page text, laid out in the style of the Events and Interviews pages. -->
+<section id="about" class="about-section">
+  <div class="about-wrap">
+
+    <div class="about-intro">
+      <h2 class="font-impact italic text-primary">About Track Insights</h2>
+      <p>
+        <b>Track Insights</b> collects every IHSAA track and field playoff result since 2023, from Sectionals
+        through State, so athletes, coaches and fans can see how their marks compare across Indiana.
+      </p>
+      <p>
+        Park Tudor Computer Science students build and run it. It started with one athlete's question:
+      </p>
+      <blockquote class="about-quote">&ldquo;I wonder how our 4x800 time would place in other Sectionals?&rdquo;</blockquote>
+      <p>
+        Answering that by hand meant digging through every Sectional's results, so our first program did it
+        automatically. Each tool on the site since then grew out of a question like that one.
+      </p>
+      <p>
+        Not sure where to start? Search for an athlete, school, or event at the top of the page. Every athlete who has
+        competed in an IHSAA Sectional since 2023 has a dashboard, every school has a page, and each postseason result
+        comes with a card you can share. During the season, check back for the unofficial Regional and State qualifier
+        lists as results come in.
+      </p>
+    </div>
+
+    <div class="about-history">
+      <div class="about-heading"><h3 class="font-impact italic text-primary">History</h3></div>
+      <ol class="about-years">
+        <li>
+          <span class="font-impact text-primary">2023 &ndash; 2024</span>
+          <p>Built our first program, which shows where a result would place in every other Sectional. Next came a percentile tool (for example, the 50th percentile mark in each event across all Sectionals), which Park Tudor used to set Varsity Letter standards.</p>
+        </li>
+        <li>
+          <span class="font-impact text-primary">2024 &ndash; 2025</span>
+          <p>Cal B, Malcolm H, Aashiv J, Justin L, Daniel L, Emily W, Owen W, Allison X: Designed and created the database and developed multiple data analysis tools. Results were posted on Instagram: <a href="https://www.instagram.com/trackinsights/" target="_blank" rel="noopener noreferrer">@trackinsights</a></p>
+        </li>
+        <li>
+          <span class="font-impact text-primary">2025 &ndash; 2026</span>
+          <p>Arnay G, Justin L, Owen Z: Designed and created the web application, enhanced existing analysis tools, and developed new tools.</p>
+        </li>
+        <li>
+          <span class="font-impact text-primary">2026 &ndash; 2027</span>
+          <p>Derek A, Navraj B, Aryav D, Dominic G, Sameer Z: Redesigning the web application and developing new tools, including shareable athlete cards.</p>
+        </li>
+      </ol>
+    </div>
+
+    <div class="about-split">
+      <div>
+        <div class="about-heading"><h3 class="font-impact italic text-primary">Key Features</h3></div>
+        <ol class="about-features">
+          <li><span class="font-impact text-primary">01</span><p><b>Athlete Dashboards</b>: Every playoff mark and badge an athlete has earned, on one page.</p></li>
+          <li><span class="font-impact text-primary">02</span><p><b>Athlete Cards</b>: Share any postseason result as a card in your school&rsquo;s colors, straight to Instagram or Snapchat.</p></li>
+          <li><span class="font-impact text-primary">03</span><p><b>Performance Rankings</b>: See where a mark ranks by grade and by school size.</p></li>
+          <li><span class="font-impact text-primary">04</span><p><b>Qualifiers &amp; Queries</b>: Follow the unofficial Regional and State qualifier lists and look at playoff trends.</p></li>
+          <li><span class="font-impact text-primary">05</span><p><b>Event Dashboards</b>: Postseason marks, percentiles, qualifying cuts and season trends for every event.</p></li>
+        </ol>
+      </div>
+      <div>
+        <div class="about-heading"><h3 class="font-impact italic text-primary">Stats</h3></div>
+        <p class="about-stats-lead">Our app focuses on IHSAA playoff results (Sectional, Regional, and State) from 2023 to the present. Our database includes:</p>
+        <ul class="about-stats">
+          <li><span class="font-impact text-primary">23,000+</span><small>Athletes</small></li>
+          <li><span class="font-impact text-primary">8,150+</span><small>Relay Results</small></li>
+          <li><span class="font-impact text-primary">62,500+</span><small>Individual Results</small></li>
+          <li><span class="font-impact text-primary">400+</span><small>Member Schools</small></li>
+          <li><span class="font-impact text-primary">246</span><small>Meets</small></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="about-team">
+      <div class="about-heading"><h3 class="font-impact italic text-primary">Development Team</h3></div>
+      <ul class="about-people">
+        <li><img src="{{ url_for('static', filename='images/developer_portraits/derek.webp') }}" alt="Derek A." width="320" height="320" loading="lazy" /><span class="font-impact text-primary">Derek A.</span><small>Homepage &amp; Navigation</small></li>
+        <li><img src="{{ url_for('static', filename='images/developer_portraits/navraj.webp') }}" alt="Navraj B." width="320" height="320" loading="lazy" /><span class="font-impact text-primary">Navraj B.</span><small>Insights &amp; Social</small></li>
+        <li><img src="{{ url_for('static', filename='images/developer_portraits/aryav.webp') }}" alt="Aryav D." width="320" height="320" loading="lazy" /><span class="font-impact text-primary">Aryav D.</span><small>Design &amp; Data</small></li>
+        <li><div class="about-portrait-crop"><img src="{{ url_for('static', filename='images/developer_portraits/dominic.webp') }}" alt="Dominic G." width="320" height="320" loading="lazy" /></div><span class="font-impact text-primary">Dominic G.</span><small>Dashboards &amp; User Experience</small></li>
+        <li><img src="{{ url_for('static', filename='images/developer_portraits/sameer.webp') }}" alt="Sameer Z." width="320" height="320" loading="lazy" /><span class="font-impact text-primary">Sameer Z.</span><small>Event Pages &amp; Data Visualization</small></li>
+      </ul>
+    </div>
+
+    <div class="about-contact">
+      <div>
+        <h3 class="font-impact italic">Contact</h3>
+        <p>Contact us to request our track and field data, ask questions, or share feedback at <a href="mailto:trackinsights@yahoo.com">trackinsights@yahoo.com</a>. See our past posts on Instagram: <a href="https://www.instagram.com/trackinsights/" target="_blank" rel="noopener noreferrer">@trackinsights</a></p>
+      </div>
+      <div class="about-links">
+        <a href="mailto:trackinsights@yahoo.com">Email us</a>
+        <a href="https://www.instagram.com/trackinsights/" target="_blank" rel="noopener noreferrer">Instagram</a>
+      </div>
+    </div>
+
+  </div>
+
+  <style>
+    .about-section { position: relative; z-index: 10; background: #fff; color: #374151; padding: clamp(3.5rem, 6vw, 5.5rem) 1.5rem clamp(3.5rem, 6vw, 5rem); }
+    .about-wrap { max-width: 72rem; margin: 0 auto; }
+    .about-section p { line-height: 1.65; }
+    .about-section b { color: #111827; font-weight: 600; }
+
+    .about-intro { font-size: 1.05rem; }
+    .about-intro h2 { font-size: clamp(2.4rem, 4vw, 3.4rem); line-height: 1.05; margin: 0 0 1.1rem; }
+    .about-intro p { margin: 0 0 1rem; }
+    .about-intro p:last-child { margin-bottom: 0; }
+    .about-quote { margin: 1.25rem 0 1.25rem; padding: .35rem 0 .35rem 1.25rem; border-left: 4px solid var(--color-primary); font-size: clamp(1.25rem, 2vw, 1.6rem); line-height: 1.35; font-style: italic; font-weight: 600; color: #111827; }
+
+    .about-heading { padding-bottom: .8rem; margin-bottom: 1.4rem; border-bottom: 1px solid #e5e7eb; }
+    .about-heading h3 { font-size: clamp(1.7rem, 2.4vw, 2.1rem); line-height: 1.1; margin: 0; }
+    .about-history, .about-split, .about-team, .about-contact { margin-top: clamp(3rem, 5vw, 4.5rem); }
+
+    .about-years { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem; }
+    .about-years li { padding-top: .9rem; border-top: 3px solid var(--color-primary); font-size: .95rem; }
+    .about-years span { display: block; font-size: 1.5rem; line-height: 1; margin-bottom: .55rem; }
+    .about-years p { margin: 0; }
+    .about-years a, .about-contact a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+    .about-years a { color: var(--color-primary); }
+
+    .about-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.5rem clamp(2rem, 5vw, 4.5rem); align-items: start; }
+    .about-features { list-style: none; margin: 0; padding: 0; }
+    .about-features li { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); column-gap: .75rem; padding: .9rem 0; border-bottom: 1px solid #f3f4f6; }
+    .about-features li:first-child { padding-top: 0; }
+    .about-features span { font-size: 1.5rem; line-height: 1.25; }
+    .about-features p { margin: 0; font-size: 1rem; }
+    .about-stats-lead { margin: 0 0 1.1rem; font-size: 1rem; }
+    .about-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+    .about-stats li { display: flex; flex-direction: column; gap: .1rem; padding: 1rem 1.15rem; background: #f6f7fa; border: 1px solid #e5e7eb; border-radius: .85rem; }
+    .about-stats li:last-child { grid-column: 1 / -1; }
+    .about-stats span { font-size: 2rem; line-height: 1; }
+    .about-stats small { font-size: .76rem; letter-spacing: .05em; text-transform: uppercase; color: #6b7280; }
+
+    .about-people { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.25rem; }
+    .about-people li { display: flex; flex-direction: column; gap: .15rem; }
+    .about-people img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: .75rem; margin-bottom: .7rem; background: #e5e7eb; }
+    .about-portrait-crop { aspect-ratio: 1; overflow: hidden; border-radius: .75rem; margin-bottom: .7rem; }
+    .about-portrait-crop img { display: block; margin: 0; transform: scale(1.25); transform-origin: 50% 65%; }
+    .about-people span { font-size: 1.3rem; line-height: 1.1; }
+    .about-people small { font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: #6b7280; line-height: 1.4; }
+
+    .about-contact { padding: clamp(1.75rem, 3vw, 2.5rem) clamp(1.5rem, 3vw, 2.75rem); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem 2rem; background: var(--color-primary); color: #fff; border-radius: 1rem; }
+    .about-contact h3 { font-size: clamp(1.7rem, 2.4vw, 2.1rem); line-height: 1.1; margin: 0 0 .4rem; }
+    .about-contact p { margin: 0; max-width: 40rem; color: rgba(255, 255, 255, .9); font-size: 1rem; }
+    .about-links { display: flex; flex-wrap: wrap; gap: .6rem; }
+    .about-links a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .45rem 1.25rem; border: 1.5px solid rgba(255, 255, 255, .6); border-radius: 999px; color: #fff; font-weight: 600; font-size: .95rem; text-decoration: none; transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease; }
+    .about-links a:hover, .about-links a:focus-visible { background: #fff; border-color: #fff; color: var(--color-primary); outline: none; }
+
+    @media (max-width: 1024px) {
+      .about-years { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .about-people { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 768px) {
+      .about-split { grid-template-columns: 1fr; gap: 1.5rem; }
+      .about-people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 480px) {
+      .about-section { padding-left: 1.25rem; padding-right: 1.25rem; }
+      .about-years { grid-template-columns: 1fr; }
+      .about-stats { grid-template-columns: 1fr; }
+      .about-stats li:last-child { grid-column: auto; }
+    }
+  </style>
+</section>
 {% endblock %}

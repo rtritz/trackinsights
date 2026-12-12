@@ -146,7 +146,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const missing = (regional.missing_sectionals || []);
         const missingText = missing.length
           ? `Awaiting Sectional${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}`
-          : 'Awaiting sectional data';
+          : 'Waiting on Sectional results';
         card.innerHTML = `
           <h3 class="font-semibold text-sm">${groupLabel} #${regional.regional_num}</h3>
           <p class="text-xs font-semibold text-warning mt-1">Pending</p>
@@ -186,7 +186,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!events.length) {
       clearDetailTable();
       detailSection.classList.remove('hidden');
-      setMessage('No qualifier data found for this regional.', 'warning');
+      setMessage('No qualifiers for this Regional yet.', 'warning');
       return;
     }
 
@@ -240,7 +240,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!qualifiers.length) {
         const empty = document.createElement('p');
         empty.className = 'text-sm text-base-content/60';
-        empty.textContent = 'No qualifiers available.';
+        empty.textContent = 'No qualifiers yet.';
         section.appendChild(empty);
         detailContent.appendChild(section);
         return;
@@ -453,7 +453,7 @@ document.addEventListener('DOMContentLoaded', () => {
       clearDetailTable();
       detailSection.classList.remove('hidden');
       detailTitle.textContent = `${state.year} ${state.gender} Combined Regional Rankings`;
-      setMessage('No data available yet for any regional.', 'warning');
+      setMessage('No Regional results yet.', 'warning');
       return;
     }
 
@@ -504,7 +504,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!rows.length) {
         const empty = document.createElement('p');
         empty.className = 'text-sm text-base-content/60';
-        empty.textContent = 'No entries available.';
+        empty.textContent = 'No entries yet.';
         section.appendChild(empty);
         detailContent.appendChild(section);
         return;
@@ -554,7 +554,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const response = await fetch(`/api/regional-qualifiers/top-list?gender=${encodeURIComponent(state.gender)}&year=${state.year}`);
       if (requestId !== topListState.requestId) return;
       if (!response.ok) {
-        throw new Error('Unable to load top list.');
+        throw new Error('This list didn\'t load. Try again.');
       }
       const payload = await response.json();
       if (requestId !== topListState.requestId) return;
@@ -564,7 +564,7 @@ document.addEventListener('DOMContentLoaded', () => {
       clearDetailTable();
       detailSection.classList.remove('hidden');
       detailTitle.textContent = `${state.year} ${state.gender} Combined Regional Rankings`;
-      setMessage(error.message || 'Unable to load rankings.', 'error');
+      setMessage(error.message || 'The rankings didn\'t load. Try again.', 'error');
     } finally {
       if (requestId === topListState.requestId) {
         setLoading(false);

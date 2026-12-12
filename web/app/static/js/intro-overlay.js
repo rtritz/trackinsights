@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   try {
     safeAnimate(trackText, 250);
-    safeAnimate(insightsText, 500);
+    safeAnimate(insightsText, 550);
 
     setTimeout(() => {
       overlay.classList.add('slide-out');
@@ -54,7 +54,7 @@ document.addEventListener('DOMContentLoaded', function () {
         clearTimeout(fallbackTimer);
         removeOverlay();
       }, 600);
-    }, 700);
+    }, 850);
   } catch (_error) {
     clearTimeout(fallbackTimer);
     removeOverlay();

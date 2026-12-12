@@ -76,7 +76,7 @@
         if (!samples.length) {
             const empty = document.createElement('p');
             empty.className = 'text-sm text-base-content/70';
-            empty.textContent = 'No statewide marks are available for this event.';
+            empty.textContent = 'No statewide marks for this event yet.';
             container.appendChild(empty);
             return;
         }
@@ -204,7 +204,7 @@
         const unit = config.unit || 'units';
         const countLabel = config.countLabel || 'athletes';
         const binDescription = `Each bin spans approximately ${number(binSize)} ${unit}; the curve connects bin counts.`;
-        const details = [`${samples.length} statewide ${countLabel}. Better results are toward the right.`, binDescription, 'The axis clips only poor/slow-end outliers beyond the one-sided 1.5-IQR fence.'];
+        const details = [`${samples.length} statewide ${countLabel}. Better results are toward the right.`, binDescription, 'A few very slow or short marks fall off the low end of the chart.'];
         cutoffs.forEach(entry => details.push(`${cutName(entry)} cut: ${entry.item.mark ?? entry.item.value}.`));
         details.push(`State best: ${formatMark(best, config.unit)}.`);
         markers.forEach(item => details.push(`${item.fullName || item.name || 'Marker'}${item.year ? ` (${item.year})` : ''}: ${item.mark ?? item.value}.`));

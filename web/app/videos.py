@@ -21,7 +21,7 @@ INTERVIEW_VIDEOS = [
         "school": "Bloomington South HS",
         "event": "800m",
         "year": 2026,
-        "description": "Ellie Barada, a standout 800 meter runner from Bloomington South HS, shares her running journey with us.",
+        "description": "Ellie Barada, an 800m runner at Bloomington South, on how she got into running.",
     },
     { 
         "youtube_id": "jAC3aATeewU ",
@@ -31,7 +31,7 @@ INTERVIEW_VIDEOS = [
         "school": "Warren Central HS",
         "event": "High Jump",
         "year": 2027,
-        "description": "Kira Smith, a standout high jumper from Warren Central HS, shares her journey with us.",
+        "description": "Kira Smith, a high jumper at Warren Central, on how she got into the event.",
     },
     { 
         "youtube_id": "C5RwhfOZcCU",
@@ -41,7 +41,7 @@ INTERVIEW_VIDEOS = [
         "school": "Bloomington North HS",
         "event": "800m",
         "year": 2026,
-        "description": "Caleb Winders, a standout 800 meter runner from Bloomington North HS, shares his running journey with us.",
+        "description": "Caleb Winders, an 800m runner at Bloomington North, on how he got into running.",
     },
     { 
         "youtube_id": "e_T8IFLk5OY",
@@ -51,7 +51,7 @@ INTERVIEW_VIDEOS = [
         "school": "Ft. Wayne Concordia Lutheran HS",
         "event": "Distance",
         "year": 2026,
-        "description": "Mallory Weller, a standout distance runner from Ft. Wayne Concordia Lutheran HS, shares her running journey with us.",
+        "description": "Mallory Weller, a distance runner at Fort Wayne Concordia Lutheran, on how she got into running.",
     },
 
         { 
@@ -62,6 +62,6 @@ INTERVIEW_VIDEOS = [
         "school": "Westview HS",
         "event": "Distance",
         "year": 2026,
-        "description": "We sat down with Westview HS distance runner Noah Bontrager to talk all things running — from training to racing to goals!"
+        "description": "Westview distance runner Noah Bontrager on training, racing and his goals."
     },
 ]

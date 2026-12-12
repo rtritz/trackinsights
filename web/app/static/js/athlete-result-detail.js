@@ -96,7 +96,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const stageLabel = (context?.meet_type || 'Sectional').trim() || 'Sectional';
     const stageLabelLower = stageLabel.toLowerCase();
-    const pluralStageLabel = stageLabelLower.endsWith('s') ? stageLabelLower : `${stageLabelLower}s`;
     const yearLabel = context?.year ? `${context.year}` : '';
     const combinedLabel = [yearLabel, stageLabel].filter(Boolean).join(' ').trim();
     const contextSuffix = combinedLabel ? ` (${combinedLabel})` : '';
@@ -152,8 +151,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       : null;
 
     const summaryText = averageRank != null
-      ? `Avg projected rank ${averageRank.toFixed(1)} over ${totalSectionals} ${pluralStageLabel}${contextSuffix}`
-      : `${totalSectionals} ${pluralStageLabel}${contextSuffix}`;
+      ? `Average projected place ${averageRank.toFixed(1)} across ${totalSectionals === 1 ? `1 ${stageLabel} meet` : `${totalSectionals} ${stageLabel}s`}${contextSuffix}`
+      : `${totalSectionals === 1 ? `1 ${stageLabel} meet` : `${totalSectionals} ${stageLabel}s`}${contextSuffix}`;
 
     if (whereRankSummary) {
       whereRankSummary.textContent = summaryText;
@@ -210,10 +209,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const subtitleEl = document.getElementById('result-subtitle');
     const tagsEl = document.getElementById('result-tags');
 
-    titleEl.textContent = `${context.event} • ${context.meet_type}`;
+    titleEl.textContent = `${context.meet_type} ${context.event}`;
 
-    const placeText = target.place ? `Placed ${ordinal(target.place)}` : 'Placement unavailable';
-    subtitleEl.textContent = `${target.result} (${context.result_type}) — ${placeText}`;
+    const roundText = String(context.result_type || '').toLowerCase();
+    const placeText = target.place ? `, ${ordinal(target.place)} place` : '';
+    subtitleEl.textContent = `${target.result} in the ${roundText}${placeText}`;
 
     tagsEl.innerHTML = '';
     tagsEl.appendChild(buildTag(`Year: ${context.year}`));

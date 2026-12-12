@@ -4,14 +4,17 @@
 {% block meta_description %}{{ page_description|default('Unofficial regional qualifier lists by year, gender, and regional for Indiana high school track and field.') }}{% endblock %}
 
 {% block content %}
-<div class="min-h-screen bg-white pt-20 sm:pt-24 pb-10 px-3 sm:px-6">
+<style>
+  .qualifiers-page { padding-top: 24px; }
+</style>
+<div class="qualifiers-page min-h-screen bg-white pb-10 px-3 sm:px-6">
   <div class="relative max-w-6xl mx-auto">
     <div class="absolute inset-0 -z-10 mx-0 sm:mx-[-40px] rounded-[48px] bg-gradient-to-b from-primary/5 via-transparent to-base-200/40 blur-3xl opacity-80 pointer-events-none"></div>
 
     <div class="relative space-y-6">
       <header class="text-center space-y-2">
         <h1 class="font-impact italic text-4xl sm:text-5xl text-primary">{% if current_year %}{{ current_year }} {% endif %}{{ page_heading|default('Unofficial Regional Qualifiers') }}</h1>
-        <p class="text-sm sm:text-base text-base-content/70 max-w-2xl mx-auto">{{ page_subtitle|default("Unofficial lists — scratches made at Sectionals aren't reflected.") }}</p>
+        <p class="text-sm sm:text-base text-base-content/70 max-w-2xl mx-auto">{{ page_subtitle|default("Unofficial lists. Scratches at Sectionals aren't shown.") }}</p>
       </header>
 
       <div>

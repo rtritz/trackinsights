@@ -140,12 +140,19 @@ works no matter which file `X` is in.
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate            # Windows
+.venv\Scripts\activate            # Windows (source .venv/bin/activate on macOS/Linux)
+python -m pip install --upgrade pip
 pip install -e ".[web,standalone,dev]"
 
 cd web
 python wsgi.py                    # http://localhost:5000
 ```
+
+Upgrade pip first: the pip that ships with macOS and older Python installs is
+too old for this project and quietly installs nothing. Re-run the `pip install
+-e` line after any `git pull` that adds a package (the athlete cards added
+Pillow). If something is missing, the app logs it at start-up and the athlete
+dashboard says so in the card slot.
 
 `wsgi.py` cannot be called `app.py`: `app/` beside it is the package, and Python
 would not know which one `import app` meant. WSGI is the interface Python web
@@ -287,6 +294,90 @@ it already uses `.modal`, `.tab`, `.tabs`, `.card`, `.badge`, `.toggle`,
 `.alert` and `.dropdown`. Reusing one of those names means inheriting its styles
 even inside your own scoped block — this has caused two real bugs. Check
 `output.css` before inventing a class name.
+
+---
+
+## 7a. Athlete cards
+
+Every postseason result that places well enough earns a shareable 1080 x 1350
+card: sectional and regional champions, runners-up and qualifiers, and state
+champions, runners-up and medalists (top nine). Relay legs count too: an athlete
+named on a school relay gets that relay's card. An athlete who competed in a
+season without earning one of those gets a single season card for their best
+result, labelled Finalist with their place, so every athlete has a card. The
+dashboard shows them in the deck at the bottom of the page, with a School Color
+/ Blackout / Banner toggle (designs B, E and A), and the share buttons send the
+rendered PNG. Blackout is the School Color layout on a near-black card: the rail,
+year tag and accolade take the school's color brightened to read on black
+(`glow_color` in `school_colors.py`), and the result stays white.
+
+The cards are precomputed into `web/data/cards.db` by `app.jobs.precompute_cards`
+(part of `build_all`) and committed beside Track.db. The file records the
+Track.db fingerprint it was built from; when the results change before a
+rebuild, the site computes the same cards live and `build_all --check` says so.
+
+| Piece | Where |
+|---|---|
+| Which results earn a card, and the accolade text | `app/queries/cards.py` |
+| School colors and logos, the HTML, the PNG render and cache | `app/services/cards.py`, `app/services/school_colors.py` |
+| The two designs (approved markup, do not restyle) | `app/services/card_templates.py` |
+| Routes: `/card/<athlete>/<meet>/<event>` (HTML) and `.png`, `/api/athletes/<id>/cards` | `app/routes/` |
+| Build the card rows | `python -m app.jobs.precompute_cards` (or `build_all`) |
+| Export PNG files | `python -m app.jobs.render_cards <athlete_id> --out <folder>`, or `--all --year 2026 --out <folder>` |
+
+**During the season.** Cards are rows, not pictures, so keeping them current is
+the same routine as every other precomputed artifact:
+
+```bash
+cd web
+python -m app.jobs.precompute_cards          # ~50s for the whole roster
+python -m app.jobs.precompute_cards --check  # 0 current, 1 stale, 2 never built
+cd .. && git add web/data/cards.db && git commit -m "Rebuild cards after sectionals" && git push
+```
+
+`build_all` runs the cards job too, so a full rebuild after loading results
+already covers it. Until the rebuild is committed the site computes cards live
+from Track.db, so nothing breaks in between; the rebuild is what makes it fast.
+Pictures need no step at all: the server renders each card in memory when it
+is asked for. To export a season's images as files for posting,
+`python -m app.jobs.render_cards --all --year 2026 --out <folder> --workers 5`
+does about fifteen cards a second.
+
+**Sharing.** Neither Instagram nor Snapchat lets a web page post a story on
+someone's behalf, so the buttons take the most direct route each platform
+allows. On a phone, Instagram opens the system share sheet with the card image
+attached; Instagram is one tap and "Your Story" the next. Snapchat uses Snap's
+Creative Kit for the web (`sdk.snapkit.com`, no registration needed): it deep
+links into Snapchat with the card attached as a sticker and the athlete's page
+as the link. Creative Kit reads the share page's `og:image` and
+`snapchat:sticker` tags, so it only works on the public site over https, never
+on localhost. On a desktop, where neither app can be opened, Instagram and
+Snapchat open a small QR code to the card's share page
+(`/card/<athlete>/<meet>/<event>/share`), a one-screen phone page with the same
+buttons. The sticker is `/card/.../sticker.png`, a 400 x 400 transparent PNG.
+
+**School colors** live in `web/data/school_colors.json`, keyed by `school_id`,
+with `primary` and `accent` as hex. A school without an entry gets colors sampled
+from its logo: the most common saturated color becomes the primary, darkened
+until white text reads on it, and the accent is the next distinct color or white.
+A logo with no real color gets a black card with the logo's accent. Add an entry
+whenever the sampled pair looks wrong; the next render uses it. The card
+ID (`TI26-SEC-D699`) hashes `athlete_id`, `meet_id` and event, so a screenshot
+of a card can be traced back to one `athlete_result` row.
+
+**Rendering needs no browser.** The PNG is painted with Pillow and numpy
+(`web/app/services/card_paint.py`), which `pip install -e ".[web]"` already
+brings in, so cards work on any machine or server that runs the site. The HTML
+version of each card (`card_templates.py`) is the same design and is what the
+dashboard shows in its preview; the painter uses the same layout numbers, so
+the two match. Images are rendered in memory when a visitor asks for one and
+streamed back; nothing is written to disk. A small in-memory buffer holds the
+most recent images so a repeat click is instant, and it empties when the
+process restarts. `render_cards --out <folder>` exports files when you want
+them for a post.
+
+**On PythonAnywhere** nothing extra is needed: Pillow and numpy install from
+the normal requirements, and the renderer never launches a browser.
 
 ---
 
@@ -494,23 +585,28 @@ template or styling fix while the results are mid-rebuild, where blocking the
 deploy would be the wrong answer. It is a deliberate override -- the deploy
 script above uses the gate.
 
-**The server needs three packages and nothing else:**
+**The server needs four packages and nothing else:**
 
 ```bash
-pip install Flask Flask-SQLAlchemy pandas
+pip install Flask Flask-SQLAlchemy pandas Pillow
 ```
+
+Pillow paints the athlete card images (numpy, which the painter also uses,
+arrives with pandas). Leave it out and every card `.png` answers 503; the app
+also logs `athlete cards cannot render on this server` at start-up so the
+error log says why.
 
 No `pip install -e .` here -- `pyproject.toml` is at the repo root and the
 deploy does not copy it, so there is no project for pip to install. `common/`
 needs no install either: it lands beside `wsgi.py` in `~/mysite`, which is
 already on `sys.path`.
 
-Those three are the `[web]` extra plus the base dependency in
+Those four are the `[web]` extra plus the base dependency in
 `pyproject.toml`; keep them in step by hand, or copy `pyproject.toml` across
 in the deploy and use `pip install ".[web]"` instead.
 
 Do **not** install the `standalone` or `dev` extras there. They pull jupyter,
-matplotlib, Pillow and reportlab -- roughly 300 MB that never runs on the
+matplotlib and reportlab -- roughly 300 MB that never runs on the
 site, and enough to crowd a 1 GB quota. Note that installing the lean set
 does not remove them: pip never prunes, so an environment that already has
 them has to be rebuilt to get the space back.
