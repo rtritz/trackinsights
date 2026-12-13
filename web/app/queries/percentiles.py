@@ -74,9 +74,4 @@ def get_percentiles_report(
         "result_count": len(rows),
     }
 
-def _format_percentile(value: float) -> str:
-    rounded = round(value, 1)
-    if rounded.is_integer():
-        return str(int(rounded))
-    return f"{rounded:.1f}"
 

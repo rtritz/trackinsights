@@ -61,6 +61,9 @@ EXPECTED = {
     '/about': (301,),
     # The nav's Results link now opens the meets pages; the old address sends people there.
     '/results': (301,),
+    # The 2025 accuracy-check report is switched off on the public site
+    # (SHOW_2025_REGIONAL_PREDICTIONS) and answers 404 until switched on.
+    '/insights/reports/2025-regional-predictions': (200, 404),
     # Rendering needs Playwright and Chromium. Where they are not installed the
     # route says so with a 503 rather than failing; where they are, it renders.
     '/card/<int:athlete_id>/<int:meet_id>/<path:event_name>.png': (200, 503),

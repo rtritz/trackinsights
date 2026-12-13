@@ -13,6 +13,10 @@
  */
 
 document.addEventListener('DOMContentLoaded', () => {
+  // Names, schools and hosts come from the data and go into innerHTML below,
+  // so every one is escaped: a name with & or < must show as typed, never
+  // become markup.
+  const esc = TI.esc;
   const pageConfig = JSON.parse(
       document.getElementById('page-config').textContent);
   const apiStatusUrl = pageConfig.apiStatusUrl;
@@ -211,40 +215,10 @@ document.addEventListener('DOMContentLoaded', () => {
       `;
 
       const tbody = wrap.querySelector('tbody');
+      // Tied marks share a rank, as on the Regional page.
+      const ranks = TI.tieRanks(qualifiers);
       qualifiers.forEach((row, index) => {
-        const tr = document.createElement('tr');
-        const displayName = row.name || row.school || '-';
-        const metStandard = Boolean(row.met_standard) || row.qualifier_type === 'standard';
-        const linkClass = 'text-inherit hover:underline';
-        let linkedName = displayName;
-        if (!row.is_placeholder && displayName !== '-') {
-          if (isRelayEvent && row.school_id) {
-            linkedName = `<a href="/school-dashboard/${row.school_id}" class="${linkClass}">${displayName}</a>`;
-          } else if (!isRelayEvent && row.athlete_id) {
-            linkedName = `<a href="/athlete-dashboard/${row.athlete_id}" class="${linkClass}">${displayName}</a>`;
-          }
-        }
-        let nameText = linkedName;
-        if (row.qualifier_type === 'fill' || row.is_callback) {
-          nameText = `${linkedName} <span class="text-blue-600 font-semibold">(callback)</span>`;
-        }
-        const resultText = metStandard
-          ? `${row.result || ''} <span class="text-emerald-700 font-bold ml-1">STAN</span>`
-          : `${row.result || ''}`;
-        const schoolDisplay = row.school || '';
-        const schoolCell = (!row.is_placeholder && row.school_id && schoolDisplay && schoolDisplay !== '-')
-          ? `<a href="/school-dashboard/${row.school_id}" class="${linkClass}">${schoolDisplay}</a>`
-          : schoolDisplay;
-        tr.innerHTML = `
-          <td class="w-10 pr-1 font-semibold">${index + 1}</td>
-          <td class="pl-1">${nameText}</td>
-          <td>${row.grade || ''}</td>
-          <td>${schoolCell}</td>
-          <td>${resultText}</td>
-          <td>${row.place || ''}</td>
-          <td>${row.sectional_host || ''}</td>
-        `;
-        tbody.appendChild(tr);
+        tbody.appendChild(QualifierRows.row(row, { rank: ranks[index], host: row.sectional_host }));
       });
 
       section.appendChild(wrap);
@@ -252,11 +226,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  let statusRequestId = 0;
   async function fetchStatus() {
     clearResults();
     statusLine.classList.add('hidden');
     statusLine.textContent = '';
 
+    // An answer that arrives after a newer request (a quick Boys/Girls
+    // switch) is dropped, as the combined-list requests do.
+    const requestId = ++statusRequestId;
     let spinnerTimeout = setTimeout(() => {
       detailLoading.classList.remove('hidden');
     }, 500);
@@ -267,6 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
         throw new Error(statusErrorMessage);
       }
       const payload = await response.json();
+      if (requestId !== statusRequestId) { clearTimeout(spinnerTimeout); return; }
       state.statusPayload = payload;
       state.regionalHosts = payload.regional_hosts || {};
       state.regionalsLoaded = Number(payload.completed_regionals || (payload.loaded_regionals || []).length || 0);
@@ -315,11 +294,13 @@ document.addEventListener('DOMContentLoaded', () => {
         throw new Error(loadErrorMessage);
       }
       const detailPayload = await detailResponse.json();
+      if (requestId !== statusRequestId) { clearTimeout(spinnerTimeout); return; }
       clearTimeout(spinnerTimeout);
       detailLoading.classList.add('hidden');
       renderDetail(detailPayload);
     } catch (error) {
       clearTimeout(spinnerTimeout);
+      if (requestId !== statusRequestId) return;
       detailLoading.classList.add('hidden');
       clearResults();
       renderViewTabs();
@@ -359,58 +340,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const tbody = wrap.querySelector('tbody');
 
     // Tie-aware ranks across the full list so they're consistent regardless of expansion.
-  const ranks = new Array(rows.length);
-    let lastVal = null;
-    let lastRank = 0;
-    for (let i = 0; i < rows.length; i++) {
-      const v = rows[i]?.result2;
-      if (i > 0 && v !== null && v !== undefined && v === lastVal) {
-        ranks[i] = lastRank;
-      } else {
-        ranks[i] = i + 1;
-        lastRank = i + 1;
-        lastVal = v;
-      }
-    }
+  // Tied marks share a rank (TI.tieRanks), across the full list.
+  const ranks = TI.tieRanks(rows);
 
   const visibleRows = expanded ? rows : rows.slice(0, 10);
-  const linkClass = 'text-inherit hover:underline';
     visibleRows.forEach((row, idx) => {
-      const tr = document.createElement('tr');
-      const rank = ranks[idx];
-      const displayName = row.name || row.school || '-';
-      const metStandard = Boolean(row.met_standard) || row.qualifier_type === 'standard';
-      let nameText = displayName;
-      if (!row.is_placeholder && displayName !== '-') {
-        if (isRelayEvent && row.school_id) {
-          nameText = `<a href="/school-dashboard/${row.school_id}" class="${linkClass}">${displayName}</a>`;
-        } else if (!isRelayEvent && row.athlete_id) {
-          nameText = `<a href="/athlete-dashboard/${row.athlete_id}" class="${linkClass}">${displayName}</a>`;
-        }
-      }
-      if (row.is_placeholder) {
-        tr.classList.add('text-orange-600', 'bg-orange-50');
-      }
-      const resultText = metStandard
-        ? `${row.result || ''} <span class="text-emerald-700 font-bold ml-1">STAN</span>`
-        : `${row.result || ''}`;
-      const schoolDisplay = row.school || '';
-      const schoolCell = (!row.is_placeholder && row.school_id && schoolDisplay && schoolDisplay !== '-')
-        ? `<a href="/school-dashboard/${row.school_id}" class="${linkClass}">${schoolDisplay}</a>`
-        : schoolDisplay;
       const regionalHost = (row.regional_num != null && state.regionalHosts)
         ? (state.regionalHosts[row.regional_num] || state.regionalHosts[String(row.regional_num)] || '')
         : '';
-      tr.innerHTML = `
-        <td class="w-10 pr-1 font-semibold">${rank}</td>
-        <td class="pl-1">${nameText}</td>
-        <td>${row.grade || ''}</td>
-        <td>${schoolCell}</td>
-        <td>${resultText}</td>
-        <td>${row.place || ''}</td>
-        <td>${regionalHost}</td>
-      `;
-      tbody.appendChild(tr);
+      tbody.appendChild(QualifierRows.row(row, { rank: ranks[idx], host: regionalHost }));
     });
     return wrap;
   }

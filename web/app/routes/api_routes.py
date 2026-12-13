@@ -9,7 +9,6 @@ from ..queries import (
     current_season,
     get_athletes,
     get_athlete_by_id,
-    add_athlete,
     search_bar,
     get_athlete_dashboard_data,
     get_athlete_result_rankings,
@@ -25,6 +24,13 @@ from ..queries import (
     get_state_qualifiers,
 )
 from common.const import CONST
+
+
+def _server_error(exc):
+    """A 500 that logs the real error and tells the caller only that something
+    went wrong -- exception text can expose paths, SQL and internals."""
+    current_app.logger.exception('API error on %s: %s', request.path, exc)
+    return jsonify({'error': 'Something went wrong on our end. Please try again.'}), 500
 
 
 def _serve_precomputed(name):
@@ -99,23 +105,6 @@ def api_get_athlete(aid):
         'school': a.school.school_name if a.school else None
         
     })
-
-
-@api_bp.route('/athletes', methods=['POST'])
-def api_add_athlete():
-    data = request.get_json() or {}
-    fn = data.get('first_name')
-    ln = data.get('last_name')
-    if not fn or not ln:
-        return jsonify({'error': 'first_name and last_name required'}), 400
-    a = add_athlete(
-        fn,
-        ln,
-        school=data.get('school'),
-        gender=data.get('gender'),
-        graduation_year=data.get('graduation_year'),
-    )
-    return jsonify({'id': a.athlete_id}), 201
 
 
 @api_bp.route('/search')
@@ -305,7 +294,7 @@ def api_percentiles():
     try:
         payload = get_percentiles_report(**filters)
     except RuntimeError as exc:
-        return jsonify({'error': str(exc)}), 500
+        return _server_error(exc)
 
     return jsonify(payload)
 
@@ -317,7 +306,7 @@ def api_sectional_trends_options():
         data = get_sectional_event_trends_options()
         return jsonify(data)
     except RuntimeError as exc:
-        return jsonify({'error': str(exc)}), 500
+        return _server_error(exc)
 
 
 @api_bp.route('/sectional-trends')
@@ -333,7 +322,7 @@ def api_sectional_trends():
         payload = get_sectional_event_trends(gender, event)
         return jsonify(payload)
     except Exception as exc:
-        return jsonify({'error': str(exc)}), 500
+        return _server_error(exc)
 
 
 @api_bp.route('/hypothetical-rank/options')
@@ -343,7 +332,7 @@ def api_hypothetical_rank_options():
         data = get_hypothetical_ranking_options()
         return jsonify(data)
     except RuntimeError as exc:
-        return jsonify({'error': str(exc)}), 500
+        return _server_error(exc)
 
 
 @api_bp.route('/hypothetical-rank')
@@ -371,7 +360,7 @@ def api_hypothetical_rank():
             grade_level=grade_level,
         )
     except Exception as exc:
-        return jsonify({'error': str(exc)}), 500
+        return _server_error(exc)
 
     if not data:
         return jsonify({'error': 'No data found for the given parameters'}), 404
@@ -395,7 +384,7 @@ def api_regional_qualifiers_status():
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
     except Exception as exc:
-        return jsonify({'error': str(exc)}), 500
+        return _server_error(exc)
 
 
 @api_bp.route('/regional-qualifiers')
@@ -418,7 +407,7 @@ def api_regional_qualifiers():
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
     except Exception as exc:
-        return jsonify({'error': str(exc)}), 500
+        return _server_error(exc)
 
 
 @api_bp.route('/state-qualifiers/status')
@@ -434,7 +423,7 @@ def api_state_qualifiers_status():
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
     except Exception as exc:
-        return jsonify({'error': str(exc)}), 500
+        return _server_error(exc)
 
 
 @api_bp.route('/state-qualifiers')
@@ -456,7 +445,7 @@ def api_state_qualifiers():
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
     except Exception as exc:
-        return jsonify({'error': str(exc)}), 500
+        return _server_error(exc)
 
 
 @api_bp.route('/regional-qualifiers/top-list')

@@ -19,20 +19,9 @@
         return Number(value.toPrecision(6)).toString();
     }
 
+    // Marks in the site's one format (static/js/ti-utils.js).
     function formatMark(value, unit) {
-        if (unit === 'inches') {
-            const inches = Math.round(value * 100) / 100;
-            const feet = Math.floor(inches / 12);
-            return `${feet}' ${number(inches - feet * 12)}"`;
-        }
-        if (unit === 'seconds') {
-            const hundredths = Math.round(value * 100);
-            if (hundredths >= 6000) {
-                const minutes = Math.floor(hundredths / 6000);
-                return `${minutes}:${((hundredths % 6000) / 100).toFixed(2).padStart(5, '0')}`;
-            }
-            return (hundredths / 100).toFixed(2);
-        }
+        if (unit === 'inches' || unit === 'seconds') return TI.formatMark(value, unit === 'inches');
         return number(value);
     }
 
@@ -61,11 +50,11 @@
         return steps.find(step => step >= raw) || steps[steps.length - 1];
     }
 
-    // The axis label for a Regional cut: "Regional 5 cut", shortened to
-    // "Reg. 5 cut" where the chart is narrow; "Reg. cut" if the number is unknown.
+    // The axis label for a Regional cut: "Regional #5 cut", shortened to
+    // "Reg. #5 cut" where the chart is narrow; "Reg. cut" if the number is unknown.
     function regionalCutLabel(number, width) {
         if (!number) return 'Reg. cut';
-        return width < 480 ? `Reg. ${number} cut` : `Regional ${number} cut`;
+        return width < 480 ? `Reg. #${number} cut` : `Regional #${number} cut`;
     }
 
     function render(container, config) {
@@ -87,9 +76,9 @@
             { item: config.regionalCutoff, name: 'Regional', color: 'var(--color-secondary)' },
             { item: config.stateCutoff, name: 'State', color: 'var(--color-accent)' },
         ].filter(entry => entry.item && typeof entry.item.value === 'number' && Number.isFinite(entry.item.value));
-        // "Regional 5" when the cut's Regional is known, for the zone names and
+        // "Regional #5" when the cut's Regional is known, for the zone names and
         // the screen-reader summary.
-        const cutName = entry => (entry.name === 'Regional' && entry.item.regional ? `Regional ${entry.item.regional}` : entry.name);
+        const cutName = entry => (entry.name === 'Regional' && entry.item.regional ? `Regional #${entry.item.regional}` : entry.name);
         const sorted = samples.slice().sort((a, b) => a - b);
         const quantile = p => {
             if (sorted.length === 1) return sorted[0];
@@ -279,10 +268,13 @@
             const { marker, center, w } = entry;
             const y = 4 + entry.lane * rowHeight;
             const description = `${marker.fullName || marker.name || 'Marker'}${marker.year ? ` (${marker.year})` : ''}: ${marker.mark ?? marker.value}`;
-            const label = svg('g', { tabindex: '0', 'aria-label': description });
+            // An athlete's label links to their page (relays have no page).
+            const label = marker.href
+                ? svg('a', { href: marker.href, class: 'school-dist-link', 'aria-label': `${description}. Open their page` })
+                : svg('g', { tabindex: '0', 'aria-label': description });
             label.appendChild(svg('title', {}, description));
             label.appendChild(svg('rect', { x: center - w / 2, y, width: w, height: boxHeight, rx: 4, fill: 'white', stroke: 'var(--color-primary)' }));
-            label.appendChild(svg('text', { x: center, y: y + 14, 'text-anchor': 'middle', fill: 'currentColor', 'font-weight': '600' }, labelFor(marker)));
+            label.appendChild(svg('text', { x: center, y: y + 14, 'text-anchor': 'middle', fill: marker.href ? 'var(--color-primary)' : 'currentColor', 'font-weight': '600' }, labelFor(marker)));
             chart.appendChild(label);
         });
 

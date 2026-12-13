@@ -120,16 +120,25 @@ all of it:
 | File | Holds |
 |---|---|
 | `shared.py` | Helpers every feature uses. Start here if something is used everywhere. |
-| `school_dashboard.py` | The school dashboard pages themselves |
-| `rankings.py` | Where a program sits statewide (the expensive one) |
+| `school_dashboard.py` | Event groups and covered seasons for the school page |
+| `program_rankings.py` | Where a program sits statewide (the expensive one) |
 | `scorecard.py` | One school's entries, round by round |
 | `outlook.py` | Returning athletes and head-to-head against last season |
 | `athletes.py` | Athlete dashboards, result rankings, badges |
-| `meets.py` | Meet results, team scoring, relays |
+| `meets.py` | Per-meet team scores, relays, stage rows |
+| `meet_results.py` | The Meets index and one meet's results page |
+| `event_ranking.py` | Event pages: leaderboards, distributions, personal-best ranks |
 | `qualifiers.py` | Who advanced to regionals and state |
+| `cards.py` | Which results earn an athlete card, and what it says |
 | `percentiles.py` | Percentile tables |
 | `insights.py` | Sectional trends, hypothetical rankings |
-| `search.py` | Site-wide search |
+| `search.py`, `search_scoring.py` | Site-wide search |
+| `formatting.py` | Marks, places and gaps as the strings a page prints |
+| `cache.py` | The Track.db fingerprint; clears every query cache when it changes |
+
+Two rules are implemented once, in `common/`, and every page uses them:
+`common/advancement.py` (the official IHSAA advancement rule) and
+`common/scoring.py` (team scoring). Change a rule there, never in a copy.
 
 Everything is re-exported from the package, so `from app.queries import X`
 works no matter which file `X` is in.
@@ -160,7 +169,8 @@ servers speak, and the deployed site imports `app` out of this same file -- so
 it is the honest name for what it is.
 
 Debug mode is on, so Python and template edits reload automatically. CSS and JS
-changes need a hard refresh (Ctrl+Shift+R).
+files are cache-busted (`?v=` from `asset_version`), so a normal refresh picks
+them up -- after `npm run build:css` for CSS.
 
 Run the tests before and after any change:
 

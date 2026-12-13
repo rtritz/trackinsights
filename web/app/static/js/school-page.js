@@ -41,7 +41,7 @@
             const open = more.hidden;
             more.hidden = !open;
             button.setAttribute('aria-expanded', String(open));
-            button.textContent = open ? 'Show less' : 'Read more';
+            (button.querySelector('[data-label]') || button).textContent = open ? 'Show less' : 'Read more';
         });
     });
 
@@ -73,6 +73,21 @@
         card.addEventListener('click', () => {
             const dialog = document.getElementById(card.dataset.openList);
             if (!dialog || typeof dialog.showModal !== 'function') return;
+            // The All-Time charts open a list narrowed to one season and/or
+            // to athletes or relays; anything else opens the whole list.
+            const year = card.dataset.filterYear || '';
+            const kind = card.dataset.filterKind || '';
+            dialog.querySelectorAll('tbody tr[data-year]').forEach(row => {
+                const sameYear = !year || row.dataset.year === year;
+                const sameKind = !kind || (kind === 'relays') === (row.dataset.relay === '1');
+                row.hidden = !(sameYear && sameKind);
+            });
+            const title = dialog.querySelector('[id$="-title"]');
+            if (title) {
+                if (!title.dataset.base) title.dataset.base = title.textContent;
+                const what = kind ? kind[0].toUpperCase() + kind.slice(1) : '';
+                title.textContent = year || kind ? title.dataset.base + ': ' + [year, what].filter(Boolean).join(' ') : title.dataset.base;
+            }
             dialog.showModal();
             const tabs = dialog.querySelector('[data-tabs]');
             if (tabs) selectTab(tabs, card.dataset.openTab || 'list');
@@ -127,10 +142,7 @@
     let standing = [];
     try { standing = standingJson ? JSON.parse(standingJson.textContent) : []; } catch (_) { standing = []; }
 
-    function ordinal(n) {
-        const v = n % 100;
-        return n + (['th', 'st', 'nd', 'rd'][(v - 20) % 10] || ['th', 'st', 'nd', 'rd'][v] || 'th');
-    }
+    function ordinal(value) { return TI.ordinal(value); }
 
     // "all" ranks against every program; "group" against same-size schools;
     // "sectional" plots the team's finish at its Sectional.
@@ -235,13 +247,14 @@
     root.querySelectorAll('[data-show-earlier]').forEach(button => {
         const rows = Array.from(button.closest('section').querySelectorAll('[data-earlier-row]'));
         if (!rows.length) return;
-        const label = button.textContent;
+        const target = button.querySelector('[data-label]') || button;
+        const label = target.textContent;
         let open = false;
         button.addEventListener('click', () => {
             open = !open;
             rows.forEach(row => row.classList.toggle('hidden', !open));
             button.setAttribute('aria-expanded', String(open));
-            button.textContent = open ? 'Show fewer seasons' : label;
+            target.textContent = open ? 'Show fewer seasons' : label;
         });
     });
 
@@ -302,7 +315,8 @@
             event: event.name,
             width,
             values,
-            markers: entries.map(entry => ({ value: entry.value, mark: entry.mark, name: markerName(entry), fullName: entry.name, year: entry.year })),
+            markers: entries.map(entry => ({ value: entry.value, mark: entry.mark, name: markerName(entry), fullName: entry.name, year: entry.year,
+                href: entry.athlete_id && !entry.is_relay ? `/athlete-dashboard/${entry.athlete_id}` : null })),
             lowerIsBetter: event.lower_is_better,
             unit: event.unit,
             binSize: binSizes[event.name],

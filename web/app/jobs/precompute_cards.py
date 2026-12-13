@@ -124,7 +124,7 @@ def build_cards_db(path):
     return theTotal
 
 
-def main():
+def main(years=None):  # years is unused: every season's cards are built together
     theApp = create_app()
     with theApp.app_context():
         build_cards_db(cards_db_path())

@@ -19,6 +19,8 @@ trackinsights/
 │
 ├── common/                       # THE shared library -- used by web/ and standalone/.
 │   ├── db.py  const.py  conversion.py  logo.py  regional_hosts.py  standards.py
+│   ├── advancement.py            # THE IHSAA advancement rule (top 3, standard, fill) -- every page uses it
+│   ├── scoring.py                # THE team scoring rule (points tables, tie splits, standings)
 │   ├── cache_db.py               # reads/writes web/data/dashboard_cache.db (everything precomputed)
 │
 ├── web/
@@ -41,21 +43,31 @@ trackinsights/
 │       │   ├── program_rankings.py   statewide program rankings (the expensive one)
 │       │   ├── scorecard.py          one school's entries, round by round
 │       │   ├── outlook.py            class years (who returns next season)
-│       │   ├── athletes.py           athlete dashboards, rankings, badges
-│       │   ├── meets.py              meet results, team scoring, relays
-│       │   ├── qualifiers.py         regional/state qualifiers, advancement
+│       │   ├── athletes.py           athlete dashboard: badges, playoff history, PBs
+│       │   ├── athlete_rankings.py   a mark's ranks (result detail, hypothetical, dashboard stage ranks)
+│       │   ├── athlete_relays.py     which relays an athlete ran on
+│       │   ├── meets.py              per-meet team scores, relays, stage rows
+│       │   ├── meet_results.py       the Meets index and one meet's results page
+│       │   ├── event_ranking.py      event pages: leaderboards, distributions, PB ranks
+│       │   ├── qualifiers.py         regional/state qualifier lists (rule: common/advancement.py)
+│       │   ├── cards.py              which results earn an athlete card
 │       │   ├── percentiles.py        percentile tables
 │       │   ├── insights.py           sectional trends, hypothetical rankings
-│       │   └── search.py             site-wide search
+│       │   ├── search.py, search_scoring.py   site-wide search
+│       │   ├── formatting.py         marks, places and gaps as display strings
+│       │   └── cache.py              Track.db fingerprint; clears query caches when it changes
 │       ├── routes/               # main_routes.py (pages), api_routes.py (JSON, /api)
-│       ├── services/             # school_page.py -- the school page (stored or built live)
-│       ├── analytics/            # percentiles, regional/state predictions, projected scores
+│       ├── services/             # school_page.py, school_cutoffs.py, school_page_memo.py, school_story.py (the school page);
+│       │                         # cards.py, card_paint.py, card_templates.py, school_colors.py (cards)
+│       ├── analytics/            # percentiles, regional/state predictions; database.py = which Track.db the app reads
 │       ├── jobs/                 # build_all.py + precompute_*.py -- run by hand, not per-request
 │       ├── templates/            # Jinja2; insights/ for the insight pages. Inside app/ so
 │       │                         # Flask(__name__) finds them with no configuration.
 │       └── static/
-│           ├── css/              # output.css is BUILT from input.css -- never edit it directly
-│           └── js/  images/  reports/
+│           ├── css/              # input.css = Tailwind source + design tokens (output.css is BUILT -- never edit);
+│           │                     # site.css = base.html's styles; one plain .css per page that needs its own
+│           └── js/               # one script per page; ti-utils.js (window.TI) shared by all;
+│                                 # result-detail-common.js, qualifiers-common.js shared by page pairs
 │
 ├── standalone/                   # NOT part of the web app: notebooks, scripts, reports
 └── tests/
@@ -88,35 +100,33 @@ CONST.DB_PATH  # absolute, cwd-independent path to web/data/Track.db
 ```
 
 ## Route Patterns
+The full list is `app.url_map` (all GET). The main ones:
 
-### Main Routes (render HTML pages)
-- `/` - Homepage
-- `/search` - Athlete search page
-- `/athlete-dashboard/<int:athlete_id>` - Athlete dashboard
-- `/athlete-dashboard/<int:athlete_id>/result/<int:meet_id>/<path:event_name>` - Result detail
-- `/school-dashboard/<int:school_id>` - School dashboard
-- `/insights` - Insights index (queries & reports)
-- `/insights/percentiles` - Percentiles query tool
-- `/insights/hypothetical` - Hypothetical result tool
-- `/about` - About page
+### Pages
+- `/` home · `/search` · `/insights` (index of the insight pages and reports) · `/interviews`
+- `/athlete-dashboard/<athlete_id>` and `.../result/<meet_id>/<event_name>` -- an athlete and one result
+- `/school-dashboard/<school_id>[/<gender>/<season>]` -- the school page (`season` is a year or `all-time`)
+- `/meets` and `/meets/<year>/<gender>/<meet_type>/<num>` -- the Meets index and one meet ("Results" in the nav)
+- `/events` and `/events/<gender>/<slug>` -- event pages; `/100m`, `/long-jump`, ... are short aliases (canonical: `/events/...`)
+- `/insights/percentiles`, `/insights/sectional-trends`, `/insights/hypothetical`, `/insights/regional-qualifiers`, `/insights/state-qualifiers`
+- `/insights/reports/...` -- prediction and summary reports
+- `/card/<athlete_id>/<meet_id>/<event>` (+ `.png`, `/share`, `/sticker.png`) -- athlete cards
+- Redirects: `/about` -> `/#about`, `/results` -> `/meets`
 
-### API Routes (return JSON, prefix: `/api`)
-- `GET /api/search?q=<query>` - Search athletes/schools
-- `GET /api/athletes` - List athletes
-- `GET /api/athletes/<id>` - Get athlete by ID
-- `GET /api/athletes/<id>/dashboard` - Athlete dashboard data
-- `GET /api/athletes/<id>/result-rankings` - Result rankings
-- `GET /api/percentiles/options` - Percentile filter options
-- `GET /api/percentiles` - Percentile data
-- `GET /api/sectional-trends/options` - Sectional trends options
-- `GET /api/hypothetical/options` - Hypothetical query options
+### API (JSON, prefix `/api`)
+- `/search?q=` · `/athletes/<id>/dashboard` · `/athletes/<id>/result-rankings` · `/athletes/<id>/cards`
+- `/percentiles`, `/percentiles/options` · `/sectional-trends`, `/sectional-trends/options` · `/hypothetical-rank`, `/hypothetical-rank/options`
+- `/regional-qualifiers[/status|/top-list]` · `/state-qualifiers[/status]` · `/rankings/<gender>/<season>`
+- `/events/<slug>/leaderboard`, `/events/<slug>/distribution`
+
+Errors: every 4xx/5xx under `/api` is `{'error': message}`; pages get `templates/error.html`. A 500 never shows exception text.
 
 ## Coding Conventions
 
 ### Python/Flask
 - Use Flask application factory pattern (`create_app()`)
 - Blueprints: `main_bp` for pages, `api_bp` for API endpoints (prefix `/api`)
-- Query functions go in `queries.py`, return dicts or model instances
+- Query functions go in the `queries/` package, one module per feature (see above); they return dicts or model instances
 - Use `@lru_cache` for expensive computations that don't change often
 - Import db from the app package: `from . import db` or `from app import db`
 - Shared, non-web-specific logic (DB access, unit conversion, constants) belongs in `common/`, imported as `from common.<module> import <name>` -- never re-implemented locally
@@ -139,17 +149,17 @@ return jsonify({'error': 'message'}), 400
 - Dynamic routes: `{{ url_for('main.athlete_dashboard', athlete_id=123) }}`
 
 ### Frontend Styling
-- Use **DaisyUI** component classes (btn, card, badge, modal, etc.)
-- Theme: `data-theme="autumn"` on `<html>`
-- Custom fonts: Oswald (impact style), Racing Sans One
-- Color conventions:
-  - Boys: `border-blue-500 text-blue-600`
-  - Girls: `border-pink-500 text-pink-600`
-  - Schools: `border-green-500 text-green-600`
+One page style everywhere: a **white page with the red title straight on it** (subtitle and filters underneath, no colored header block), and **white content cards** with a soft shadow. Don't hand-build page shells or hard-code colors; use these:
+- **Page shell:** `<div class="ti-page">`, then `{{ page_header(title, subtitle) }}` from `templates/components/_ui.html` (call it with a block to add a filter row). Segmented tabs: `.ti-seg` holding `seg_tab(...)` links.
+- **Cards and tables:** `.ti-card` for content cards, `.ti-thead` on a table's header row, `.ti-note` for a notice.
+- **Colors are tokens** in `static/css/input.css` (`@theme`): one crimson (`primary`, daisyUI autumn), `blush-50..300`, `ink`, `muted`, `gold`/`silver`/`bronze`, `boys`/`girls`/`schools`. Use them as Tailwind classes (`bg-blush-100`, `text-muted`) or `var(--color-...)` in CSS. Never a raw hex.
+- **Fonts:** Oswald (`font-impact` for titles), Staatliches on the prediction reports.
+- Use **DaisyUI** components (btn, badge, modal, ...). Theme: `data-theme="autumn"`.
+- `output.css` is built: `npm run build:css` after changing classes or `input.css`.
 
 ### JavaScript
-- Vanilla JS (no framework)
-- Fetch API for AJAX calls to `/api/*`
+- Vanilla JS (no framework, no bundler); one file per page in `static/js/`.
+- Shared helpers are `window.TI` (`static/js/ti-utils.js`, loaded first by base.html): `TI.esc` (escape any data put into innerHTML -- always), `TI.ordinal`, `TI.tieRanks`, `TI.debounce`, `TI.fetchJSON`. Add a helper there rather than a private copy.
 - DOM ready: `document.addEventListener('DOMContentLoaded', function() { ... })`
 - Use `AbortController` for cancellable requests
 
@@ -190,7 +200,8 @@ python wsgi.py
 3. **Grade levels**: FR, SO, JR, SR (Freshman, Sophomore, Junior, Senior)
 4. **School enrollment**: Used for "like schools" comparisons (within 25% enrollment size)
 5. **Meet types progression**: Sectional → Regional → State
-6. **Team scoring**: Sectional/Regional score the top 8 places (10-8-6-5-4-3-2-1); State scores the top 9 (10-8-7-6-5-4-3-2-1). Ties split the combined value of the scoring slots they occupy evenly across the tied schools/athletes -- see `web/app/queries/meets.py::_compute_cumulative_points` and `standalone/scripts/calculate_team_scores.py::get_points` for the canonical implementation of this logic.
+6. **Team scoring**: Sectional/Regional score the top 8 places (10-8-6-5-4-3-2-1); State scores the top 9 (10-8-7-6-5-4-3-2-1). Ties split the combined value of the scoring slots they occupy evenly across the tied schools/athletes, and tied team totals share a place. The one implementation is `common/scoring.py`; the site and `standalone/scripts/calculate_team_scores.py` both use it.
+7. **Advancement**: the official IHSAA rule (top 3, plus everyone meeting the 3 Participant Standard in the final, then the next best final marks to fill the field: 16 per regional; 27 at State through 2025, 30 from 2026; FAT only) is implemented once in `common/advancement.py`. Rankings use each athlete's best mark from any round; advancement, places and gaps use finals only.
 
 ## Common Query Patterns
 ```python

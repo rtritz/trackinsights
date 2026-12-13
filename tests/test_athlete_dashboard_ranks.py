@@ -1,7 +1,8 @@
 """Statewide and same-grade ranks exposed only on athlete dashboard history."""
 from app import db
 from app.models import AthleteResult, Meet
-from app.queries.athletes import get_athlete_dashboard_data, _add_dashboard_history_ranks
+from app.queries.athletes import get_athlete_dashboard_data
+from app.queries.athlete_rankings import _add_dashboard_history_ranks
 from app.models import Athlete
 
 
@@ -29,9 +30,11 @@ def test_state_ranks_span_sectionals_but_class_ranks_use_race_grade(app):
     assert stage["state_rank"] == {"rank": 5, "total": 5}
     assert stage["class_rank"] == {"rank": 4, "total": 4, "grade": "SR"}
 
-    tied = history_stage(get_athlete_dashboard_data(102), "100 Meters", 2024)
-    assert tied["state_rank"] == {"rank": 2, "total": 5}
-    assert tied["class_rank"] == {"rank": 2, "total": 4, "grade": "SR"}
+    # Blake ran 10.70 in the final but 10.00 in the prelim. Rankings use the
+    # best mark from any round, so the 10.00 puts him 1st.
+    best = history_stage(get_athlete_dashboard_data(102), "100 Meters", 2024)
+    assert best["state_rank"] == {"rank": 1, "total": 5}
+    assert best["class_rank"] == {"rank": 1, "total": 4, "grade": "SR"}
 
 
 def test_field_ranks_put_larger_marks_first(app):

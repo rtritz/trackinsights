@@ -5,6 +5,8 @@
 {% block og_title %}{{ card.name|title }} · {{ card.acc1 }}{% endblock %}
 {% block og_description %}{{ card.year }} {{ card.meet_type }} · {{ card.gender }} {{ card.event }} · {{ card.result }} · {{ card.school_name }}{% endblock %}
 {% block og_image %}{{ png_url }}{% endblock %}
+{# The card sets its own preview tags below. #}
+{% block og_image_meta %}{% endblock %}
 {% block head_extra %}
   <meta property="og:site_name" content="Track Insights" />
   <meta property="og:image:width" content="1080" />
@@ -16,7 +18,7 @@
 
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/card-share.css') }}?v={{ asset_version('css/card-share.css') }}">
-<main class="card-share-page pt-20 sm:pt-24 pb-16 px-4"
+<div class="card-share-page pt-20 sm:pt-24 pb-16 px-4"
       data-png-url="{{ png_url }}"
       data-share-url="{{ share_url }}"
       data-dashboard-url="{{ dashboard_url }}"
@@ -58,7 +60,7 @@
       </div>
     </section>
   </div>
-</main>
+</div>
 
 <div id="snapchat-share-anchor" hidden></div>
 <script src="{{ url_for('static', filename='js/card-share.js') }}?v={{ asset_version('js/card-share.js') }}" defer></script>

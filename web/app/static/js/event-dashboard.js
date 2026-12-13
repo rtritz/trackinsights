@@ -37,21 +37,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const trendAxisTitle = isFieldEvent
     ? 'Median distance (inches)'
     : 'Median time (seconds)';
-  const markLabel = (value) => {
-    if (isFieldEvent) {
-      const inches = Number(value);
-      const feet = Math.floor(inches / 12);
-      const remainder = inches - feet * 12;
-      return `${feet}'${remainder.toFixed(2).replace(/\.?0+$/, '')}"`;
-    }
-
-    const seconds = Number(value);
-    if (seconds >= 60) {
-      const minutes = Math.floor(seconds / 60);
-      return `${minutes}:${(seconds - minutes * 60).toFixed(2).padStart(5, '0')}`;
-    }
-    return `${seconds.toFixed(2)}s`;
-  };
+  // The site's one mark format (static/js/ti-utils.js).
+  const markLabel = (value) => TI.formatMark(value, isFieldEvent);
   const distributionCoordinate = (value, data) => {
     const numericValue = Number(value);
     const axisValue = isFieldEvent
@@ -305,14 +292,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const axisValue = Number(items[0].parsed.x);
                 const axisMark = currentData.lowerIsBetter ? -axisValue : axisValue;
                 const rawValue = axisMark * (!isFieldEvent && currentData.distributionUsesMinutes ? 60 : 1);
-                if (isFieldEvent) return `${markLabel(rawValue)} in`;
-                if (rawValue >= 60) {
-                  const wholeSeconds = Math.round(rawValue);
-                  const minutes = Math.floor(wholeSeconds / 60);
-                  const seconds = String(wholeSeconds % 60).padStart(2, '0');
-                  return `${minutes}:${seconds} min`;
-                }
-                return `${rawValue.toFixed(2)} sec`;
+                return markLabel(rawValue);
               },
               label: (item) => `${item.formattedValue} athlete${Number(item.raw.y) === 1 ? '' : 's'}`,
             },

@@ -179,6 +179,35 @@ def create_app(config_class=Config):
     app.register_blueprint(main_bp)
     app.register_blueprint(api_bp, url_prefix='/api')
 
+    # Errors: JSON for the API ({'error': ...}, per the API convention), a
+    # site page for everything else. A 500 logs the real error and shows the
+    # visitor nothing internal.
+    # (Handlers by status code, not a catch-all: redirects pass through, and
+    # a local debug run still shows Flask's debugger.)
+    from flask import jsonify, render_template, request
+
+    def _error_response(code, message):
+        if request.path.startswith('/api/'):
+            return jsonify({'error': message}), code
+        return render_template('error.html', code=code, message=message), code
+
+    @app.errorhandler(400)
+    def _bad_request(_error):
+        return _error_response(400, 'That request was not valid.')
+
+    @app.errorhandler(404)
+    def _not_found(_error):
+        return _error_response(404, 'We could not find that page.')
+
+    @app.errorhandler(405)
+    def _method_not_allowed(_error):
+        return _error_response(405, 'That is not allowed here.')
+
+    @app.errorhandler(500)
+    def _server_error(_error):
+        # Flask has already logged the traceback by the time this runs.
+        return _error_response(500, 'Something went wrong on our end. Please try again.')
+
     # Athlete card PNGs are painted in-process with Pillow. If that cannot
     # work here (package or font missing) say so at start-up, in the error
     # log a deployer actually reads, instead of a 503 on every card.

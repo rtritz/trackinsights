@@ -1,23 +1,14 @@
 {% extends 'base.html' %}
+{% from 'components/_ui.html' import page_header %}
 
 {% block title %}Hypothetical Athlete - Track Insights{% endblock %}
 {% block meta_description %}Enter a hypothetical track and field performance and see how it would rank across Indiana high school sectionals, regionals, and state meets.{% endblock %}
 
 {% block content %}
-<div class="h-screen bg-white pt-20 sm:pt-24 pb-4 px-3 sm:px-6 flex flex-col">
+<div class="ti-page flex h-screen flex-col pb-4">
   <div class="relative max-w-3xl mx-auto w-full flex flex-col min-h-0 flex-1">
-    <div
-      class="absolute inset-0 -z-10 mx-0 sm:mx-[-40px] rounded-[48px] bg-gradient-to-b from-primary/5 via-transparent to-base-200/40 blur-3xl opacity-80 pointer-events-none">
-    </div>
     <div class="relative flex flex-col min-h-0 flex-1">
-      <header class="text-center space-y-1 shrink-0 pb-3">
-        <h1 class="font-impact italic text-3xl sm:text-4xl text-primary">
-          Hypothetical Athlete
-        </h1>
-        <p class="text-base-content/70 max-w-2xl mx-auto text-sm">
-          Enter a mark in any event and see where it would have placed.
-        </p>
-      </header>
+      {{ page_header('Hypothetical Athlete', 'Enter a mark in any event and see where it would have placed.') }}
 
       <div class="rounded-[32px] bg-white/90 ring-1 ring-base-200 shadow-[0_25px_70px_rgba(15,23,42,0.08)] flex flex-col min-h-0 flex-1 overflow-hidden">
         <div id="loading-options" class="flex flex-col items-center justify-center py-16">

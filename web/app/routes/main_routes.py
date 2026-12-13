@@ -1,10 +1,11 @@
 from datetime import datetime
+from functools import lru_cache
 
 from urllib.parse import unquote
 
 from flask import abort, redirect, render_template, request, url_for, Response, current_app
 from . import main_bp
-from ..queries import current_season, get_athletes
+from ..queries import current_season
 from ..queries.event_ranking import (
     get_event_dashboard_analytics,
     get_event_leaderboard,
@@ -21,9 +22,9 @@ from sqlalchemy.orm import joinedload
 from ..analytics.regional_predictions import get_regional_predictions
 
 # Master switch for the 2025 accuracy-check report. When False, the card on the
-# /insights page is hidden and the URL returns a 404. Flip to False before
-# pushing public; flip to True locally to spot-check the model.
-SHOW_2025_REGIONAL_PREDICTIONS = True
+# /insights page is hidden and the URL returns a 404. Keep it False in the
+# repo (the site is public); flip to True locally to spot-check the model.
+SHOW_2025_REGIONAL_PREDICTIONS = False
 
 @main_bp.route('/')
 def home():
@@ -47,35 +48,39 @@ def events_page():
     return render_template('events.html')
 
 
-@main_bp.route('/insights')
-def insights_page():
-    return render_template(
-        'insights/index.html',
-        show_2025_regional_predictions=SHOW_2025_REGIONAL_PREDICTIONS,
-    )
+@main_bp.route('/directory')
+def directory_page():
+    """Every page reachable without a search, as grouped lists. Not linked
+    from anywhere and not in the sitemap: you type the URL."""
+    reports = [
+        ('2026 Regional Predictions', url_for('main.regional_predictions_2026_report_page')),
+        ('2026 State Predictions', url_for('main.state_predictions_2026_report_page')),
+    ]
+    if SHOW_2025_REGIONAL_PREDICTIONS:
+        reports.append(('2025 Regional Predictions', url_for('main.regional_predictions_2025_report_page')))
+    groups = [
+        ('Results', [
+            ('Meet Results', url_for('main.meets_page')),
+            ('Search athletes, schools and events', url_for('main.search_page')),
+        ]),
+        ('Qualifiers', [
+            ('Unofficial Regional Qualifiers', url_for('main.regional_qualifiers_page')),
+            ('Unofficial State Qualifiers', url_for('main.state_qualifiers_page')),
+        ]),
+        ('Analysis', [
+            ('Percentiles', url_for('main.percentiles_query_page')),
+            ('Sectional Event Trends', url_for('main.sectional_trends_page')),
+            ('Hypothetical Mark: where would it rank?', url_for('main.hypothetical_query_page')),
+        ]),
+        ('Reports', reports),
+        ('More', [
+            ('Home', url_for('main.home')),
+            ('Interviews', url_for('main.interviews_page')),
+            ('About', url_for('main.home') + '#about'),
+        ]),
+    ]
+    return render_template('directory.html', groups=groups, events=EVENT_DASHBOARDS)
 
-
-@main_bp.route('/insights/reports/percentiles-summary')
-def percentiles_report_page():
-    return render_template(
-        'insights/report-viewer.html',
-        title='Percentiles Summary Report',
-        description='Percentiles for every event, both genders and every meet type.',
-        pdf_url=url_for('static', filename='reports/percentiles_by10_readable.pdf'),
-        download_name='TrackInsights_Percentiles_Summary.pdf',
-    )
-
-
-@main_bp.route('/insights/reports/top-returning-athletes')
-def top_returning_athletes_report_page():
-    return render_template(
-        'insights/report-viewer.html',
-        title='Top Returning Athletes Report',
-        description="Indiana's best athletes who return next season.",
-        pdf_url=url_for('static', filename='reports/top_returning_athletes.pdf'),
-        download_name='TrackInsights_Top_Returning_Athletes.pdf',
-        show_credit_banner=True,
-    )
 
 
 @main_bp.route('/insights/percentiles')
@@ -96,9 +101,19 @@ def hypothetical_query_page():
 # The report pages read their data from dashboard_cache.db (common/cache_db.py),
 # built by build_all. A report whose data has not been built shows its "not
 # available" state rather than an error.
-def _updated_label():
-    return '%s %d, %d' % (datetime.now().strftime('%B'), datetime.now().day,
-                          datetime.now().year)
+def _updated_label(*names):
+    """When the report's data was built ("December 7, 2026"), from the newest
+    build stamp among its artifacts -- not today's date, which made every
+    report claim it was updated today. None when nothing has been built."""
+    stamps = cache_db.artifact_stamps()
+    built = [stamps[name][3] for name in names if name in stamps and stamps[name][3]]
+    if not built:
+        return None
+    try:
+        when = datetime.fromisoformat(max(built))
+    except ValueError:
+        return None
+    return '%s %d, %d' % (when.strftime('%B'), when.day, when.year)
 
 
 @main_bp.route('/insights/reports/2026-regional-predictions')
@@ -107,7 +122,7 @@ def regional_predictions_2026_report_page():
     top_n = 10
     predictions_girls = cache_db.load_artifact(f'regional_predictions_{year}_girls', [])
     predictions_boys = cache_db.load_artifact(f'regional_predictions_{year}_boys', [])
-    updated_label = _updated_label()
+    updated_label = _updated_label(f'regional_predictions_{year}_girls', f'regional_predictions_{year}_boys')
 
     girls_unavailable = not any(r.get('rows') for r in predictions_girls)
     boys_unavailable = not any(r.get('rows') for r in predictions_boys)
@@ -130,7 +145,7 @@ def state_predictions_2026_report_page():
     not_built = {"ready": False, "rows": [], "missing_regionals": [], "regionals_loaded": 0}
     girls = cache_db.load_artifact(f'state_predictions_{year}_girls', dict(not_built))
     boys = cache_db.load_artifact(f'state_predictions_{year}_boys', dict(not_built))
-    updated_label = _updated_label()
+    updated_label = _updated_label(f'state_predictions_{year}_girls', f'state_predictions_{year}_boys')
 
     girls_unavailable = not girls.get('ready') or not girls.get('rows')
     boys_unavailable = not boys.get('ready') or not boys.get('rows')
@@ -149,7 +164,6 @@ def state_predictions_2026_report_page():
 @main_bp.route('/insights/reports/2025-regional-predictions')
 def regional_predictions_2025_report_page():
     if not SHOW_2025_REGIONAL_PREDICTIONS:
-        from flask import abort
         abort(404)
     year = 2025
     top_n = 10
@@ -246,7 +260,6 @@ def meets_page():
 @main_bp.route('/meets/<int:year>/<gender>/<meet_type>/<int:num>')
 def meet_page(year, gender, meet_type, num):
     """One meet: team scores, then results event by event."""
-    from flask import abort
     from ..queries.meet_results import GENDER_SLUGS, TYPE_SLUGS, meet_detail, meets_index
 
     gender_name = GENDER_SLUGS.get(gender.lower())
@@ -263,7 +276,6 @@ def meet_page(year, gender, meet_type, num):
 @main_bp.route('/school-dashboard/<int:school_id>')
 @main_bp.route('/school-dashboard/<int:school_id>/<gender>/<season>')
 def school_dashboard(school_id, gender=None, season=None):
-    from flask import abort
     from ..services.school_page import page_html
     from ..services.school_story import season_story
 
@@ -295,6 +307,8 @@ def results_page():
 @main_bp.route('/athlete-dashboard/<int:athlete_id>')
 def athlete_dashboard(athlete_id):
     athlete = Athlete.query.options(joinedload(Athlete.school)).get(athlete_id)
+    if athlete is None:
+        abort(404)
     athlete_id_key = str(athlete_id)
     athlete_videos = [
         video for video in INTERVIEW_VIDEOS
@@ -420,6 +434,8 @@ def card_page(athlete_id, meet_id, event_name):
 def athlete_result_detail(athlete_id, meet_id, event_name):
     result_type = request.args.get('result_type', 'Final')
     athlete = Athlete.query.options(joinedload(Athlete.school)).get(athlete_id)
+    if athlete is None:
+        abort(404)
     return render_template(
         'athlete-result-detail.html',
         athlete_id=athlete_id,
@@ -449,18 +465,27 @@ def robots_txt():
 
 @main_bp.route('/sitemap.xml')
 def sitemap_xml():
+    # ~28,000 URLs: built once per Track.db and host, not on every request.
+    from ..queries.cache import _db_fingerprint
+    xml = _sitemap_xml(request.url_root, _db_fingerprint())
+    return Response(xml, mimetype='application/xml')
+
+
+@lru_cache(maxsize=4)
+def _sitemap_xml(_root, _fingerprint):
     pages = [
         url_for('main.home', _external=True),
         url_for('main.search_page', _external=True),
-        url_for('main.insights_page', _external=True),
-        url_for('main.percentiles_report_page', _external=True),
-        url_for('main.top_returning_athletes_report_page', _external=True),
         url_for('main.regional_predictions_2026_report_page', _external=True),
         url_for('main.percentiles_query_page', _external=True),
         url_for('main.sectional_trends_page', _external=True),
         url_for('main.hypothetical_query_page', _external=True),
         url_for('main.regional_qualifiers_page', _external=True),
         url_for('main.state_qualifiers_page', _external=True),
+        url_for('main.state_predictions_2026_report_page', _external=True),
+        url_for('main.meets_page', _external=True),
+        url_for('main.events_page', _external=True),
+        url_for('main.interviews_page', _external=True),
     ]
     pages.extend(
         f"{request.url_root.rstrip('/')}/events/{gender.lower()}/{page['slug']}"
@@ -480,19 +505,18 @@ def sitemap_xml():
     for loc in pages:
         xml_entries.append(f'  <url><loc>{loc}</loc></url>')
 
-    xml = (
+    return (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         + '\n'.join(xml_entries)
         + '\n</urlset>'
     )
-    return Response(xml, mimetype='application/xml')
 
 
 @main_bp.route('/events/<gender_slug>/<event_slug>')
 def gender_event_dashboard(gender_slug, event_slug):
     if gender_slug not in ('boys', 'girls'):
-        return 'Not Found', 404
+        abort(404)
     return event_dashboard(event_slug, fixed_gender=gender_slug.title())
 
 
@@ -519,11 +543,11 @@ def event_dashboard(event_slug, fixed_gender=None):
         None,
     )
     if event_page is None:
-        return "Not Found", 404
+        abort(404)
 
     available_genders = event_page["genders"]
     if fixed_gender is not None and fixed_gender not in available_genders:
-        return 'Not Found', 404
+        abort(404)
     gender = fixed_gender or request.args.get('gender', 'Boys')
     if gender not in available_genders:
         gender = available_genders[0]
@@ -567,8 +591,13 @@ def event_dashboard(event_slug, fixed_gender=None):
         year=year,
         include_duplicates=include_duplicates,
     )
+    # One address per event page for search engines: /100m?gender=Girls and
+    # /events/girls/100m show the same page, so both name the second.
+    canonical_url = url_for('main.gender_event_dashboard', gender_slug=gender.lower(),
+                            event_slug=event_slug, _external=True)
     return render_template(
         'event-dashboard.html',
+        canonical_url=canonical_url,
         results=results,
         analytics=analytics,
         gender=gender,

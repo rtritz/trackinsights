@@ -234,15 +234,6 @@ def _background_of(image):
     return theOpaque[0]
 
 
-def _ranked_colors(path):
-    theCounts = _color_counts(path)
-    theRanked = sorted(theCounts.items(), key=lambda item: -item[1])
-    theOutput = []
-    for n in range(len(theRanked)):
-        theOutput.append(theRanked[n][0])
-    return theOutput
-
-
 def _color_counts(path):
     from PIL import Image
 

@@ -29,7 +29,6 @@ import sys
 import logging
 
 
-
 # Set up module-level logger
 logger = logging.getLogger("trackinsights.queries")
 
@@ -46,14 +45,13 @@ from functools import lru_cache
 from typing import Any, Dict, List, Optional, Tuple
 
 
-from sqlalchemy import func, text as sqlalchemy_text
+from sqlalchemy import text as sqlalchemy_text
 
 
 from ..models import (
     Athlete,
     School,
     AthleteResult,
-    RelayResult,
     Meet,
     Event,
 )
@@ -67,6 +65,7 @@ from common.tournament_hosts import get_sectional_hosts as get_precomputed_secti
 
 
 from common.const import CONST
+from common import advancement, scoring
 
 
 # Display helpers. These are the bottom of this package's import
@@ -92,30 +91,15 @@ GRADE_LEVELS = ("FR", "SO", "JR", "SR")
 
 _RELAY_NAME_DELIMITER = re.compile(r"\band\b|&|/|;|,|\+", re.IGNORECASE)
 
-# Points awarded by place for cumulative scoring
-_PLACE_POINTS = {1: 10, 2: 8, 3: 6, 4: 5, 5: 4, 6: 3, 7: 2, 8: 1}
-
-# State Finals score the top 9 places (3rd=7, not 6th) -- see
-# standalone/scripts/calculate_team_scores.py's STATE_SCORING, verified
-# against MileSplit's official state team totals.
-_STATE_PLACE_POINTS = {1: 10, 2: 8, 3: 7, 4: 6, 5: 5, 6: 4, 7: 3, 8: 2, 9: 1}
+# Team scoring (points tables and tie splits) lives in common/scoring.py.
+_PLACE_POINTS = scoring.PLACE_POINTS
+_STATE_PLACE_POINTS = scoring.STATE_PLACE_POINTS
 
 MIN_RECORDS_YEAR = 2023
 
 
 _SCHOOL_LOGO_DIR = os.path.join(CONST.WEB_DIR, "app", "static", CONST.SCHOOL_LOGO_STATIC_SUBDIR)
 
-# Half-width of the like-size peer window: each school is compared against the 30
-# schools nearest below and 30 nearest above it by enrollment, with the shortfall
-# pushed to the other side at the edges of the distribution.
-#
-# 60 rather than something larger because enrollment is the dominant confound in
-# the composite (statewide correlation 0.745) and only a tight window removes it:
-# inside a 60-window the residual enrollment/score correlation falls to ~0.20,
-# while a 200-window still leaves ~0.49 -- and with roughly 400 ranked schools a
-# 200-window is half the field, so ~49% of schools would share a clamped,
-# uncentered peer set instead of a genuinely local one.
-PEER_WINDOW_HALF = 30
 
 REGIONAL_SECTIONAL_GROUPS = {
     1: (1, 2, 3, 4),
@@ -128,29 +112,9 @@ REGIONAL_SECTIONAL_GROUPS = {
     8: (29, 30, 31, 32),
 }
 
-REGIONAL_TARGET_FIELD_SIZE = 16
+# Field sizes and the advancement rule itself live in common/advancement.py.
+REGIONAL_TARGET_FIELD_SIZE = advancement.REGIONAL_FIELD_SIZE
 
-STATE_TARGET_FIELD_SIZE_BY_YEAR = {
-    2023: 27,
-    2024: 27,
-    2025: 27,
-    2026: 30,
-}
-
-_H2H_INDIVIDUAL_POINTS = (5, 3, 1)
-
-_H2H_RELAY_POINTS = (5,)
-
-# Sectional -> Regional -> State. Advancement is measured at whichever stage an
-# athlete's season actually ended, so the same column means one thing on every row.
-# A complete postseason: 32 sectionals, 8 regionals and one state final per gender.
-# Every covered season (2023-2026) matches this, so the check is a no-op today and
-# exists to keep a season that is still being run out of the dashboard.
-_EXPECTED_MEETS = {
-    CONST.MEET_TYPE.SECTIONAL: 32,
-    CONST.MEET_TYPE.REGIONAL: 8,
-    CONST.MEET_TYPE.STATE: 1,
-}
 
 # Sectional -> Regional -> State.
 _STAGE_ORDER = (
@@ -159,24 +123,11 @@ _STAGE_ORDER = (
     CONST.MEET_TYPE.STATE,
 )
 
-# IHSAA advancement: the top three at each meet qualify automatically, then a fixed
-# number of callback slots go to the best remaining marks pooled across the meets
-# feeding the next round -- four into a regional (from its four feeder sectionals),
-# six into the state finals (pooled statewide).
-#
-# Both numbers are confirmed by the field sizes that result: 4 sectionals x 3 auto
-# + 4 callbacks = 16, the modal regional field, and 8 regionals x 3 + 6 = 30, the
-# modal state field. Participation confirms the selection is strictly by mark --
-# the top four non-auto marks in a regional group compete 82-96% of the time
-# (the same rate as auto qualifiers) while the fifth-best drops to 18-35%.
-_AUTO_DEPTH = 3
+# IHSAA advancement (top 3, the standard, then a fill to the field size) is
+# implemented once, in common/advancement.py.
+_AUTO_DEPTH = advancement.AUTO_PLACES
 
-_CALLBACK_SLOTS = {
-    CONST.MEET_TYPE.SECTIONAL: 4,
-    CONST.MEET_TYPE.REGIONAL: 6,
-}
-
-_SECTIONALS_PER_REGIONAL = 4
+_SECTIONALS_PER_REGIONAL = advancement.SECTIONALS_PER_REGIONAL
 
 
 def _unique_events():
@@ -380,181 +331,6 @@ def _school_logo_url(school) -> Optional[str]:
         return None
     return f"/static/{CONST.SCHOOL_LOGO_STATIC_SUBDIR}/{school.school_id}.{CONST.SCHOOL_LOGO_EXT}"
 
-def _compute_school_records(school_id: int):
-    """Unofficial school records: best mark per event+gender from 2023 onwards."""
-
-    individual_rows = (
-        db.session.query(
-            AthleteResult.event,
-            AthleteResult.result,
-            AthleteResult.result2,
-            AthleteResult.athlete_id,
-            Athlete.first,
-            Athlete.last,
-            Athlete.gender,
-            Event.event_type,
-            Meet.year,
-        )
-        .join(Athlete, AthleteResult.athlete_id == Athlete.athlete_id)
-        .join(Meet, AthleteResult.meet_id == Meet.meet_id)
-        .join(Event, AthleteResult.event == Event.event)
-        .filter(
-            Athlete.school_id == school_id,
-            AthleteResult.result2.isnot(None),
-            Meet.year >= MIN_RECORDS_YEAR,
-            Event.event_type != "Relay",
-        )
-        .all()
-    )
-
-    records_map = {}
-    for row in individual_rows:
-        key = (row.event, row.gender)
-        lower_is_better = _is_lower_better(row.event_type)
-        existing = records_map.get(key)
-        if existing is None:
-            records_map[key] = row
-        elif lower_is_better and row.result2 < existing.result2:
-            records_map[key] = row
-        elif not lower_is_better and row.result2 > existing.result2:
-            records_map[key] = row
-
-    relay_rows = (
-        db.session.query(
-            RelayResult.event,
-            RelayResult.result,
-            RelayResult.result2,
-            RelayResult.athlete_names,
-            Meet.gender,
-            Meet.year,
-            Event.event_type,
-        )
-        .join(Meet, RelayResult.meet_id == Meet.meet_id)
-        .join(Event, RelayResult.event == Event.event)
-        .filter(
-            RelayResult.school_id == school_id,
-            RelayResult.result2.isnot(None),
-            Meet.year >= MIN_RECORDS_YEAR,
-        )
-        .all()
-    )
-
-    relay_map = {}
-    for row in relay_rows:
-        key = (row.event, row.gender)
-        lower_is_better = _is_lower_better(row.event_type)
-        existing = relay_map.get(key)
-        if existing is None:
-            relay_map[key] = row
-        elif lower_is_better and row.result2 < existing.result2:
-            relay_map[key] = row
-        elif not lower_is_better and row.result2 > existing.result2:
-            relay_map[key] = row
-
-    records = []
-    for (event, gender), row in sorted(records_map.items()):
-        event_type = row.event_type
-        display_result = row.result or _format_result_display(row.result2, event_type)
-        records.append({
-            "event": event,
-            "gender": gender,
-            "event_type": event_type,
-            "result": display_result,
-            "result_raw": row.result2,
-            "holder": f"{row.first} {row.last}".strip(),
-            "holder_id": row.athlete_id,
-            "year": row.year,
-            "is_relay": False,
-        })
-
-    for (event, gender), row in sorted(relay_map.items()):
-        event_type = row.event_type
-        display_result = row.result or _format_result_display(row.result2, event_type)
-        records.append({
-            "event": event,
-            "gender": gender,
-            "event_type": event_type,
-            "result": display_result,
-            "result_raw": row.result2,
-            "holder": row.athlete_names or "Relay Team",
-            "holder_id": None,
-            "year": row.year,
-            "is_relay": True,
-        })
-
-    records.sort(key=lambda r: (r["gender"], r["event"]))
-    return records
-
-def _compute_avg_places(school_id: int):
-    """
-    Average place at Sectional, Regional, and State in the last 3 years.
-    Includes both individual and relay results (Finals only).
-    """
-
-    current_year = db.session.query(func.max(Meet.year)).scalar() or 2025
-    min_year = current_year - 2
-
-    meet_types_list = ("Sectional", "Regional", "State")
-
-    individual_rows = (
-        db.session.query(
-            Meet.gender,
-            Meet.meet_type,
-            AthleteResult.place,
-        )
-        .join(Athlete, AthleteResult.athlete_id == Athlete.athlete_id)
-        .join(Meet, AthleteResult.meet_id == Meet.meet_id)
-        .filter(
-            Athlete.school_id == school_id,
-            AthleteResult.result_type == "Final",
-            AthleteResult.place.isnot(None),
-            AthleteResult.place > 0,
-            Meet.year >= min_year,
-            Meet.meet_type.in_(meet_types_list),
-        )
-        .all()
-    )
-
-    relay_rows = (
-        db.session.query(
-            Meet.gender,
-            Meet.meet_type,
-            RelayResult.place,
-        )
-        .join(Meet, RelayResult.meet_id == Meet.meet_id)
-        .filter(
-            RelayResult.school_id == school_id,
-            RelayResult.place.isnot(None),
-            RelayResult.place > 0,
-            Meet.year >= min_year,
-            Meet.meet_type.in_(meet_types_list),
-        )
-        .all()
-    )
-
-    # {gender: {meet_type: [places]}}
-    places_data = {}
-    for rows in (individual_rows, relay_rows):
-        for gender, meet_type, place in rows:
-            gender_data = places_data.setdefault(gender, {})
-            type_list = gender_data.setdefault(meet_type, [])
-            type_list.append(place)
-
-    result = {}
-    for gender, types_dict in places_data.items():
-        gender_result = {}
-        for mt in meet_types_list:
-            places = types_dict.get(mt, [])
-            if places:
-                gender_result[mt.lower()] = {
-                    "avg_place": round(sum(places) / len(places), 1),
-                    "count": len(places),
-                }
-            else:
-                gender_result[mt.lower()] = None
-        result[gender] = gender_result
-
-    return result
 
 def _resolve_school_enrollment_for_year(school: School, year: Optional[int]) -> Dict[str, Any]:
     enrollments = sorted(
@@ -709,74 +485,13 @@ def _choose_best_mark(existing, candidate, lower_is_better: bool):
         else candidate["result_value"] > existing["result_value"]
     return candidate if better else existing
 
-def _prior_season_status_for_best_mark(
-    *,
-    school_id: int,
-    event_name: str,
-    current_year: int,
-    current_row: Optional[Dict[str, Any]],
-    history: Dict[Tuple[int, str, int], Dict[str, Any]],
-):
-    if not current_row:
-        return {
-            "label": "—",
-            "tone": "muted",
-            "tooltip": "No postseason mark this season.",
-        }
-
-    prior_years = sorted(
-        [
-            year
-            for candidate_school_id, candidate_event, year in history.keys()
-            if candidate_school_id == school_id and candidate_event == event_name and year < current_year
-        ],
-        reverse=True,
-    )
-    if not prior_years:
-        if current_year == MIN_RECORDS_YEAR:
-            return {
-                "label": "—",
-                "tone": "muted",
-                "tooltip": f"No earlier covered postseason season before {current_year}.",
-            }
-        return {
-            "label": "New",
-            "tone": "accent",
-            "tooltip": f"First covered postseason mark for this event: {current_year} ({current_row['result_display']}).",
-        }
-
-    prior_year = prior_years[0]
-    prior_row = history[(school_id, event_name, prior_year)]
-    lower_is_better = _is_lower_better(current_row["event_type"])
-    if current_row["result_value"] == prior_row["result_value"]:
-        label = "Same"
-        tone = "muted"
-    elif (lower_is_better and current_row["result_value"] < prior_row["result_value"]) or (
-        not lower_is_better and current_row["result_value"] > prior_row["result_value"]
-    ):
-        label = "Improved"
-        tone = "success"
-    else:
-        label = "—"
-        tone = "muted"
-
-    return {
-        "label": label,
-        "tone": tone,
-        "tooltip": f"Compared with {prior_year}: {current_row['result_display']} vs {prior_row['result_display']}.",
-        "compared_year": prior_year,
-        "prior_mark": prior_row["result_display"],
-    }
 
 def _state_target_field_size(year: int) -> int:
     try:
         parsed_year = int(year)
     except (TypeError, ValueError):
-        return 30  # the current rule (2026 on)
-
-    if parsed_year >= 2026:
-        return 30
-    return STATE_TARGET_FIELD_SIZE_BY_YEAR.get(parsed_year, 27)
+        parsed_year = 2026  # the current rule
+    return advancement.field_size(CONST.MEET_TYPE.REGIONAL, parsed_year)
 
 def _ihsaa_sectional_hosts(year: int, gender: str):
     """{sectional number: host} for a season, from the precomputed file.

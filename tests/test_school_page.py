@@ -50,13 +50,19 @@ def event(payload, name):
     return next(e for e in payload['events'] if e['name'] == name)
 
 
-def field_sizes(monkeypatch, regional=16, state=30):
-    """Shrink the advancement fields so the tiny fixture pools can fill them.
+def open_spots(monkeypatch, regional=4, state=6):
+    """Shrink the open spots beyond the top 3s so the tiny fixture pools can fill
+    them (the real rule: 16 - 12 = 4 into a regional, 30 - 24 = 6 into State).
 
-    `regional` is the field filled from the sectionals; `state` from the regionals.
+    `regional` is the spots filled from the sectionals; `state` from the regionals.
     """
-    monkeypatch.setattr(service, '_field_size',
-                        lambda stage, year: regional if stage == 'Sectional' else state)
+    monkeypatch.setattr(service.school_cutoffs.advancement, 'open_spots',
+                        lambda stage, year, feeders=None, extra_autos=0: regional if stage == 'Sectional' else state)
+
+
+def no_standards(monkeypatch):
+    """No 3 Participant Standard in any season."""
+    monkeypatch.setattr(service.school_cutoffs, 'get_state_standard', lambda *args, **kwargs: None)
 
 
 def test_routes_default_explicit_validation_and_missing_school(client, template):
@@ -98,19 +104,19 @@ def test_result_units_history_and_records(app):
 
 
 def test_event_distribution_ranks_and_actual_cutoffs(app, monkeypatch):
-    field_sizes(monkeypatch, regional=4, state=2)
+    open_spots(monkeypatch, regional=1, state=0)
     payload = service.build_payload(1, 'Boys', 2024)
     sprint = event(payload, '100 Meters')
     jump = event(payload, 'High Jump')
     assert [r['value'] for r in sprint['distribution']['marks']] == [10.6, 10.7, 10.7, 10.8]
     assert [r['rank'] for r in sprint['entries']] == [2, 4]
-    # Sectional: 3 automatic + 1 spot; Aaron's 10.90 meets the 11.23 standard,
-    # so the standard fills it and is the cut. Regional: 2 automatic fill a
-    # field of 2, so only the standard remains.
+    # Sectional: 1 open spot; Aaron's 10.90 meets the 11.23 standard, so the
+    # standard fills it and is the cut. Regional: no open spots, so only the
+    # standard remains.
     assert sprint['regional_cutoff'][0]['value'] == 11.23
     assert sprint['regional_cutoff'][0]['path'] == 'standard'
     assert sprint['state_cutoff'][0]['value'] == 11.23
-    # Two high jumpers, both automatic, cannot fill a field of 4: no cut.
+    # Two high jumpers, both automatic, leave nobody for the open spot: no cut.
     assert jump['regional_cutoff'] == []
     assert jump['state_cutoff'] == []
     assert jump['unit'] == 'inches'
@@ -224,8 +230,8 @@ def test_cache_not_used_for_another_database(app, monkeypatch):
 def test_regional_cut_is_the_last_fill_spot_in_the_feeder_pool(app, monkeypatch):
     # 2027 has no 3 Participant Standard, so the fill alone sets the cut.
     # Sectionals 1 and 2 feed Regional 1; sectional 5 feeds Regional 2.
-    # A field of 3 with one automatic qualifier leaves 2 fill spots.
-    field_sizes(monkeypatch, regional=3)
+    # Two open spots beyond the automatic qualifiers.
+    open_spots(monkeypatch, regional=2)
     db.session.add_all([
         Meet(meet_id=90, year=2027, gender='Boys', meet_type='Sectional', meet_num=1),
         Meet(meet_id=91, year=2027, gender='Boys', meet_type='Sectional', meet_num=2),
@@ -329,11 +335,11 @@ def test_missing_result_value_is_not_silently_removed_from_scorecard(app):
 
 
 def test_result_gaps_use_chart_cutoffs_and_furthest_actual_stage(app, monkeypatch):
-    # Without standards, the single fill spot (3 automatic in a field of 4)
-    # goes to the best non-automatic final mark: Aaron, 4th in 10.90.
-    standards = service._STATE_STANDARD_VALUES
-    monkeypatch.setattr(service, '_STATE_STANDARD_VALUES', {})
-    field_sizes(monkeypatch, regional=4, state=4)
+    # Without standards, the single open spot goes to the best non-automatic
+    # final mark: Aaron, 4th in 10.90.
+    standards = service.school_cutoffs.get_state_standard
+    no_standards(monkeypatch)
+    open_spots(monkeypatch, regional=1, state=2)
     db.session.add_all([
         Athlete(athlete_id=901, first='Near', last='Miss', gender='Boys', school_id=1),
         Athlete(athlete_id=902, first='Far', last='Miss', gender='Boys', school_id=1),
@@ -347,7 +353,7 @@ def test_result_gaps_use_chart_cutoffs_and_furthest_actual_stage(app, monkeypatc
     rows = {r['athlete_id']: r for r in payload['results']['rows'] if r.get('athlete_id') in (101, 102, 901, 902, 903)}
     regional_cut = event(payload, '100 Meters')['regional_cutoff'][0]
     assert regional_cut['value'] == 10.9 and regional_cut['path'] == 'fill'
-    # Two regional finalists cannot fill a State field of 4: no State cut.
+    # No non-automatic regional finalist to fill the 2 State spots: no State cut.
     assert event(payload, '100 Meters')['state_cutoff'] == []
     assert rows[901]['stages']['Sectional']['round'] == 'Prelim'
     assert rows[901]['cutoff_value'] == regional_cut['value']
@@ -369,7 +375,7 @@ def test_result_gaps_use_chart_cutoffs_and_furthest_actual_stage(app, monkeypatc
     assert prior['gap_value'] is None  # 2023 has no observed regional entrant
     # With the 2024 standard (11.23) back, the 11.00 prelim beat the cut: it is
     # reported, but there is no "short by" for a mark that met it.
-    monkeypatch.setattr(service, '_STATE_STANDARD_VALUES', standards)
+    monkeypatch.setattr(service.school_cutoffs, 'get_state_standard', standards)
     rows = {r['athlete_id']: r for r in service.build_payload(1, 'Boys', 2024)['results']['rows']
             if r.get('athlete_id') in (901, 902)}
     assert rows[901]['cutoff_value'] == 11.23 and rows[901]['gap_value'] is None
@@ -401,8 +407,8 @@ def test_marks_at_state_get_no_gap(app):
 
 
 def test_cutoffs_are_matched_to_each_source_meet_and_year(app, monkeypatch):
-    # Each sectional here is alone in its regional's pool: 1 automatic + 1 fill.
-    field_sizes(monkeypatch, regional=2)
+    # Each sectional here is alone in its regional's pool, with 1 open spot.
+    open_spots(monkeypatch, regional=1)
     db.session.add_all([
         Meet(meet_id=90, year=2027, gender='Boys', meet_type='Sectional', meet_num=1),
         Meet(meet_id=91, year=2027, gender='Boys', meet_type='Sectional', meet_num=5),
@@ -434,7 +440,7 @@ def test_cutoffs_are_matched_to_each_source_meet_and_year(app, monkeypatch):
 def test_field_cutoff_and_missing_state_ninth_are_not_fabricated(app, monkeypatch):
     # One State spot, no automatic jumper: the best non-automatic height (5'10")
     # fills it; that is easier than the 6'6" standard, so it is the cut.
-    field_sizes(monkeypatch, state=1)
+    open_spots(monkeypatch, state=1)
     db.session.add_all([
         AthleteResult(athlete_id=201, meet_id=5, event='High Jump', result_type='Final', result="5'10\"", result2=70, place=4),
         AthleteResult(athlete_id=201, meet_id=6, event='High Jump', result_type='Final', result="5'10\"", result2=70, place=10),
@@ -506,8 +512,8 @@ def test_top_performers_annual_percentile_dedup_and_all_time_half(app, rankings)
 
 
 def test_mapped_regional_without_school_qualifier_and_unknown_standard_year(app, monkeypatch):
-    # The 2 automatic regional qualifiers fill a State field of 2, leaving the standard.
-    field_sizes(monkeypatch, state=2)
+    # No open State spots, so the standard is the only way in.
+    open_spots(monkeypatch, state=0)
     db.session.add_all([
         Meet(meet_id=91, year=2027, gender='Boys', meet_type='Sectional', meet_num=1),
         Meet(meet_id=92, year=2027, gender='Boys', meet_type='Regional', meet_num=1),
@@ -553,7 +559,7 @@ def test_state_placer_before_qualifier_before_other_performances(app, rankings):
 
 
 def test_state_cut_uses_fill_mark_when_easier_than_standard(app, monkeypatch):
-    field_sizes(monkeypatch, state=1)
+    open_spots(monkeypatch, state=1)
     db.session.add_all([
         AthleteResult(athlete_id=201, meet_id=5, event='High Jump', result_type='Final',
                       result="5'10\"", result2=70, place=4),
@@ -568,7 +574,7 @@ def test_state_cut_uses_fill_mark_when_easier_than_standard(app, monkeypatch):
 
 def test_top_three_finishers_never_set_the_cut(app, monkeypatch):
     # 3rd place advances automatically, however slow; only at-large marks count.
-    monkeypatch.setattr(service, '_STATE_STANDARD_VALUES', {})
+    no_standards(monkeypatch)
     db.session.add_all([
         AthleteResult(athlete_id=201, meet_id=5, event='High Jump', result_type='Final',
                       result="5'0\"", result2=60, place=3),

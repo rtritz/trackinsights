@@ -49,7 +49,7 @@
     const GRADES = ['FR', 'SO', 'JR', 'SR'];
 
     function switchGroup(label) {
-        const group = element('div', 'inline-flex items-center rounded-lg border border-base-300 bg-base-200/60 p-0.5');
+        const group = element('div', 'ti-seg');
         group.setAttribute('role', 'group');
         group.setAttribute('aria-label', label);
         return group;

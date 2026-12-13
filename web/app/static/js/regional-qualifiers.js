@@ -13,6 +13,10 @@
  */
 
 document.addEventListener('DOMContentLoaded', () => {
+  // Names, schools and hosts come from the data and go into innerHTML below,
+  // so every one is escaped: a name with & or < must show as typed, never
+  // become markup.
+  const esc = TI.esc;
   const pageConfig = JSON.parse(
       document.getElementById('page-config').textContent);
   const apiStatusUrl = pageConfig.apiStatusUrl;
@@ -66,6 +70,8 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       detailMessage.classList.add('alert-info');
     }
+    // Callers pass text that is already safe (escaped data, or fixed wording);
+    // error.message is escaped here since it can carry server text.
     detailMessage.innerHTML = `<span>${text}</span>`;
   }
 
@@ -107,18 +113,25 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Each status request gets an id; an answer that arrives after a newer
+  // request (a quick Boys/Girls switch) is dropped, as the detail requests do.
+  let statusRequestId = 0;
   async function fetchStatus() {
+    const requestId = ++statusRequestId;
     try {
       const response = await fetch(`${apiStatusUrl}?gender=${encodeURIComponent(state.gender)}&year=${state.year}`);
+      if (requestId !== statusRequestId) return;
       if (!response.ok) {
         throw new Error(statusErrorMessage);
       }
       const payload = await response.json();
+      if (requestId !== statusRequestId) return;
       state.statusPayload = payload;
       renderRegionalCards();
     } catch (error) {
+      if (requestId !== statusRequestId) return;
       statusGrid.innerHTML = '';
-      setMessage(error.message || statusErrorMessage, 'error');
+      setMessage(esc(error.message) || statusErrorMessage, 'error');
     }
   }
 
@@ -139,13 +152,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (ready) {
         card.innerHTML = `
           <h3 class="font-semibold text-sm">${groupLabel} #${regional.regional_num}</h3>
-          <p class="text-xs text-base-content/60 mt-1">${regional.regional_host || 'Host TBD'}</p>
+          <p class="text-xs text-base-content/60 mt-1">${esc(regional.regional_host || 'Host TBD')}</p>
         `;
         card.addEventListener('click', () => fetchRegionalDetail(regional.regional_num));
       } else {
         const missing = (regional.missing_sectionals || []);
         const missingText = missing.length
-          ? `Awaiting Sectional${missing.length > 1 ? 's' : ''}: ${missing.join(', ')}`
+          ? `Awaiting Sectional${missing.length > 1 ? 's' : ''}: ${esc(missing.join(', '))}`
           : 'Waiting on Sectional results';
         card.innerHTML = `
           <h3 class="font-semibold text-sm">${groupLabel} #${regional.regional_num}</h3>
@@ -177,7 +190,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (context.status !== 'ready') {
       clearDetailTable();
       const missing = (context[missingField] || []).join(', ');
-      const missingText = missing ? ` Missing ${coverageUnit}: ${missing}.` : '';
+      const missingText = missing ? ` Missing ${coverageUnit}: ${esc(missing)}.` : '';
       detailSection.classList.remove('hidden');
       setMessage(`This ${groupLabel.toLowerCase()} is not ready yet. Coverage is ${context[completedField]}/${context[totalField]} ${coverageUnit} loaded.${missingText}`, 'warning');
       return;
@@ -269,61 +282,11 @@ document.addEventListener('DOMContentLoaded', () => {
       `;
 
       const tbody = wrap.querySelector('tbody');
-      // Compute tie-aware rankings: equal result2 values share the same rank.
-      const qRanks = new Array(qualifiers.length);
-      {
-        let lastVal = null;
-        let lastRank = 0;
-        for (let i = 0; i < qualifiers.length; i++) {
-          const v = qualifiers[i]?.result2;
-          if (i > 0 && v !== null && v !== undefined && v === lastVal) {
-            qRanks[i] = lastRank;
-          } else {
-            qRanks[i] = i + 1;
-            lastRank = i + 1;
-            lastVal = v;
-          }
-        }
-      }
+
+      // Tied marks share a rank (TI.tieRanks), across the full list.
+      const qRanks = TI.tieRanks(qualifiers);
       qualifiers.forEach((row, index) => {
-        const tr = document.createElement('tr');
-        const displayName = row.name || row.school || '-';
-        const metStandard = Boolean(row.met_standard) || row.qualifier_type === 'standard';
-        const linkClass = 'text-inherit hover:underline';
-        let linkedName = displayName;
-        if (!row.is_placeholder && displayName !== '-') {
-          if (isRelayEvent && row.school_id) {
-            linkedName = `<a href="/school-dashboard/${row.school_id}" class="${linkClass}">${displayName}</a>`;
-          } else if (!isRelayEvent && row.athlete_id) {
-            linkedName = `<a href="/athlete-dashboard/${row.athlete_id}" class="${linkClass}">${displayName}</a>`;
-          }
-        }
-        let nameText = linkedName;
-        // Add callback badge if needed
-        if (row.qualifier_type === 'fill' || row.is_callback) {
-          nameText = `${linkedName} <span class="text-blue-600 font-semibold">(callback)</span>`;
-        }
-        // Style entire row for placeholder
-        if (row.is_placeholder) {
-          tr.classList.add('text-orange-600', 'bg-orange-50');
-        }
-        const resultText = metStandard
-          ? `${row.result || ''} <span class="text-emerald-700 font-bold ml-1">STAN</span>`
-          : `${row.result || ''}`;
-        const schoolDisplay = row.school || '';
-        const schoolCell = (!row.is_placeholder && row.school_id && schoolDisplay && schoolDisplay !== '-')
-          ? `<a href="/school-dashboard/${row.school_id}" class="${linkClass}">${schoolDisplay}</a>`
-          : schoolDisplay;
-        tr.innerHTML = `
-          <td class="w-10 pr-1 font-semibold">${qRanks[index]}</td>
-          <td class="pl-1">${nameText}</td>
-          <td>${row.grade || ''}</td>
-          <td>${schoolCell}</td>
-          <td>${resultText}</td>
-          <td>${row.place || ''}</td>
-          <td>${row.sectional_host || ''}</td>
-        `;
-        tbody.appendChild(tr);
+        tbody.appendChild(QualifierRows.row(row, { rank: qRanks[index], host: row.sectional_host }));
       });
 
       section.appendChild(wrap);
@@ -361,7 +324,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       clearDetailTable();
-      setMessage(error.message || loadErrorMessage, 'error');
+      setMessage(esc(error.message) || loadErrorMessage, 'error');
     } finally {
       if (requestId === state.detailRequestId) {
         setLoading(false);
@@ -400,45 +363,11 @@ document.addEventListener('DOMContentLoaded', () => {
     `;
   const tbody = wrap.querySelector('tbody');
     // Compute tie-aware rankings across the FULL list (so rank is consistent regardless of expansion)
-  const ranks = new Array(rows.length);
-    let lastVal = null;
-    let lastRank = 0;
-    for (let i = 0; i < rows.length; i++) {
-      const v = rows[i]?.result2;
-      if (i > 0 && v !== null && v !== undefined && v === lastVal) {
-        ranks[i] = lastRank;
-      } else {
-        ranks[i] = i + 1;
-        lastRank = i + 1;
-        lastVal = v;
-      }
-    }
+  // Tied marks share a rank (TI.tieRanks), across the full list.
+  const ranks = TI.tieRanks(rows);
   const visibleRows = expanded ? rows : rows.slice(0, 10);
     visibleRows.forEach((row, idx) => {
-      const tr = document.createElement('tr');
-      const rank = ranks[idx];
-      const displayName = row.name || row.school || '-';
-      const metStandard = Boolean(row.met_standard) || row.qualifier_type === 'standard';
-      let nameText = displayName;
-      if (row.qualifier_type === 'fill' || row.is_callback) {
-        nameText = `${displayName} <span class="text-blue-600 font-semibold">(callback)</span>`;
-      }
-      if (row.is_placeholder) {
-        tr.classList.add('text-orange-600', 'bg-orange-50');
-      }
-      const resultText = metStandard
-        ? `${row.result || ''} <span class="text-emerald-700 font-bold ml-1">STAN</span>`
-        : `${row.result || ''}`;
-      tr.innerHTML = `
-        <td class="w-10 pr-1 font-semibold">${rank}</td>
-        <td class="pl-1">${nameText}</td>
-        <td>${row.grade || ''}</td>
-        <td>${row.school || ''}</td>
-        <td>${resultText}</td>
-        <td>${row.place || ''}</td>
-        <td>${row.sectional_host || ''}</td>
-      `;
-      tbody.appendChild(tr);
+      tbody.appendChild(QualifierRows.row(row, { rank: ranks[idx], host: row.sectional_host }));
     });
     return wrap;
   }
@@ -564,7 +493,7 @@ document.addEventListener('DOMContentLoaded', () => {
       clearDetailTable();
       detailSection.classList.remove('hidden');
       detailTitle.textContent = `${state.year} ${state.gender} Combined Regional Rankings`;
-      setMessage(error.message || 'The rankings didn\'t load. Try again.', 'error');
+      setMessage(esc(error.message) || 'The rankings didn\'t load. Try again.', 'error');
     } finally {
       if (requestId === topListState.requestId) {
         setLoading(false);

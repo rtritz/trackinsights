@@ -956,21 +956,9 @@ const shareStatus = document.getElementById('share-dashboard-status');
         state: {title: 'State'},
     };
 
-    const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    })[character]);
-
-    function resultLink(result) {
-        const event = encodeURIComponent(result.event);
-        const type = encodeURIComponent(result.result_type || 'Final');
-        return `/athlete-dashboard/${athleteId}/result/${result.meet_id}/${event}?result_type=${type}`;
-    }
-
-    function ordinal(place) {
-        if (!place || place < 1) return '\u2014';
-        const remainder = place % 100;
-        return `${place}${remainder >= 11 && remainder <= 13 ? 'th' : ({1: 'st', 2: 'nd', 3: 'rd'}[place % 10] || 'th')}`;
-    }
+    // Shared helpers (static/js/ti-utils.js).
+    function escapeHtml(value) { return TI.esc(value); }
+    function ordinal(value) { return TI.ordinal(value); }
 
     function createMedalElement(entry) {
         const button = document.createElement('button');
@@ -1033,11 +1021,8 @@ const shareStatus = document.getElementById('share-dashboard-status');
         const min = Math.max(0, low - pad), max = high + pad;
         const x = year => points.length === 1 ? 228 : 66 + (year - points[0].year) / (points.at(-1).year - points[0].year) * 316;
         const y = value => 166 - (value - min) / (max - min) * 124;
-        const format = value => {
-            if (fieldEvent) return `${Math.floor(value / 12)}\u2032 ${Number((value % 12).toFixed(1))}\u2033`;
-            if (value >= 60) return `${Math.floor(value / 60)}:${(value % 60).toFixed(1).padStart(4, '0')}`;
-            return value.toFixed(2);
-        };
+        // The site's one mark format (static/js/ti-utils.js).
+        const format = value => TI.formatMark(value, fieldEvent);
         const ticks = Array.from({length: 5}, (_, index) => min + (max - min) * index / 4);
         return `<svg class="progression-chart" viewBox="0 0 420 220" role="img" aria-label="${escapeHtml(eventName)} yearly best playoff progression">
             <title>${escapeHtml(eventName)} progression</title>

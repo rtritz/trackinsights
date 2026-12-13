@@ -1,25 +1,17 @@
 {% extends 'base.html' %}
+{% from 'components/_ui.html' import page_header %}
 
 {% block title %}Event Dashboards - Track Insights{% endblock %}
 {% block meta_description %}Indiana high school track and field event dashboards: postseason leaderboards, percentiles, advancement benchmarks, and season trends for every event.{% endblock %}
 
 {% block content %}
 <style>
-  .events-page {
-    padding-top: 24px;
-  }
-  .events-page .event-link[data-gender="Boys"] { color: #1d4ed8; }
-  .events-page .event-link[data-gender="Girls"] { color: #db2777; }
+  .events-page .event-link[data-gender="Boys"] { color: var(--color-boys); }
+  .events-page .event-link[data-gender="Girls"] { color: var(--color-girls); }
 </style>
-<section class="events-page min-h-screen bg-white px-4 pb-20 text-base-content">
+<section class="events-page ti-page pb-20 text-base-content">
   <div class="mx-auto max-w-5xl space-y-10">
-    <header class="space-y-3 text-center">
-      <p class="text-sm font-semibold uppercase tracking-[.2em] text-primary">Track &amp; Field</p>
-      <h1 class="font-impact text-4xl text-primary sm:text-5xl">Event Dashboards</h1>
-      <p class="mx-auto max-w-2xl text-base text-gray-600 sm:text-lg">
-        Pick an event to see its postseason leaderboard, percentiles, advancement benchmarks, and how the marks have moved season to season.
-      </p>
-    </header>
+    {{ page_header('Event Dashboards', 'Pick an event to see its postseason leaderboard, percentiles, advancement benchmarks, and how the marks have moved season to season.') }}
 
     {% for group in event_nav_groups %}
     <div class="space-y-4">

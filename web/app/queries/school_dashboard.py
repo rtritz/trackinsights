@@ -6,7 +6,7 @@ and the statewide rankings: the event groups and which seasons are covered.
 from typing import List, Tuple
 
 from .. import db
-from ..models import Athlete, AthleteResult, Meet, RelayResult
+from ..models import Meet
 from common.const import CONST
 from .shared import MIN_RECORDS_YEAR
 
@@ -32,44 +32,6 @@ def _events_for_gender(gender: str) -> List[str]:
     for _, group_events in _event_groups(gender):
         events.extend(group_events)
     return events
-
-
-def _available_years(school_id: int, gender: str) -> List[int]:
-    individual_years = (
-        db.session.query(Meet.year)
-        .join(AthleteResult, AthleteResult.meet_id == Meet.meet_id)
-        .join(Athlete, AthleteResult.athlete_id == Athlete.athlete_id)
-        .filter(
-            Athlete.school_id == school_id,
-            Athlete.gender == gender,
-            Meet.meet_type.in_(CONST.MEET_TYPE.ALL),
-            Meet.year.isnot(None),
-            Meet.year >= MIN_RECORDS_YEAR,
-        )
-        .distinct()
-        .all()
-    )
-    relay_years = (
-        db.session.query(Meet.year)
-        .join(RelayResult, RelayResult.meet_id == Meet.meet_id)
-        .filter(
-            RelayResult.school_id == school_id,
-            Meet.gender == gender,
-            Meet.meet_type.in_(CONST.MEET_TYPE.ALL),
-            Meet.year.isnot(None),
-            Meet.year >= MIN_RECORDS_YEAR,
-        )
-        .distinct()
-        .all()
-    )
-    return sorted(
-        {
-            int(row.year)
-            for row in list(individual_years) + list(relay_years)
-            if getattr(row, "year", None) is not None
-        },
-        reverse=True,
-    )
 
 
 def _covered_years(gender: str) -> List[int]:

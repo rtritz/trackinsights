@@ -80,7 +80,17 @@ def test_normalize_hex():
     assert normalize_hex(None) is None
 
 
-def test_athlete_cards_follow_the_fixture_results(app):
+def no_open_spots(monkeypatch):
+    # The fixture's sectional pools are tiny -- smaller than the 4 real open
+    # regional spots, which would send every finisher on. With no open spots,
+    # only the top 3 and standard marks advance, as in a full-size pool.
+    from common import advancement
+    monkeypatch.setattr(advancement, "open_spots", lambda stage, year, feeders=None, extra_autos=0: 0)
+    list_cards_for_athlete.cache_clear()
+
+
+def test_athlete_cards_follow_the_fixture_results(app, monkeypatch):
+    no_open_spots(monkeypatch)
     with app.app_context():
         theCards = list_cards_for_athlete(101)
         theKeys = [(c["year"], c["meet_type"], c["event"], c["acc1"], c["acc2"], c["kind"]) for c in theCards]
@@ -95,7 +105,8 @@ def test_athlete_cards_follow_the_fixture_results(app):
         assert theCards[2]["school_name"] == "Alpha High"
 
 
-def test_every_competitor_gets_a_season_card(app):
+def test_every_competitor_gets_a_season_card(app, monkeypatch):
+    no_open_spots(monkeypatch)
     with app.app_context():
         theCards = list_cards_for_athlete(105)
         assert len(theCards) == 1
@@ -103,6 +114,17 @@ def test_every_competitor_gets_a_season_card(app):
         assert theCards[0]["acc2"] == "10th Place"
         assert theCards[0]["result"] == "10:00.00"
         assert theCards[0]["kind"] == "season"
+
+
+def test_a_pool_smaller_than_the_open_spots_sends_everyone_on(app):
+    # IHSAA fills each regional to 16: 4 spots beyond the top 3s of its four
+    # sectionals. The fixture's 2023 sectional 100m has one finisher outside
+    # the top 3, so the 10th-place 11.00 takes a spot and is a qualifier.
+    list_cards_for_athlete.cache_clear()
+    with app.app_context():
+        theCard = get_card_data(101, 1, "100 Meters")
+        assert theCard["acc1"] == "Regional Qualifier"
+        assert theCard["kind"] == "accolade"
 
 
 def test_a_season_with_an_accolade_gets_no_extra_season_card(app):

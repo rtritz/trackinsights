@@ -5,7 +5,7 @@
 {% block og_title %}{% if athlete_name %}{{ athlete_name }} - {% endif %}{{ event_name }} Result - Track Insights{% endblock %}
 
 {% block content %}
-<div class="min-h-screen bg-white pt-20 sm:pt-24 pb-24 sm:pb-32 px-2 sm:px-4">
+<div class="ti-page pb-24 sm:pb-32">
   <div class="max-w-5xl mx-auto">
     <div id="detail-root" class="hidden" data-athlete-id="{{ athlete_id }}" data-meet-id="{{ meet_id }}"
       data-event-name="{{ event_name }}" data-result-type="{{ result_type }}"></div>
@@ -73,5 +73,6 @@
   </div>
 </div>
 
+<script src="{{ url_for('static', filename='js/result-detail-common.js') }}?v={{ asset_version('js/result-detail-common.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/athlete-result-detail.js') }}?v={{ asset_version('js/athlete-result-detail.js') }}" defer></script>
 {% endblock %}

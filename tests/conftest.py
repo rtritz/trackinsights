@@ -32,6 +32,10 @@ class TestConfig:
 
 
 def _clear_query_caches():
+    # Every lru_cache in the queries package, as the app clears them when
+    # Track.db changes -- so a cache added later is cleared between tests too.
+    from app.queries.cache import _clear_query_caches as clear_every_query_cache
+    clear_every_query_cache()
     for func in (
         queries._get_event_types_map,
         queries._build_statewide_program_rankings,

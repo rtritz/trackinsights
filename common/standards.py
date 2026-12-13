@@ -169,15 +169,20 @@ def _is_field_event(event_name: str) -> bool:
     return event_name in {"High Jump", "Long Jump", "Shot Put", "Discus", "Pole Vault"}
 
 
-def _resolve_standard_year(year: int | None) -> int:
+def _resolve_standard_year(year: int | None) -> int | None:
+    """Which season's standards apply. The one policy every page uses: a listed
+    season uses its own table, and a season with no table has no standard
+    (None) -- a guessed standard would be shown as fact. Each new season's
+    standards go into _STATE_STANDARD_VALUES above. No year at all means the
+    current rules (DEFAULT_STATE_STANDARD_YEAR)."""
     try:
         parsed_year = int(year) if year is not None else DEFAULT_STATE_STANDARD_YEAR
     except (TypeError, ValueError):
         parsed_year = DEFAULT_STATE_STANDARD_YEAR
 
-    if parsed_year not in _STATE_STANDARD_VALUES:
-        return DEFAULT_STATE_STANDARD_YEAR
-    return parsed_year
+    if parsed_year in _STATE_STANDARD_VALUES:
+        return parsed_year
+    return None
 
 
 def get_state_standard(gender: str, event_name: str, year: int | None = None) -> float | None:

@@ -10,10 +10,14 @@ def test_100m_leaderboard_shows_best_marks_and_meet_level(client):
     assert b'Regional' in response.data
     assert b'State' in response.data
     assert b'aria-label="100 Meters leaderboard"' in response.data
-    assert b"px-3 sm:px-6 font-sans" in response.data
+    assert b"event-dashboard-page ti-page" in response.data  # the shared page shell
     assert b"divide-gray-300/70" in response.data
     assert b'class="leaderboard-desktop overflow-x-auto"' in response.data
-    assert b'@media (min-width: 64rem)' in response.data
+    # The desktop/phone leaderboard switch lives in the page's stylesheet.
+    assert b'css/event-dashboard.css' in response.data
+    css = client.get('/static/css/event-dashboard.css')
+    assert b'@media (min-width: 64rem)' in css.data
+    css.close()
 
 
 def test_gender_event_pages_are_separate_and_only_show_their_gender(client):

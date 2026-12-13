@@ -12,6 +12,7 @@ from ..models import AthleteResult, Event, Meet, RelayResult
 
 from common.const import CONST
 from .shared import (
+    _get_event_types_map,
     _STAGE_ORDER,
     _is_lower_better,
     _is_valid_postseason_mark,
@@ -172,6 +173,8 @@ def _individual_advancement(gender: str, year: int):
         next_stage_pairs,
         pair_of=lambda item: (item["athlete_id"], item["event"]),
         lower_is_better_of=lambda item: _is_lower_better(item["event_type"]),
+        gender=gender,
+        year=year,
     )
 
 @lru_cache(maxsize=64)
@@ -224,16 +227,30 @@ def _relay_advancement(gender: str, year: int):
         next_stage_pairs,
         pair_of=lambda item: (item["school_id"], item["event"]),
         lower_is_better_of=lambda _item: True,
+        gender=gender,
+        year=year,
     )
 
-def get_athlete_scorecard(school_id: int, gender: str, season):
+def get_athlete_scorecard(school_id: int, gender: str, season, *, with_ranks=True, sources=None):
     """One row per athlete who competed in the postseason, plus their best mark.
 
     Rows are per athlete rather than per event because a coach reads this to see
     their people. Events nobody entered still get a placeholder row: without one a
     gap simply vanishes from the table, and an unfilled event is the most
     actionable thing on the page.
+
+    with_ranks=False skips the statewide mark ranks (the expensive part); the
+    school page brings its own. `sources` replaces any of the data lookups
+    below by name -- 'grades', 'individual_advancement', 'relay_advancement',
+    'individual_rows', 'relay_rows' -- so a caller can supply its own caching
+    (the school page memoizes per database version).
     """
+    sources = sources or {}
+    grades_for_season = sources.get('grades', _grades_for_season)
+    individual_advancement = sources.get('individual_advancement', _individual_advancement)
+    relay_advancement_for = sources.get('relay_advancement', _relay_advancement)
+    individual_rows = sources.get('individual_rows', _resolve_postseason_individual_rows)
+    relay_rows_for = sources.get('relay_rows', _resolve_postseason_relay_rows)
     if season == "all-time":
         year = None
     else:
@@ -245,11 +262,11 @@ def get_athlete_scorecard(school_id: int, gender: str, season):
         for event_name in group_events:
             event_group_map[event_name] = group_name
 
-    mark_ranks = _event_mark_ranks(gender, year) if year else {}
-    relay_ranks = _relay_mark_ranks(gender, year) if year else {}
-    grades = _grades_for_season(gender, year) if year else {}
-    advancement = _individual_advancement(gender, year) if year else {}
-    relay_advancement = _relay_advancement(gender, year) if year else {}
+    mark_ranks = _event_mark_ranks(gender, year) if year and with_ranks else {}
+    relay_ranks = _relay_mark_ranks(gender, year) if year and with_ranks else {}
+    grades = grades_for_season(gender, year) if year else {}
+    advancement = individual_advancement(gender, year) if year else {}
+    relay_advancement = relay_advancement_for(gender, year) if year else {}
 
     # All-Time is a records board, not a season card: there is no statewide rank to
     # sort by, so order by the mark itself and keep the top three per event. Seven
@@ -261,7 +278,7 @@ def get_athlete_scorecard(school_id: int, gender: str, season):
     # Every postseason mark, grouped by athlete and event, so each stage gets its
     # own cell rather than one "best" that silently belongs to one of three meets.
     grouped: Dict[Tuple[int, str], List[Dict[str, Any]]] = {}
-    for row in _resolve_postseason_individual_rows(gender=gender, year=year, school_id=school_id):
+    for row in individual_rows(gender=gender, year=year, school_id=school_id):
         grouped.setdefault((row["athlete_id"], row["event"]), []).append(row)
 
     rows_by_event: Dict[str, List[Dict[str, Any]]] = {}
@@ -307,7 +324,7 @@ def get_athlete_scorecard(school_id: int, gender: str, season):
         )
 
     relay_grouped: Dict[str, List[Dict[str, Any]]] = {}
-    for row in _resolve_postseason_relay_rows(gender=gender, year=year, school_id=school_id):
+    for row in relay_rows_for(gender=gender, year=year, school_id=school_id):
         relay_grouped.setdefault(row["event"], []).append(row)
 
     for event_name, relay_rows in relay_grouped.items():
@@ -390,7 +407,16 @@ def get_athlete_scorecard(school_id: int, gender: str, season):
                     entry["record_position"] = position + 1
                 entries = entries[:RECORDS_PER_EVENT]
             else:
-                entries.sort(key=lambda item: item["rank"] or 10 ** 9)
+                # By statewide rank; then (unranked, or ranks left out) by best
+                # mark, then name -- a full order, so the list never depends on
+                # the order the database happens to return rows in.
+                lower = _is_lower_better(_get_event_types_map().get(event_name, CONST.EVENT_TYPE.TRACK))
+                entries.sort(key=lambda item: (
+                    item["rank"] or 10 ** 9,
+                    item["result_value"] is None,
+                    (item["result_value"] or 0) * (1 if lower else -1),
+                    item.get("name") or "",
+                ))
             rows.extend(entries)
         else:
             # No entry at all. Kept visible on purpose -- the gap is the point.

@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ 'Page Not Found' if code == 404 else 'Something Went Wrong' }} - Track Insights{% endblock %}
+
+{% block content %}
+{# Every error a visitor can reach (404, 500, ...): a short note and a way on. #}
+<div class="ti-page">
+  <div class="ti-header-card mx-auto mt-6 max-w-xl px-6 py-10 text-center">
+    <p class="text-sm font-semibold text-base-content/50">{{ code }}</p>
+    <h1 class="mt-1 font-impact text-4xl italic text-primary">{{ 'Page not found' if code == 404 else 'Something went wrong' }}</h1>
+    <p class="mt-3 text-base-content/70">{{ message }}</p>
+    <div class="mt-6 flex flex-wrap justify-center gap-3">
+      <a href="{{ url_for('main.home') }}" class="btn btn-primary btn-sm">Home</a>
+      <a href="{{ url_for('main.search_page') }}" class="btn btn-ghost btn-sm">Search</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

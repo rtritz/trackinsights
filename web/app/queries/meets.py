@@ -12,16 +12,15 @@ from sqlalchemy import func
 from .. import db
 from ..models import Athlete, AthleteResult, Event, Meet, RelayResult, School
 
+from common import scoring
+
+from ..analytics.database import active_db_path
 from common.const import CONST
 
 from .shared import (
     MIN_RECORDS_YEAR,
-    _H2H_INDIVIDUAL_POINTS,
-    _H2H_RELAY_POINTS,
-    _PLACE_POINTS,
     _RELAY_NAME_DELIMITER,
     _STAGE_ORDER,
-    _STATE_PLACE_POINTS,
     _choose_result_entry,
     _count_result_types,
     _is_better,
@@ -44,18 +43,23 @@ from .search_scoring import (
 )
 
 
-
 @lru_cache(maxsize=1)
 def _available_meet_years(limit: int = 30):
-    db_path = Path(getattr(CONST, "DB_PATH", "")).expanduser()
+    # The app's database (a test fixture under test), not always CONST.DB_PATH.
+    db_path = Path(active_db_path()).expanduser()
     if not db_path.exists():
         return []
 
     import sqlite3
 
     query = "SELECT DISTINCT year FROM meet WHERE year IS NOT NULL ORDER BY year DESC LIMIT ?"
-    with sqlite3.connect(db_path) as conn:
+    # sqlite3's `with` commits but does not close; close it, so nothing holds
+    # the file open (Windows can't replace or delete an open database).
+    conn = sqlite3.connect(db_path)
+    try:
         rows = conn.execute(query, (limit,)).fetchall()
+    finally:
+        conn.close()
     return [int(row[0]) for row in rows if row and row[0] is not None]
 
 def _compute_stage_badge(stage_name, results, placer_threshold):
@@ -358,18 +362,9 @@ def _compute_cumulative_points(school_id: int):
 
     for (meet_id, event), school_places in event_groups.items():
         _, _, meet_type = meet_metadata[meet_id]
-        points_table = _STATE_PLACE_POINTS if meet_type == "State" else _PLACE_POINTS
-
-        by_place = {}
-        for sid, place in school_places:
-            by_place.setdefault(place, []).append(sid)
-
-        for actual_place, tied_schools in by_place.items():
-            tie_size = len(tied_schools)
-            scoring_slots = [p for p in range(actual_place, actual_place + tie_size) if p in points_table]
-            pts_value = (sum(points_table[p] for p in scoring_slots) / tie_size) if scoring_slots else 0
-            for sid in tied_schools:
-                _stats_entry(meet_id, sid)["points"] += pts_value
+        table = scoring.points_table(meet_type)
+        for sid, points in scoring.points_by_place(table, school_places).items():
+            _stats_entry(meet_id, sid)["points"] += points
 
     for meet_id, by_school in school_places_by_meet.items():
         for sid, places in by_school.items():
@@ -403,22 +398,12 @@ def _compute_cumulative_points(school_id: int):
     for sid, mid in all_competing_indiv + all_competing_relay:
         meet_total_schools.setdefault(mid, set()).add(sid)
 
-    # Alphabetical-by-school-name secondary sort for equal-points ties --
-    # standardizes on the tiebreak convention already used by the
-    # regional/state/projected-team-scores prediction scripts.
-    school_names = dict(db.session.query(School.school_id, School.school_name).all())
-
+    # Tied totals share a place (1, 2, 2, 4), as in every team standing.
     meet_rankings = {}
     for meet_id, schools_data in meet_school_stats.items():
-        sorted_schools = sorted(
-            schools_data.items(),
-            key=lambda x: (-x[1]["points"], school_names.get(x[0], "")),
-        )
         total = len(meet_total_schools.get(meet_id, set()) | set(schools_data.keys()))
-        rankings = {}
-        for rank, (sid, _) in enumerate(sorted_schools, start=1):
-            rankings[sid] = {"rank": rank, "total_teams": total}
-        meet_rankings[meet_id] = rankings
+        ranks = scoring.competition_ranks({sid: data["points"] for sid, data in schools_data.items()})
+        meet_rankings[meet_id] = {sid: {"rank": rank, "total_teams": total} for sid, rank in ranks.items()}
 
     # Now extract data for the specific school
     # Aggregate by (year, gender, meet_type) for display
@@ -538,8 +523,8 @@ def _compute_team_scores_for_meet(meet_id: int) -> Dict[int, Dict[str, Any]]:
     if not meet:
         return {}
 
-    points_table = _STATE_PLACE_POINTS if meet.meet_type == CONST.MEET_TYPE.STATE else _PLACE_POINTS
-    scoring_limit = 9 if meet.meet_type == CONST.MEET_TYPE.STATE else 8
+    points_table = scoring.points_table(meet.meet_type)
+    scoring_limit = scoring.scoring_places(meet.meet_type)
 
     individual_rows = (
         db.session.query(
@@ -578,25 +563,10 @@ def _compute_team_scores_for_meet(meet_id: int) -> Dict[int, Dict[str, Any]]:
     points_by_school: Dict[int, float] = {}
     points_by_school_event: Dict[int, Dict[str, float]] = {}
     for event_name, placements in event_groups.items():
-        by_place: Dict[int, List[int]] = {}
-        for school_id_value, place in placements:
-            by_place.setdefault(place, []).append(school_id_value)
-
-        for actual_place, tied_schools in by_place.items():
-            scoring_slots = [
-                place_number
-                for place_number in range(actual_place, actual_place + len(tied_schools))
-                if place_number in points_table
-            ]
-            points_value = (
-                sum(points_table[place_number] for place_number in scoring_slots) / len(tied_schools)
-                if scoring_slots
-                else 0
-            )
-            for school_id_value in tied_schools:
-                points_by_school[school_id_value] = points_by_school.get(school_id_value, 0) + points_value
-                per_event = points_by_school_event.setdefault(school_id_value, {})
-                per_event[event_name] = per_event.get(event_name, 0.0) + points_value
+        for school_id_value, points_value in scoring.points_by_place(points_table, placements).items():
+            points_by_school[school_id_value] = points_by_school.get(school_id_value, 0) + points_value
+            per_event = points_by_school_event.setdefault(school_id_value, {})
+            per_event[event_name] = per_event.get(event_name, 0.0) + points_value
 
     participants = {
         row[0]
@@ -621,6 +591,7 @@ def _compute_team_scores_for_meet(meet_id: int) -> Dict[int, Dict[str, Any]]:
     ) if participants else {}
 
     ranked = {}
+    # Listed by points, then name; tied totals share a place (1, 2, 2, 4).
     ordered = sorted(
         participants,
         key=lambda school_id_value: (
@@ -628,11 +599,12 @@ def _compute_team_scores_for_meet(meet_id: int) -> Dict[int, Dict[str, Any]]:
             school_names.get(school_id_value, ""),
         ),
     )
-    for index, school_id_value in enumerate(ordered, start=1):
+    ranks = scoring.competition_ranks({sid: points_by_school.get(sid, 0) for sid in participants})
+    for school_id_value in ordered:
         ranked[school_id_value] = {
             "school_name": school_names.get(school_id_value),
             "points": round(points_by_school.get(school_id_value, 0), 1),
-            "rank": index,
+            "rank": ranks[school_id_value],
             "total_teams": len(participants),
             "points_by_event": {
                 event: round(value, 1)
@@ -696,74 +668,6 @@ def _missing_auto_slots_by_meet(rows, cutoff_place: int = 3):
 
     return missing
 
-def _score_h2h_meet(current_entries, prior_entries):
-    """Score two seasons of the same school against each other as a dual meet.
-
-    5-3-1 for individual events, 5-0 for relays. An event a side did not contest
-    simply yields it no points -- the vacancy costs the same in every event,
-    which is exactly how it works at a real meet.
-    """
-    points_current = 0.0
-    points_prior = 0.0
-    events_won = 0
-    events_lost = 0
-    uncontested_points = 0.0
-
-    for event_name in sorted(set(current_entries) | set(prior_entries)):
-        mine = current_entries.get(event_name, [])
-        theirs = prior_entries.get(event_name, [])
-        sample = (mine or theirs)[0]
-        event_type = sample.get("event_type") or CONST.EVENT_TYPE.TRACK
-        lower_is_better = _is_lower_better(event_type)
-
-        field = [(row["result_value"], "current") for row in mine]
-        field += [(row["result_value"], "prior") for row in theirs]
-        field.sort(key=lambda item: item[0], reverse=not lower_is_better)
-
-        table = _H2H_RELAY_POINTS if event_name in CONST.EVENT.ALL_RELAY else _H2H_INDIVIDUAL_POINTS
-        event_current = 0.0
-        event_prior = 0.0
-
-        # Equal marks split the combined value of the places they occupy, the same
-        # convention as _compute_cumulative_points. Without this, a stable sort hands
-        # every tie to whichever season is listed first, which would inflate the
-        # current season against every past one -- a season scored against itself
-        # would "win" instead of tying.
-        index = 0
-        while index < len(field):
-            value = field[index][0]
-            tied = [entry for entry in field[index:] if entry[0] == value]
-            slots = [
-                table[place] for place in range(index, index + len(tied)) if place < len(table)
-            ]
-            if slots:
-                share = sum(slots) / len(tied)
-                for _value, side in tied:
-                    if side == "current":
-                        event_current += share
-                    else:
-                        event_prior += share
-            index += len(tied)
-
-        # Points scored in events the other season did not contest at all -- worth
-        # reporting separately so a win is not misread as "everyone ran faster".
-        if mine and not theirs:
-            uncontested_points += event_current
-
-        points_current += event_current
-        points_prior += event_prior
-        if event_current > event_prior:
-            events_won += 1
-        elif event_prior > event_current:
-            events_lost += 1
-
-    return {
-        "points_for": round(points_current, 1),
-        "points_against": round(points_prior, 1),
-        "events_won": events_won,
-        "events_lost": events_lost,
-        "uncontested_points": round(uncontested_points, 1),
-    }
 
 def _stage_index(meet_type):
     try:

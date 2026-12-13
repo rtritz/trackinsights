@@ -7,24 +7,25 @@ competed next. Every season so far has 32 Sectionals, 8 Regionals and one
 State, but nothing here assumes those counts; the meets come from the table.
 
 Team scores use the same rules as the rest of the site (see
-``meets._compute_team_scores_for_meet``): Sectional/Regional score the top 8
+``common/scoring.py``): Sectional/Regional score the top 8
 (10-8-6-5-4-3-2-1), State the top 9 (10-8-7-6-5-4-3-2-1), and ties split the
 points of the places they cover. Here they are computed for a whole season in
 one pass, because the index needs every meet's winner at once.
 """
 
 from collections import Counter, defaultdict
+from functools import lru_cache
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import text as sqlalchemy_text
 
 from .. import db
+from common import advancement, scoring
+from common.standards import get_state_standard_display, meets_state_standard
 from common.const import CONST
 
 from .formatting import _format_result_display, _ordinal
 from .shared import (
-    _PLACE_POINTS,
-    _STATE_PLACE_POINTS,
     _display_sectional_host,
     _is_valid_postseason_mark,
     _schools_with_logos,
@@ -124,10 +125,9 @@ def _team_scores(meets, participants, names) -> Dict[int, List[Dict[str, Any]]]:
 
     points = defaultdict(lambda: defaultdict(float))
     for (meet_id, _event), by_place in by_event.items():
-        table = _STATE_PLACE_POINTS if types[meet_id] == 'State' else _PLACE_POINTS
+        table = scoring.points_table(types[meet_id])
         for place, schools in by_place.items():
-            slots = [n for n in range(place, place + len(schools)) if n in table]
-            share = sum(table[n] for n in slots) / len(schools) if slots else 0
+            share = scoring.tied_points(table, place, len(schools))
             for school_id in schools:
                 points[meet_id][school_id] += share
 
@@ -173,6 +173,10 @@ def _feeds(meets, participants) -> Dict[int, Optional[int]]:
     return out
 
 
+# Cached: the Meets index and every meet page of a season need the whole
+# season's team scores, which were recomputed on each request. Read-only for
+# callers; cleared with the other query caches when Track.db changes.
+@lru_cache(maxsize=16)
 def _season(year: int, gender: str):
     meets = _season_meets(year, gender)
     participants = _participants([m['meet_id'] for m in meets])
@@ -232,7 +236,7 @@ def meet_detail(year: int, gender: str, meet_type: str, num: int) -> Optional[Di
     relays = _rows(
         "select r.school_id, s.school_name, r.event, r.result, r.result2, r.place "
         "from relay_result r join school s on s.school_id = r.school_id where r.meet_id = :m", m=meet_id)
-    table = _STATE_PLACE_POINTS if meet_type == 'State' else _PLACE_POINTS
+    table = scoring.points_table(meet_type)
 
     def mark(row, event):
         etype = event_types.get(event, 'Track')
@@ -240,6 +244,14 @@ def meet_detail(year: int, gender: str, meet_type: str, num: int) -> Optional[Di
         valid = _is_valid_postseason_mark(row['result2'], CONST.EVENT_TYPE.FIELD if field else 'Track')
         return (_format_result_display(row['result2'], 'Field' if field else 'Track') if valid
                 else (row['result'] or '—')), valid, field
+
+    def stan(row, event, valid):
+        # Meets the state automatic-qualifying standard ("STAN"): a valid,
+        # fully automatic mark at or beyond the event's standard for that year.
+        # A hand time never earns the standard (common/advancement.py).
+        if not valid or not advancement.is_fat(row['result']):
+            return False
+        return meets_state_standard(row['result2'], gender, event, event_types.get(event, 'Track'), year=year)
 
     def order_key(row, valid, field):
         place = row['place'] if row['place'] and row['place'] > 0 else 999
@@ -260,13 +272,14 @@ def meet_detail(year: int, gender: str, meet_type: str, num: int) -> Optional[Di
                      name=_person_name(f"{(r['first'] or '').strip()} {(r['last'] or '').strip()}".strip()),
                      athlete_id=r['athlete_id'], grade=r['grade'], school_id=r['school_id'],
                      school=r['school_name'], logo=_logo(r['school_id']), mark=text, valid=valid,
-                     _key=order_key(r, valid, field))
+                     stan=stan(r, r['event'], valid), _key=order_key(r, valid, field))
         events[r['event']]['final' if is_final else 'prelim'].append(entry)
     for r in relays:
         text, valid, field = mark(r, r['event'])
         events[r['event']]['final'].append(dict(
             place=r['place'] if r['place'] and r['place'] > 0 else None, name=r['school_name'],
             school_id=r['school_id'], school=r['school_name'], logo=_logo(r['school_id']), mark=text, valid=valid,
+            stan=stan(r, r['event'], valid),
             relay=True,   # runners left out: not every relay has them recorded
             _key=order_key(r, valid, field)))
 
@@ -282,7 +295,8 @@ def meet_detail(year: int, gender: str, meet_type: str, num: int) -> Optional[Di
                 e['scoring'] = key == 'final' and e['place'] in table
                 e['place_label'] = _ordinal(e['place']) if e['place'] else '—'
         ordered.append(dict(name=event, label=EVENT_LABELS.get(event, event),
-                            relay='Relay' in event, final=groups['final'], prelim=groups['prelim']))
+                            relay='Relay' in event, final=groups['final'], prelim=groups['prelim'],
+                            standard=get_state_standard_display(gender, event, year)))
 
     return dict(
         meet=dict(meet, slug=meet_slug(meet)),

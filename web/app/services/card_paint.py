@@ -159,22 +159,20 @@ def _watermark(theCanvas, theBytes, theBoxWidth, theCenter, theOpacity, theAngle
     theCanvas.paste(theLayer, thePosition, theLayer)
 
 
-def _rounded(theImage, theRadius):
-    theMask = Image.new("L", theImage.size, 0)
-    ImageDraw.Draw(theMask).rounded_rectangle((0, 0, theImage.size[0] - 1, theImage.size[1] - 1), radius=theRadius, fill=255)
-    theAlpha = ImageChops.multiply(theImage.getchannel("A"), theMask)
-    theOut = theImage.copy()
-    theOut.putalpha(theAlpha)
-    return theOut
-
-
 def _ti_block(theCanvas, theFiles, theLeft, theTop, theInk, theSize=110):
     theKey = "tiWordmarkOnLight"
     if 0.299 * theInk[0] + 0.587 * theInk[1] + 0.114 * theInk[2] > 140:
         theKey = "tiWordmarkOnDark"
     theWordmark = _image_file(theFiles[theKey])
+    # Fit the logo in its box: 0.8 x size tall, at most 4.5 x size wide (the
+    # room left of the year tag), whichever is smaller -- so a wider logo
+    # can never run off the card.
     theHeight = int(theSize * 0.8)
-    theWordmark = theWordmark.resize((int(theWordmark.size[0] * theHeight / float(theWordmark.size[1])), theHeight), Image.LANCZOS)
+    theWidth = int(theWordmark.size[0] * theHeight / float(theWordmark.size[1]))
+    if theWidth > int(theSize * 4.5):
+        theWidth = int(theSize * 4.5)
+        theHeight = int(theWordmark.size[1] * theWidth / float(theWordmark.size[0]))
+    theWordmark = theWordmark.resize((theWidth, theHeight), Image.LANCZOS)
     theCanvas.paste(theWordmark, (theLeft, theTop + (theSize - theHeight) // 2), theWordmark)
 
 

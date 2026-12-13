@@ -69,12 +69,6 @@ def twoLines(text):
     return escape(theParts[0]) + "<br>" + escape(theParts[1])
 
 
-def oneLineSize(text, big, small):
-    if len(text) <= 15:
-        return big
-    return small
-
-
 def tiBlock(assets, size=110, theInk="#ffffff"):
     theHex = theInk.lstrip("#")
     theKey = "tiWordmarkOnLight"
@@ -89,7 +83,8 @@ def tiBlock(assets, size=110, theInk="#ffffff"):
             '<div style="display:flex;align-items:center;gap:18px">' + theIcon +
             '<div style="font-size:' + str(int(size * 0.4)) + 'px;font-weight:700;line-height:0.95;color:' + theInk + '">Track<br>Insights</div></div>'
         )
-    return '<img src="' + assets[theKey] + '" alt="Track Insights" style="display:block;height:' + str(int(size * 0.8)) + 'px;width:auto;margin-top:' + str(size - int(size * 0.8)) + 'px">'
+    # 0.8 x size tall, never wider than 4.5 x size (the room left of the year tag).
+    return '<img src="' + assets[theKey] + '" alt="Track Insights" style="display:block;height:' + str(int(size * 0.8)) + 'px;width:auto;max-width:' + str(int(size * 4.5)) + 'px;object-fit:contain;margin-top:' + str(size - int(size * 0.8)) + 'px">'
 
 
 def yearTag(school, year, theId):

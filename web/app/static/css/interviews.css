@@ -1,0 +1,33 @@
+/* Moved out of interviews.html's inline <style> blocks, unchanged. Loaded at the spot
+   the first block sat, so the cascade order is the same. Plain CSS (not
+   processed by Tailwind): use the theme tokens as var(--color-...). */
+  .interviews-grid {
+    gap: 2rem;
+  }
+
+  @media (min-width: 640px) {
+    .interviews-grid {
+      gap: 2.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .interviews-grid {
+      column-gap: 2.5rem;
+    }
+
+    .interviews-grid > .card {
+      width: 100%;
+      max-width: 30rem;
+      margin-left: 0;
+      margin-right: 0;
+    }
+
+    .interviews-grid > .card:nth-child(odd) {
+      justify-self: end;
+    }
+
+    .interviews-grid > .card:nth-child(even) {
+      justify-self: start;
+    }
+  }

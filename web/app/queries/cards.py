@@ -14,13 +14,14 @@ from sqlalchemy.orm import joinedload
 from .. import db
 from ..models import Athlete, AthleteResult, Event, Meet
 
+from common import advancement
 from common.const import CONST
+from common.standards import get_state_standard
 
-from .athletes import _fetch_relay_rows_for_athlete
+from .athlete_relays import _fetch_relay_rows_for_athlete
 from .cache import _db_fingerprint
 from .shared import (
     _AUTO_DEPTH,
-    _CALLBACK_SLOTS,
     _STAGE_ORDER,
     _callback_group,
     _is_lower_better,
@@ -52,7 +53,7 @@ theKindSeason = "season"
 theKindRecord = "pr"
 theRecordMeetId = 0
 theRecordMinMeets = 2
-theCardsVersion = "2"
+theCardsVersion = "5"  # 5: lists' rule (ties at 3rd take a fill spot); next-meet results settle it
 
 
 class _RelayRow:
@@ -156,6 +157,7 @@ def _pool_rows(year, gender, meet_type, event):
             Meet.meet_num,
             AthleteResult.place,
             AthleteResult.result2,
+            AthleteResult.result,
             Event.event_type,
         )
         .join(Meet, AthleteResult.meet_id == Meet.meet_id)
@@ -178,58 +180,70 @@ def _pool_rows(year, gender, meet_type, event):
         theType = theRow.event_type or CONST.EVENT_TYPE.TRACK
         if _is_valid_postseason_mark(theRow.result2, theType) == False:
             continue
-        theOutput.append((theRow.athlete_id, theRow.meet_id, theRow.meet_num, theRow.place, theRow.result2))
+        theOutput.append((theRow.athlete_id, theRow.meet_id, theRow.meet_num, theRow.place, theRow.result2, advancement.is_fat(theRow.result)))
     return tuple(theOutput)
 
 
 def _callback_advanced(athlete_id, meet_id, meet_num, event, year, gender, meet_type, mark, event_type):
-    theSlots = _CALLBACK_SLOTS.get(meet_type)
-    if theSlots is None:
-        return False
+    # Whether a mark outside the top 3 took one of the spots beyond them, by the
+    # official IHSAA rule in common/advancement.py: every mark meeting the
+    # standard, then the next best marks up to the field size. A hand time
+    # cannot take one of those spots.
     theGroup = _callback_group(meet_type, meet_num, event)
-    theLowerIsBetter = _is_lower_better(event_type)
     thePool = _pool_rows(year, gender, meet_type, event)
-    theBetter = 0
-    theEqual = 0
-    theContenders = 0
+    # The field size is the total: a tie for 3rd takes a fill spot.
+    theAutos = [(theEntry[1], theEntry[3]) for theEntry in thePool
+                if _callback_group(meet_type, theEntry[2], event) == theGroup]
+    theSpots = advancement.open_spots(meet_type, year, extra_autos=advancement.tied_auto_extra(theAutos))
+    theMarks = []
     for n in range(len(thePool)):
         theEntry = thePool[n]
         if theEntry[3] <= _AUTO_DEPTH:
             continue
         if _callback_group(meet_type, theEntry[2], event) != theGroup:
             continue
-        theContenders = theContenders + 1
-        theOther = theEntry[4]
-        if theOther == mark:
-            theEqual = theEqual + 1
-        elif theLowerIsBetter == True and theOther < mark:
-            theBetter = theBetter + 1
-        elif theLowerIsBetter == False and theOther > mark:
-            theBetter = theBetter + 1
-    if theContenders <= theSlots:
-        return False
-    if theBetter + theEqual <= theSlots:
-        return True
-    return False
+        if theEntry[5] == False:
+            if theEntry[0] == athlete_id and theEntry[1] == meet_id:
+                return False
+            continue
+        theMarks.append(theEntry[4])
+    theLowerIsBetter = _is_lower_better(event_type)
+    theCut = advancement.rule_cut(theMarks, theSpots, get_state_standard(gender, event, year), theLowerIsBetter)
+    return advancement.advances(mark, theCut, theLowerIsBetter)
 
 
 def _advanced(athlete_id, meet_id, meet_num, event, year, gender, meet_type, place, mark, event_type, appeared):
     if meet_type == CONST.MEET_TYPE.STATE:
         return False
-    if place <= _AUTO_DEPTH:
+    if advancement.is_auto_place(place):
         return True
     theNext = theNextStage.get(meet_type)
     if (theNext, year, event) in appeared:
         return True
+    # Once the next meet's results are in, they settle it: whoever did not
+    # compete there did not advance (a scratch can also move someone up, and
+    # that athlete appears above). Before then, the card follows the
+    # unofficial list -- the rule alone, as published before the meet.
+    if _next_stage_has_results(year, gender, theNext, event):
+        return False
     if _is_valid_postseason_mark(mark, event_type) == False:
         return False
     return _callback_advanced(athlete_id, meet_id, meet_num, event, year, gender, meet_type, mark, event_type)
 
 
+@lru_cache(maxsize=None)
+def _next_stage_has_results(year, gender, meet_type, event):
+    """Whether any final results for this event are in at meet_type that year."""
+    return db.session.query(AthleteResult.athlete_id).join(Meet, AthleteResult.meet_id == Meet.meet_id).filter(
+        Meet.year == year, Meet.gender == gender, Meet.meet_type == meet_type,
+        AthleteResult.event == event, AthleteResult.result_type == CONST.RESULT_TYPE.FINAL,
+    ).first() is not None
+
+
 def _relay_advanced(meet_type, year, event, place, appeared):
     if meet_type == CONST.MEET_TYPE.STATE:
         return False
-    if place <= _AUTO_DEPTH:
+    if advancement.is_auto_place(place):
         return True
     theNext = theNextStage.get(meet_type)
     if (theNext, year, event) in appeared:

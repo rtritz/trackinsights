@@ -44,10 +44,12 @@ thePaintFontFiles = {
     "mono700": "fonts/space-mono-latin-700-normal.ttf",
 }
 theTiLogoFile = "images/brand/app-icon.svg"
-theTiPaintLogoFile = "images/brand/card-app-icon.png"
+theTiPaintLogoFile = "images/brand/app-icon.png"
 theTiWordmarkFiles = {
-    "tiWordmarkOnDark": "images/brand/card-logo-on-dark.png",
-    "tiWordmarkOnLight": "images/brand/card-logo-on-light.png",
+    # The two-line logo (TRACK over INSIGHTS, with the lanes): the card's
+    # brand block. "OnDark" is light lettering, for dark cards.
+    "tiWordmarkOnDark": "images/brand/two-line-logo-on-dark.png",
+    "tiWordmarkOnLight": "images/brand/two-line-logo-on-light.png",
 }
 theMimeTypes = {
     ".woff2": "font/woff2",
@@ -60,7 +62,7 @@ theFlatAlpha = 250
 theKnockoutNear = 30
 theKnockoutFar = 90
 theRenderGate = threading.BoundedSemaphore(2)
-theTemplateVersion = "20"
+theTemplateVersion = "21"  # bump when card artwork changes: browsers cache card images by it
 theSilhouetteWidth = 1200
 theSmallLogo = 400
 theUpscaledLogo = 600
@@ -540,11 +542,6 @@ def _recall(key):
         if theData is not None:
             theRecent.move_to_end(key)
         return theData
-
-
-def forget_rendered_images():
-    with theRecentLock:
-        theRecent.clear()
 
 
 def _painter():

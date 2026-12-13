@@ -1,7 +1,7 @@
 """Turn a Markdown document in this folder into a PDF you can hand out.
 
     python docs/make_pdf.py                    # PROJECT_GUIDE.md -> PROJECT_GUIDE.pdf
-    python docs/make_pdf.py design.md          # any other .md in docs/
+    python docs/make_pdf.py archive/design.md  # any other .md under docs/
 
 Two steps: Markdown -> HTML (the `markdown` package, installed with the `dev`
 extra), then HTML -> PDF using the copy of Chrome or Edge already on the

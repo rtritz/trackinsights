@@ -6,6 +6,7 @@ from decimal import Decimal, ROUND_DOWN
 from urllib.parse import urljoin
 import pandas as pd
 
+from common import scoring
 from common.db import Database
 from common.const import CONST
 
@@ -23,8 +24,9 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 # the IHSAA State Finals info packet: "The top 9 places will receive medals").
 # Verified by least-squares fit against MileSplit's official 2026 Girls State
 # team totals -- solved this exact table with ~0 residual across 62 teams.
-SECTIONAL_REGIONAL_SCORING = {1: 10, 2: 8, 3: 6, 4: 5, 5: 4, 6: 3, 7: 2, 8: 1}
-STATE_SCORING = {1: 10, 2: 8, 3: 7, 4: 6, 5: 5, 6: 4, 7: 3, 8: 2, 9: 1}
+# The tables and the tie split live in common/scoring.py, shared with the site.
+SECTIONAL_REGIONAL_SCORING = scoring.PLACE_POINTS
+STATE_SCORING = scoring.STATE_PLACE_POINTS
 
 def get_points(df, values, scores):
     """Award points per event using each row's actual recorded `place`, not
@@ -37,24 +39,13 @@ def get_points(df, values, scores):
     whenever any place is skipped, tie or not.
     """
     for event in df["event"].unique():
-        event_df = df[df["event"] == event].copy()
-        event_df.sort_values("place", inplace=True)
-        event_df["place"] = event_df["place"].astype(int)
-        i = 0
-        n = len(event_df)
-        while i < n:
-            actual_place = event_df.iloc[i]["place"]
-            tie_group = event_df[event_df["place"] == actual_place]
-            tie_size = len(tie_group)
-            tie_indices = tie_group.index.tolist()
-            scoring_slots = [p for p in range(actual_place, actual_place + tie_size) if p in values]
-            pts_value = 0
-            if scoring_slots:
-                pts_value = sum(values[p] for p in scoring_slots) / tie_size
-            for idx in tie_indices:
-                school = event_df.loc[idx, "school_id"]
-                scores[school] = scores.get(school, 0) + pts_value
-            i += tie_size
+        event_df = df[df["event"] == event]
+        # One placement per row (a school can score twice in an event), keyed
+        # by row index so two entries from one school stay separate.
+        placements = [(idx, int(place)) for idx, place in event_df["place"].items()]
+        for idx, pts_value in scoring.points_by_place(values, placements).items():
+            school = event_df.loc[idx, "school_id"]
+            scores[school] = scores.get(school, 0) + pts_value
 
 def _parse_score_lines(ref_text):
     """Parse a contiguous block of "<rank> <school name...> <points>" lines

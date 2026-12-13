@@ -9,12 +9,28 @@ reload the web app.
 
 The check is one small read per request; the clearing happens only when the
 fingerprint actually moves.
+
+Four ways the code tells whether data changed, each for a different job.
+Use the one that fits; don't add a fifth:
+
+  _db_fingerprint() (here)          size + 100-byte SQLite header of the app's
+                                    database. Cheap enough for every request;
+                                    clears the query caches and stamps cards.
+  cache_db.source_hash()            SHA-256 of all of Track.db. What the
+                                    precomputed cache was built from; slow, so
+                                    only at build time and in --check.
+  jobs.artifacts.season_fingerprint per-season hash of the rows a report reads,
+                                    so loading 2027 doesn't mark 2024's reports
+                                    stale.
+  services.school_page_memo._data_version
+                                    file times of Track.db and the cache: keys
+                                    the school page's in-memory memo.
 """
 import hashlib
 import logging
 import os
 
-from common.const import CONST
+from ..analytics.database import active_db_path
 
 logger = logging.getLogger(__name__)
 
@@ -28,22 +44,8 @@ _LAST_SEEN_DB = {'fingerprint': None}
 
 
 def _active_db_path():
-    """The database this app is actually reading.
-
-    Not necessarily CONST.DB_PATH: Flask takes its URI from config.py, and the
-    test suite points it at a fixture. Fingerprinting CONST.DB_PATH while the app
-    served a different database meant the precomputed payloads looked valid for
-    data they were never built from -- which is how a test fixture got answered
-    with production rows.
-    """
-    try:
-        from flask import current_app
-        uri = current_app.config.get('SQLALCHEMY_DATABASE_URI') or ''
-    except Exception:
-        uri = ''
-    if uri.startswith('sqlite:///'):
-        return uri[len('sqlite:///'):]
-    return CONST.DB_PATH
+    """The database this app is actually reading (analytics/database.py)."""
+    return active_db_path()
 
 
 def _db_fingerprint():

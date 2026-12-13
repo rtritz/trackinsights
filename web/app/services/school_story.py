@@ -70,12 +70,6 @@ def _plural(n, word, many=None):
     return f'{n:g} {word if n == 1 else (many or word + "s")}'
 
 
-def _people(athletes, relays):
-    if athletes and relays:
-        return f'{_plural(athletes, "athlete")} and {_plural(relays, "relay")}'
-    return _plural(relays, 'relay') if relays else _plural(athletes, 'athlete')
-
-
 def _join(items, loose=False):
     """"a, b and c". loose=True puts a comma before "and" for two items whose
     parts already contain "and" ("the 800m and 1600m, and the 4×400 Relay")."""
@@ -120,7 +114,7 @@ class _Writer:
         name = escape(text)
         if row.get('athlete_id'):
             href = url_for('main.athlete_dashboard', athlete_id=row['athlete_id'])
-            name = Markup('<a class="%s no-underline transition hover:text-primary/70" href="%s">%s</a>') % (
+            name = Markup('<a class="ti-name %s" href="%s">%s</a>') % (
                 _HIGHLIGHT, href, text)
         grade = _GRADES.get((self.grades.get(row.get('athlete_id')) or '').upper())
         if first and grade:

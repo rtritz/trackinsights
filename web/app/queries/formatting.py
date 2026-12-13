@@ -19,6 +19,16 @@ def _ordinal(value: int) -> str:
     return f"{value}{suffix}"
 
 
+def _clock(seconds) -> str:
+    """Seconds as 10.85 or 1:52.34, rounded to the hundredth *before* the
+    minutes are split off, so 119.996 is 2:00.00 and never 1:60.00."""
+    hundredths = int(round(seconds * 100))
+    if hundredths >= 6000:
+        minutes, rest = divmod(hundredths, 6000)
+        return f"{minutes}:{rest // 100:02d}.{rest % 100:02d}"
+    return f"{hundredths / 100:.2f}"
+
+
 def _format_sectional_name(host, meet_num):
     if host and meet_num:
         return f"{host} (Meet {meet_num})"
@@ -37,24 +47,12 @@ def _format_place_label(value):
 
 
 def _format_sectional_result(value, event_type: str) -> str:
-    """Format a result value for display."""
+    """A mark for display; "" when there is none. The same format as
+    _format_result_display (one mark format across the site -- and the same
+    as TI.formatMark in static/js/ti-utils.js)."""
     if value is None:
         return ""
-    
-    if event_type == "Field":
-        # Convert inches to feet-inches format
-        feet = int(value // 12)
-        inches = value % 12
-        if inches == int(inches):
-            return f"{feet}'{int(inches)}\""
-        return f"{feet}'{inches:.2f}\""
-    else:
-        # Convert seconds to time format
-        if value >= 60:
-            minutes = int(value // 60)
-            seconds = value % 60
-            return f"{minutes}:{seconds:05.2f}"
-        return f"{value:.2f}"
+    return _format_result_display(value, event_type)
 
 
 def _format_result_display(raw_value, event_type):
@@ -70,13 +68,7 @@ def _format_result_display(raw_value, event_type):
             feet, inches = feet + 1, inches - 12
         text = f"{inches:.2f}".rstrip('0').rstrip('.')
         return f"{feet}'{text}\""
-    else:
-        seconds = raw_value
-        if seconds >= 60:
-            minutes = int(seconds // 60)
-            remaining = seconds % 60
-            return f"{minutes}:{remaining:05.2f}"
-        return f"{seconds:.2f}"
+    return _clock(raw_value)
 
 
 def _format_gap_display(raw_value, event_type):

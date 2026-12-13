@@ -93,79 +93,32 @@ import re
 import threading
 import zlib
 from collections import OrderedDict, defaultdict
-from types import FunctionType
 
 from sqlalchemy.orm import joinedload
 
 from common.const import CONST
 from common.conversion import Conversion
-from common.standards import get_state_standard, _STATE_STANDARD_VALUES
+from common import scoring
 from .. import db
 from ..models import Athlete, AthleteResult, Event, Meet, RelayResult, School
-from ..queries.formatting import _format_gap_display, _format_result_display
+from ..queries.formatting import _format_result_display
 from ..queries.school_dashboard import _covered_years, _event_groups
 from ..queries import scorecard
 from ..queries.meets import _compute_team_scores_for_meet
 from ..queries.shared import (
-    MIN_RECORDS_YEAR, REGIONAL_SECTIONAL_GROUPS, _PLACE_POINTS, _STATE_PLACE_POINTS, REGIONAL_TARGET_FIELD_SIZE, STATE_TARGET_FIELD_SIZE_BY_YEAR,
-    _is_valid_postseason_mark, _resolve_school_enrollment_for_year,
+    MIN_RECORDS_YEAR,
+    _resolve_school_enrollment_for_year,
     _school_logo_url, _select_preferred_result,
 )
 from common import cache_db
+from .school_page_memo import (  # noqa: F401  (also re-exported for callers)
+    _SEASON_MEMO, _data_version, _file_version, _memo, _production_database, _valid,
+)
+from . import school_cutoffs  # noqa: F401  (tests patch its standard lookup)
+from .school_cutoffs import _cutoffs, _result_gap, _rule_cut, _season_records  # noqa: F401
 
 
 _RANKINGS_MEMO = {}
-
-
-def _production_database():
-    database = db.engine.url.database
-    return bool(database) and database != ':memory:' and (
-        os.path.normcase(os.path.realpath(database)) == os.path.normcase(os.path.realpath(CONST.DB_PATH)))
-
-
-def _file_version(path):
-    try:
-        return os.path.getmtime(path)
-    except OSError:
-        return None
-
-
-_SEASON_MEMO = OrderedDict()
-_SEASON_MEMO_LOCK = threading.Lock()
-# Most entries per kind, least recently used dropped first. The heavy kinds are
-# per gender+season (4 = e.g. both teams for this season and last); dropping an
-# older season only costs its next first view a rebuild.
-_SEASON_MEMO_LIMITS = {'season_records': 4, '_individual_advancement': 4, '_relay_advancement': 4,
-                       'distribution': 200, 'team_scores': 300}
-
-
-def _data_version():
-    """Changes whenever Track.db or the rankings cache is rebuilt."""
-    return _file_version(CONST.DB_PATH), _file_version(cache_db.CACHE_DB_PATH)
-
-
-def _memo(name, key, build):
-    """Cache work that is the same for every school (statewide, per season).
-
-    Only for the production database, keyed by its version, so a rebuilt
-    database is never served stale and a test fixture never shares results.
-    Each kind is capped (_SEASON_MEMO_LIMITS). Callers treat values as read-only.
-    """
-    if not _production_database():
-        return build()
-    full = (name, key, _data_version())
-    with _SEASON_MEMO_LOCK:
-        if full in _SEASON_MEMO:
-            _SEASON_MEMO.move_to_end(full)
-            return _SEASON_MEMO[full]
-    value = build()  # outside the lock; two first visits may both build, harmlessly
-    with _SEASON_MEMO_LOCK:
-        _SEASON_MEMO[full] = value
-        limit = _SEASON_MEMO_LIMITS.get(name, 200)
-        same_kind = [k for k in _SEASON_MEMO if k[0] == name]
-        for old in same_kind[:max(0, len(same_kind) - limit)]:
-            del _SEASON_MEMO[old]
-    return value
 
 
 def _load_rankings(gender, year, event=''):
@@ -183,10 +136,6 @@ def _load_rankings(gender, year, event=''):
             _RANKINGS_MEMO.clear()
         _RANKINGS_MEMO[key] = cache_db.load_rankings(gender, str(year), event)
     return _RANKINGS_MEMO[key]
-
-
-def _valid(value, field):
-    return isinstance(value, (int, float)) and math.isfinite(value) and _is_valid_postseason_mark(value, 'Field' if field else 'Track')
 
 
 def _school_rows(school_id, gender):
@@ -276,6 +225,7 @@ def chart_events(events):
     return [dict(name=e['name'], unit=e['unit'], lower_is_better=e['lower_is_better'],
                  values=[round(m['value'], 2) for m in (e.get('distribution') or {}).get('marks') or []],
                  entries=[dict(value=x['value'], mark=x['mark'], name=x['name'], is_relay=x['is_relay'],
+                               athlete_id=x.get('athlete_id'),
                                year=x.get('year')) for x in e.get('entries') or []],
                  regional_cutoff=cut(e.get('regional_cutoff')), state_cutoff=cut(e.get('state_cutoff')))
             for e in events]
@@ -359,177 +309,6 @@ def _build_distribution(gender, years, event, field, all_time=False):
             row['rank'] = None  # annual ranks cannot be compared across years
     return {'marks': result, 'count': len(result), 'totals': totals, 'missing_years': missing,
             'skipped_rows': skipped, 'complete': not missing and not skipped}
-
-
-def _field_size(stage, year):
-    """Entrants per event at the next meet: 16 per regional; 27 at State
-    through 2025 and 30 from 2026 on."""
-    if stage == 'Sectional':
-        return REGIONAL_TARGET_FIELD_SIZE
-    return STATE_TARGET_FIELD_SIZE_BY_YEAR.get(year, 30 if year >= 2026 else 27)
-
-
-def _rule_cut(finals, size, standard, field):
-    """(value, place, path) of the advancement cut for one event's pool, or None.
-
-    The top 3 of each final advance automatically; the remaining spots go to
-    marks meeting the standard, and if those are too few, to the next-best
-    marks. So the cut is the standard when it alone fills (or overfills) the
-    spots, otherwise the mark in the last spot. None when the field could not
-    be filled -- then every finalist advanced and there is no cut.
-    """
-    better = (lambda a, b: a >= b) if field else (lambda a, b: a <= b)
-    automatic = sum(1 for r in finals if r['place'] <= 3)
-    others = sorted((r for r in finals if r['place'] > 3 and _valid(r['value'], r['field'])),
-                    key=lambda r: r['value'], reverse=field)
-    spots = size - automatic
-    meeting = sum(1 for r in others if standard is not None and better(r['value'], standard))
-    if standard is not None and spots <= meeting:
-        return standard, None, 'standard'
-    if spots <= 0 or len(others) < spots:
-        return None
-    last = others[spots - 1]
-    return last['value'], last['place'], 'fill'
-
-
-def _season_records(gender, year):
-    """Statewide meets and placed final marks for one season (same for every school)."""
-    def build():
-        regional_meets = [tuple(r) for r in db.session.query(Meet.meet_id, Meet.meet_num).filter(
-            Meet.year == year, Meet.gender == gender, Meet.meet_type == 'Regional').all()]
-        sectional_meets = [tuple(r) for r in db.session.query(Meet.meet_id, Meet.meet_num).filter(
-            Meet.year == year, Meet.gender == gender, Meet.meet_type == 'Sectional').all()]
-        individual = (db.session.query(AthleteResult.athlete_id, AthleteResult.event, AthleteResult.meet_id,
-                        AthleteResult.place, AthleteResult.result2, AthleteResult.result_type,
-                        Meet.meet_type, Event.event_type)
-            .join(Meet, Meet.meet_id == AthleteResult.meet_id)
-            .join(Athlete, Athlete.athlete_id == AthleteResult.athlete_id)
-            .join(Event, Event.event == AthleteResult.event)
-            .filter(Meet.year == year, Meet.gender == gender, Athlete.gender == gender,
-                    Meet.meet_type.in_(CONST.MEET_TYPE.ALL)).all())
-        relay = (db.session.query(RelayResult.school_id, RelayResult.event, RelayResult.meet_id,
-                  RelayResult.place, RelayResult.result2, Meet.meet_type)
-            .join(Meet, Meet.meet_id == RelayResult.meet_id)
-            .filter(Meet.year == year, Meet.gender == gender, Meet.meet_type.in_(CONST.MEET_TYPE.ALL)).all())
-        records = [dict(key=('athlete', r[0], r[1]), event=r[1], meet_id=r[2], place=r[3],
-                        value=r[4], final=r[5] == 'Final', stage=r[6], field=r[7] == 'Field')
-                   for r in individual]
-        records += [dict(key=('relay', r[0], r[1]), event=r[1], meet_id=r[2], place=r[3],
-                         value=r[4], final=True, stage=r[5], field=False) for r in relay]
-        # Placed final marks by meet: what a cut's pool is built from.
-        finals_by_meet = defaultdict(list)
-        for row in records:
-            if row['final'] and row['place'] and row['place'] > 0:
-                finals_by_meet[row['meet_id']].append(row)
-        return regional_meets, sectional_meets, records, dict(finals_by_meet)
-    return _memo('season_records', (gender, year), build)
-
-
-def _cutoffs(gender, year, school_rows):
-    """Advancement cuts for the meets this school competed in.
-
-    IHSAA rules (2023 on), the same at both steps: the top 3 in each final
-    advance, plus anyone meeting that year's 3 Participant Standard; if too few
-    meet it, the next-best marks fill the field (16 per regional, drawn from its
-    four feeder sectionals; 27 at State through 2025 and 30 from 2026, drawn
-    from all eight regionals).
-
-    The cut is computed from every final mark in the pool by that rule (see
-    _rule_cut), not from who actually showed up at the next meet: scratches
-    and alternates would otherwise move it (e.g. a 13.36 alternate in a pool
-    whose rule cut was 12.85).
-    """
-    sectionals = {r['meet_id'] for r in school_rows if r['meet_type'] == 'Sectional'}
-    regional_ids = {r['meet_id'] for r in school_rows if r['meet_type'] == 'Regional'}
-    sectional_numbers = {r['meet_id']: r['meet_num'] for r in school_rows if r['meet_type'] == 'Sectional'}
-    sectional_nums = {r['meet_num'] for r in school_rows if r['meet_type'] == 'Sectional' and r['meet_num'] is not None}
-    regional_nums = {number for number, feeders in REGIONAL_SECTIONAL_GROUPS.items()
-                     if sectional_nums.intersection(feeders)}
-    regional_meets, sectional_meets, _records, finals_by_meet = _season_records(gender, year)
-    if len(regional_nums) == 1:
-        regional_ids.update(m_id for m_id, num in regional_meets if num in regional_nums)
-    # Each of our sectionals shares its pool (and so its cut) with every
-    # sectional feeding the same regional.
-    sectional_pools = {}
-    sectional_regional = {}
-    for meet_id, number in sectional_numbers.items():
-        mapped = [regional for regional, feeders in REGIONAL_SECTIONAL_GROUPS.items() if number in feeders]
-        if len(mapped) == 1:
-            sectional_regional[meet_id] = mapped[0]
-            feeders = REGIONAL_SECTIONAL_GROUPS[mapped[0]]
-            sectional_pools[meet_id] = {m_id for m_id, num in sectional_meets if num in feeders} | {meet_id}
-        else:
-            # Without a known feeder group the pool is our sectional alone.
-            sectional_pools[meet_id] = {meet_id}
-    all_regionals = {m_id for m_id, _ in regional_meets} | regional_ids
-    output = defaultdict(dict)
-    for stage, meet_ids in (('Sectional', sectionals), ('Regional', regional_ids)):
-        for meet_id in sorted(meet_ids):
-            pool = sectional_pools[meet_id] if stage == 'Sectional' else all_regionals
-            finals = defaultdict(list)
-            for pool_meet in pool:
-                for row in finals_by_meet.get(pool_meet, ()):
-                    finals[row['event']].append(row)
-            size = _field_size(stage, year)
-            for group, names in _event_groups(gender):
-                for event in names:
-                    field = group in ('Jumps', 'Throws')
-                    # get_state_standard falls back to another year's table; only use a listed year.
-                    standard = get_state_standard(gender, event, year) if year in _STATE_STANDARD_VALUES else None
-                    cut = _rule_cut(finals.get(event, []), size, standard, field)
-                    if cut is not None:
-                        value, place, path = cut
-                        output[event].setdefault(stage, []).append(dict(value=value, place=place,
-                            mark=_format_result_display(value, 'Field' if field else 'Track'),
-                            meet_id=meet_id, path=path,
-                            # The Regional a Sectional cut sends athletes to, so the
-                            # chart can say "Regional 5 cut" (None if unmapped).
-                            regional=sectional_regional.get(meet_id) if stage == 'Sectional' else None))
-    return output
-
-
-def _result_gap(row, source, cuts):
-    """How far the athlete's last mark was from qualifying for the next round:
-    a Sectional mark against its Regional cut (shown in the Regional column),
-    a Regional mark against its State cut (shown in the State column). Only
-    qualifying is measured, so a mark at State gets no gap."""
-    for key in ('cutoff_display', 'cutoff_path', 'cutoff_value', 'gap_display', 'gap_value', 'gap_stage'):
-        row[key] = None
-    row['qualified_did_not_compete'] = row['tied_cutoff'] = False
-    stages = row.get('stages') or {}
-    if not stages or row.get('entry_type') == 'none':
-        return
-    stage = max(stages, key=CONST.MEET_TYPE.ALL.index)
-    row['final_stage'] = stage
-    cell = stages[stage]
-    matching = [r for r in source if r['event'] == row['event']
-                and r['athlete_id'] == row.get('athlete_id') and r['meet_type'] == stage]
-    # Multiple meets in one stage cannot be reliably associated with a cell,
-    # which carries no meet id. Do not select an arbitrary cutoff.
-    if len(matching) != 1:
-        return
-    raw = matching[0]
-    field = raw['event_type'] == 'Field'
-    value = cell.get('result_value')
-    if not cell.get('has_mark') or not _valid(value, field):
-        return
-    if stage == 'State':
-        return  # nothing further to qualify for
-    candidates = [cut for cut in cuts.get(row['event'], {}).get(stage, [])
-                  if cut['meet_id'] == raw['meet_id'] and _valid(cut['value'], field)]
-    if len(candidates) != 1:
-        return
-    cut = candidates[0]
-    # A mark at or better than the cut has no "short by" (it may not have
-    # counted, e.g. a prelim); report the cut but no gap.
-    if (value >= cut['value']) if field else (value <= cut['value']):
-        row.update(cutoff_display=cut['mark'], cutoff_path=cut['path'], cutoff_value=cut['value'])
-        return
-    gap = abs(value - cut['value'])
-    gap_stage = {'Sectional': 'Regional', 'Regional': 'State'}.get(stage)
-    row.update(cutoff_display=cut['mark'], cutoff_path=cut['path'], cutoff_value=cut['value'],
-               gap_value=gap, gap_display=_format_gap_display(gap, 'Field' if field else 'Track'),
-               gap_stage=gap_stage)
 
 
 def _unit(row):
@@ -683,9 +462,8 @@ def _entry_points(rows):
     for r in rows:
         if r['result_type'] != 'Final' or not r['place'] or r['place'] <= 0:
             continue
-        table = _STATE_PLACE_POINTS if r['meet_type'] == 'State' else _PLACE_POINTS
         n = tied.get((r['meet_id'], r['event'], r['place']), 1) or 1
-        value = sum(table.get(p, 0) for p in range(r['place'], r['place'] + n)) / n
+        value = scoring.tied_points(scoring.points_table(r['meet_type']), r['place'], n)
         if value:
             points[id(r)] = value
     return points
@@ -785,27 +563,27 @@ def _season_summary(school_id, year, rows, ranking, with_teams=True):
 
 
 def _scorecard_without_live_rankings(school_id, gender, year):
-    """Run the shared scorecard with isolated globals; do not mutate shared modules.
+    """The shared scorecard, without its statewide mark ranks (this page brings
+    its own) and reading straight from the database rather than through the
+    queries' lru caches, which are keyed only on arguments and so could hand a
+    test database another database's rows. Statewide advancement is the same
+    for every school in a season, so it is memoized here by database version
+    (_memo). The scorecard still supplies the stage cells."""
+    def uncached(func):
+        return getattr(func, '__wrapped__', func)
 
-    Its API has no cache-only switch. A private function namespace avoids the
-    statewide rank builders and cross-database lru caches, including under concurrent
-    requests. The underlying scorecard still supplies the stage cells.
-    """
-    namespace = dict(scorecard.get_athlete_scorecard.__globals__)
-    for name in ('_event_mark_ranks', '_relay_mark_ranks'):
-        namespace[name] = lambda *_args: {}
-    for name in ('_grades_for_season', '_individual_advancement', '_relay_advancement',
-                 '_resolve_postseason_individual_rows', '_resolve_postseason_relay_rows'):
-        func = namespace[name]
-        namespace[name] = getattr(func, '__wrapped__', func)
-    # Statewide advancement is the same for every school in a season. With the
-    # production database it is cached by database version (_memo); with any
-    # other database it is computed fresh, as above.
-    for name in ('_individual_advancement', '_relay_advancement'):
-        raw = namespace[name]
-        namespace[name] = (lambda raw, name: lambda gender, year: _memo(name, (gender, year), lambda: raw(gender, year)))(raw, name)
-    func = scorecard.get_athlete_scorecard
-    return FunctionType(func.__code__, namespace, func.__name__, func.__defaults__, func.__closure__)(school_id, gender, str(year))
+    def memoized(name, func):
+        raw = uncached(func)
+        return lambda gender, year: _memo(name, (gender, year), lambda: raw(gender, year))
+
+    sources = {
+        'grades': uncached(scorecard._grades_for_season),
+        'individual_advancement': memoized('_individual_advancement', scorecard._individual_advancement),
+        'relay_advancement': memoized('_relay_advancement', scorecard._relay_advancement),
+        'individual_rows': uncached(scorecard._resolve_postseason_individual_rows),
+        'relay_rows': uncached(scorecard._resolve_postseason_relay_rows),
+    }
+    return scorecard.get_athlete_scorecard(school_id, gender, str(year), with_ranks=False, sources=sources)
 
 
 def _outlook(rows, grades, latest):
@@ -878,7 +656,10 @@ def _size_group_rank(ranking, school_id):
     if not sizes or mine is None or not isinstance(mine.get('enrollment'), (int, float)) or mine.get('rank') is None:
         return None
     mid = len(sizes) // 2
-    split = round(sizes[mid] if len(sizes) % 2 else (sizes[mid - 1] + sizes[mid]) / 2)
+    # Halves round up, like JavaScript's Math.round in the popup. Python's
+    # round() sends a half to the even number (100.5 -> 100), which would put a
+    # school sitting on the split in different groups on the page and popup.
+    split = math.floor((sizes[mid] if len(sizes) % 2 else (sizes[mid - 1] + sizes[mid]) / 2) + 0.5)
     group = 'large' if mine['enrollment'] >= split else 'small'
     peers = [r for r in rows if isinstance(r.get('enrollment'), (int, float)) and r['enrollment'] > 0
              and (r['enrollment'] >= split) == (group == 'large') and r.get('rank') is not None]

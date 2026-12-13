@@ -13,13 +13,15 @@ year/gender instead of one list per regional.
 import sqlite3
 from collections import defaultdict
 
+from common import scoring
 from common.const import CONST
 
+from .database import active_db_path
 
-STATE_POINTS = {1: 10, 2: 8, 3: 7, 4: 6, 5: 5, 6: 4, 7: 3, 8: 2, 9: 1}
+
+STATE_POINTS = scoring.STATE_PLACE_POINTS
 NUM_REGIONALS = 8
 
-DB_PATH = CONST.DB_PATH
 
 
 def _is_track_like_event(event_name):
@@ -36,33 +38,11 @@ def _score_event(rows, ascending):
     regional_predictions.py and calculate_team_scores.py).
     """
     cleaned = [
-        (sid, name or "", r)
-        for sid, name, r in rows
+        (sid, r)
+        for sid, _name, r in rows
         if r is not None and r not in (0, 9999)
     ]
-    if not cleaned:
-        return {}
-    cleaned.sort(key=lambda x: (x[2] if ascending else -x[2]))
-
-    scores = defaultdict(float)
-    i = 0
-    n = len(cleaned)
-    while i < n:
-        place = i + 1
-        mark = cleaned[i][2]
-        tie_group = [cleaned[i]]
-        j = i + 1
-        while j < n and cleaned[j][2] == mark:
-            tie_group.append(cleaned[j])
-            j += 1
-        tie_size = len(tie_group)
-        scoring_slots = [p for p in range(place, place + tie_size) if p in STATE_POINTS]
-        pts_value = (sum(STATE_POINTS[p] for p in scoring_slots) / tie_size) if scoring_slots else 0
-        if pts_value:
-            for sid, _name, _value in tie_group:
-                scores[sid] += pts_value
-        i = j
-    return scores
+    return scoring.points_by_mark(STATE_POINTS, cleaned, ascending)
 
 
 def _fetch_individual_rows(conn, year, gender):
@@ -171,7 +151,8 @@ def get_state_predictions(year, gender, top_n=None, db_path=None):
         }
     ``ready`` is True only when all 8 regionals have at least one result in the DB.
     """
-    conn = sqlite3.connect(db_path or DB_PATH)
+    # The app's database (a test fixture under test), not always CONST.DB_PATH.
+    conn = sqlite3.connect(db_path or active_db_path())
     try:
         present = _present_regionals(conn, year, gender)
         expected = set(range(1, NUM_REGIONALS + 1))

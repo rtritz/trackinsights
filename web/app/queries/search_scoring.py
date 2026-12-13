@@ -29,151 +29,64 @@ def _is_close_word(query_word: str, text_word: str) -> bool:
     return any(longer[:i] + longer[i + 1:] == shorter for i in range(len(longer)))
 
 
-def _fuzzy_like_patterns(word: str) -> list[str]:
-    """Generate SQL LIKE patterns for words with one small typo."""
-    if not word.isalnum() or not 4 <= len(word) <= 12:
-        return []
+def _word_match(query_word, words):
+    """(quality, position) of a query word's best match among words:
+    3 exact, 2 the word starts with it, 1 one typo away; (0, None) if none."""
+    best = (0, None)
+    for position, word in enumerate(words):
+        if word == query_word:
+            return 3, position
+        if word.startswith(query_word):
+            quality = 2
+        elif _is_close_word(query_word, word):
+            quality = 1
+        else:
+            continue
+        if quality > best[0]:
+            best = (quality, position)
+    return best
 
-    patterns = set()
-    for i in range(len(word)):
-        # One substituted or omitted character in the query.
-        patterns.add(word[:i] + "_" + word[i + 1:])
-        patterns.add(word[:i] + word[i + 1:])
-        # One extra character in the matching name.
-        patterns.add(word[:i] + "_" + word[i:])
-        if i + 1 < len(word):
-            # Common transposition typo, e.g. "girsl" for "girls".
-            patterns.add(word[:i] + word[i + 1] + word[i] + word[i + 2:])
-    patterns.add(word + "_")
-    return sorted(patterns)
 
+def match_score(query_words, name_words, school_words=()):
+    """How strongly a result matches the query, or None if it doesn't.
 
-def _calculate_score(text: str, query_words: list) -> float:
+    Every query word must match a word of the result's name or -- for an
+    athlete -- of their school. The score, higher is better:
+
+      - each word: 3 exact, 2 prefix, 1 one typo, averaged over the query; a
+        word matched only in the school counts 30% (so "park tudor" ranks the
+        school Park Tudor above its athletes);
+      - when every word is in the name: +3 if the query IS the name, + the
+        share of the name the query covers (so "Park Tudor" beats a longer
+        name containing it), +0.5 if the words are in the name's order, +0.3
+        if the first query word starts the name.
     """
-    Calculate score for a text based on query words.
-    Algorithm:
-    - +2 for each exact word match (bonus for exact match)
-    - +1 for word that starts with query word (prefix match)
-    - +0.5 bonus for matches at the beginning of text (position bonus)
-    - -999 for each query word that doesn't match
-    - Final score divided by length of text
-    """
-
-    text_lower = text.lower()
-    text_words = text_lower.split()
-    
-    if not text_words:
-        return -999
-    
-    score = 0
+    if not name_words or not query_words:
+        return None
+    total = 0.0
+    positions = []
     for query_word in query_words:
-        matched = False
-        # Check for exact match or prefix match
-        for idx, text_word in enumerate(text_words):
-            if text_word == query_word:
-                score += 2  # Exact match gets bonus
-                # Position bonus: first word gets extra boost
-                if idx == 0:
-                    score += 0.5
-                matched = True
-                break
-            elif text_word.startswith(query_word):
-                score += 1  # Prefix match gets standard score
-                # Position bonus: first word gets extra boost
-                if idx == 0:
-                    score += 0.5
-                matched = True
-                break
-            elif _is_close_word(query_word, text_word):
-                score += 0.35
-                matched = True
-                break
-        
-        if not matched:
-            score -= 999
-    
-    # Divide by length of text (use length of words to normalize)
-    text_length = len(text_words)
-    return score / text_length
-
-
-def _calculate_combined_score(name: str, school: str, query_words: list) -> float:
-    """
-    Calculate score for an athlete by checking if query words match across name and school.
-    Allows queries like "owen park" to match "Owen Zhang" from "Park Tudor".
-    
-    Algorithm:
-    - Check each query word against both name and school
-    - +3 for exact match in name (with position bonus)
-    - +2 for exact match in name
-    - +1 for exact match in school
-    - Prefix matches worth less
-    - -999 if query word matches neither
-    - Heavily favor all-name matches over name+school matches
-    """
-    name_lower = name.lower()
-    school_lower = school.lower()
-    name_words = name_lower.split()
-    school_words = school_lower.split()
-    
-    if not name_words and not school_words:
-        return -999
-    
-    score = 0
-    name_matches = 0
-    school_matches = 0
-    
-    for query_word in query_words:
-        matched_in_name = False
-        matched_in_school = False
-        
-        # Check name first (higher priority)
-        for idx, name_word in enumerate(name_words):
-            if name_word == query_word:
-                score += 3 if idx == 0 else 2  # Bonus for first position
-                matched_in_name = True
-                name_matches += 1
-                break
-            elif name_word.startswith(query_word):
-                score += 1.5 if idx == 0 else 1
-                matched_in_name = True
-                name_matches += 1
-                break
-            elif _is_close_word(query_word, name_word):
-                score += 0.9 if idx == 0 else 0.65
-                matched_in_name = True
-                name_matches += 1
-                break
-        
-        # If not matched in name, check school
-        if not matched_in_name:
-            for school_word in school_words:
-                if school_word == query_word:
-                    score += 1  # School matches worth less
-                    matched_in_school = True
-                    school_matches += 1
-                    break
-                elif school_word.startswith(query_word):
-                    score += 0.5
-                    matched_in_school = True
-                    school_matches += 1
-                    break
-                elif _is_close_word(query_word, school_word):
-                    score += 0.3
-                    matched_in_school = True
-                    school_matches += 1
-                    break
-        
-        if not matched_in_name and not matched_in_school:
-            score -= 999
-    
-    # Bonus: if ALL query words matched in name, add big bonus
-    if name_matches == len(query_words):
-        score += 5  # Big bonus for complete name match
-    
-    # Normalize by number of query words (not total text length)
-    # This keeps scores comparable regardless of school name length
-    return score / len(query_words)
+        quality, position = _word_match(query_word, name_words)
+        school_quality, _ = _word_match(query_word, school_words)
+        # A stronger match on the school wins over a weaker one on the name:
+        # "park" exactly in "Park Tudor" beats "park" as a typo of "Mark".
+        if quality and quality >= school_quality:
+            total += quality
+            positions.append(position)
+            continue
+        if not school_quality:
+            return None
+        total += 0.3 * school_quality
+    score = total / len(query_words)
+    if len(positions) == len(query_words):
+        if query_words == list(name_words):
+            score += 3
+        score += len(set(positions)) / len(name_words)
+        if positions == sorted(positions):
+            score += 0.5
+        if positions[0] == 0:
+            score += 0.3
+    return round(score, 4)
 
 
 def _normalize_name_text(value: str) -> str:

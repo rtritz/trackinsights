@@ -34,8 +34,6 @@
         return true;
     }
 
-    window.TrackInsightsShare = {loadSnapSdk, initSnapButtons};
-
     document.addEventListener('DOMContentLoaded', () => {
         const page = document.querySelector('.card-share-page');
         if (!page) return;

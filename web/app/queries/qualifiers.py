@@ -13,14 +13,14 @@ from .. import db
 from ..models import Athlete, AthleteResult, Meet, RelayResult, School
 
 from common.const import CONST
+from common import advancement
 from common.regional_hosts import get_configured_regional_hosts
-from common.standards import get_state_standard_display, meets_state_standard
+from common.standards import get_state_standard, get_state_standard_display, meets_state_standard
 
 from .shared import (
     REGIONAL_SECTIONAL_GROUPS,
     REGIONAL_TARGET_FIELD_SIZE,
     _AUTO_DEPTH,
-    _CALLBACK_SLOTS,
     _STAGE_ORDER,
     _callback_group,
     _display_sectional_host,
@@ -263,9 +263,24 @@ def _compute_event_qualifiers(
     feeder_meet_nums: tuple,
     source_meet_type: str = "Sectional",
     target_field_size: int = REGIONAL_TARGET_FIELD_SIZE,
+    pool_feeders: Optional[int] = None,
 ):
     event_type = _get_event_types_map().get(event_name, "Track")
     lower_is_better = event_type != "Field"
+    # Spots beyond the automatic qualifiers, from the one rule
+    # (common/advancement.py): the field size is the total, so a tie at 3rd
+    # takes a fill spot (13 automatic -> 3 fill into a regional). A pending
+    # regional counts each not-yet-loaded sectional as its 3 automatic spots.
+    def _open_spots(rows):
+        return advancement.open_spots(
+            source_meet_type, year, pool_feeders if pool_feeders is not None else len(feeder_meet_nums),
+            extra_autos=advancement.tied_auto_extra((row.meet_num, row.place) for row in rows))
+
+    def _valid_mark(value):
+        # NT/DNF/DQ are stored as 9999 seconds / 0 inches; never a fill mark.
+        if value is None:
+            return False
+        return value > 0 if not lower_is_better else value < 9999
 
     if "Relay" in event_name:
         rows = (
@@ -301,9 +316,10 @@ def _compute_event_qualifiers(
         for meet_num in missing_event_meet_nums:
             host_map.setdefault(meet_num, None)
 
-        top3 = [row for row in rows if row.place is not None and row.place <= 3]
+        top3 = [row for row in rows if advancement.is_auto_place(row.place)]
         missing_top3 = _missing_auto_slots_by_meet(rows)
-        others = [row for row in rows if row.place is not None and row.place > 3]
+        # Hand times (no FAT) cannot take a standard or fill spot.
+        others = [row for row in rows if row.place is not None and row.place > 3 and advancement.is_fat(row.result) and _valid_mark(row.result2)]
         others_sorted = sorted(others, key=lambda row: row.result2, reverse=not lower_is_better)
 
         standard_qualifiers = [
@@ -314,8 +330,7 @@ def _compute_event_qualifiers(
         selected_school_ids.update(row.school_id for row in standard_qualifiers)
 
         remaining = [row for row in others_sorted if row.school_id not in selected_school_ids]
-        auto_slots = len(top3) + len(missing_top3) + 3 * len(missing_event_meet_nums)
-        needed_for_field_size = max(0, target_field_size - (auto_slots + len(standard_qualifiers)))
+        needed_for_field_size = max(0, _open_spots(rows) - len(standard_qualifiers))
         fill_qualifiers = _extend_to_cutoff_with_ties(remaining, needed_for_field_size)
 
         formatted = []
@@ -463,9 +478,10 @@ def _compute_event_qualifiers(
     for meet_num in missing_event_meet_nums:
         host_map.setdefault(meet_num, None)
 
-    top3 = [row for row in rows if row.place is not None and row.place <= 3]
+    top3 = [row for row in rows if advancement.is_auto_place(row.place)]
     missing_top3 = _missing_auto_slots_by_meet(rows)
-    others = [row for row in rows if row.place is not None and row.place > 3]
+    # Hand times (no FAT) cannot take a standard or fill spot.
+    others = [row for row in rows if row.place is not None and row.place > 3 and advancement.is_fat(row.result) and _valid_mark(row.result2)]
     others_sorted = sorted(others, key=lambda row: row.result2, reverse=not lower_is_better)
 
     standard_qualifiers = [
@@ -476,10 +492,7 @@ def _compute_event_qualifiers(
     selected_athlete_ids.update(row.athlete_id for row in standard_qualifiers)
 
     remaining = [row for row in others_sorted if row.athlete_id not in selected_athlete_ids]
-    # Count placeholders as auto-qualifiers for callback math
-    num_missing_event_placeholders = 3 * len(missing_event_meet_nums)
-    auto_slots = len(top3) + len(missing_top3) + num_missing_event_placeholders
-    needed_for_field_size = max(0, target_field_size - (auto_slots + len(standard_qualifiers)))
+    needed_for_field_size = max(0, _open_spots(rows) - len(standard_qualifiers))
     fill_qualifiers = _extend_to_cutoff_with_ties(remaining, needed_for_field_size)
 
     formatted = []
@@ -632,7 +645,8 @@ def get_regional_qualifiers(gender: str, regional_num: int, year: Optional[int] 
             loaded_feeders = tuple(set(feeder_meet_nums).intersection(set(regional_status["loaded_sectionals"])))
             if not loaded_feeders:
                 continue
-            qualifiers = _compute_event_qualifiers(event_name, clean_gender, year, loaded_feeders)
+            qualifiers = _compute_event_qualifiers(event_name, clean_gender, year, loaded_feeders,
+                                                   pool_feeders=len(feeder_meet_nums))
             response["events"].append(
                 {
                     "event": event_name,
@@ -706,14 +720,16 @@ def get_state_qualifiers(gender: str, year: Optional[int] = None):
 
     return response
 
-def _advancement_from_rows(rows, next_stage_pairs, pair_of, lower_is_better_of):
+def _advancement_from_rows(rows, next_stage_pairs, pair_of, lower_is_better_of, gender, year):
     """Where each entry's season ended, and the mark it needed to go further.
 
     The bar is the easier of two real, observed marks:
 
     * the **auto** path -- the third-place mark at their own meet, since beating it
       would have earned an automatic spot; and
-    * the **callback** path -- the last mark to take a callback slot in their pool.
+    * the **callback** path -- the IHSAA line for the spots beyond the top 3 in
+      their pool (common/advancement.py): the standard when it alone fills those
+      spots, otherwise the mark in the last spot.
 
     The callback line is counted from the top (the Nth best non-auto mark), not up
     from the poorest athlete who turned up. Selection happens on marks before anyone
@@ -761,23 +777,31 @@ def _advancement_from_rows(rows, next_stage_pairs, pair_of, lower_is_better_of):
             if current is None or _is_better(current, row["result_value"], lower_is_better):
                 auto_lines[key] = row["result_value"]
 
-        # Callback line: the Nth best mark among those outside the automatic places.
-        slots = _CALLBACK_SLOTS.get(stage)
+        # Callback line: the official rule for the spots beyond the top 3
+        # (the standard, then a fill to the field size). Hand times cannot
+        # take one of those spots.
         pools: Dict[Tuple[Any, str], List[Dict[str, Any]]] = {}
+        autos: Dict[Tuple[Any, str], List[Tuple[Any, int]]] = {}
         for row in finals:
             if row["place"] <= _AUTO_DEPTH:
+                autos.setdefault(_callback_group(stage, row.get("meet_num"), row["event"]), []).append(
+                    (row["meet_id"], row["place"]))
+        for row in finals:
+            if row["place"] <= _AUTO_DEPTH or not advancement.is_fat(row.get("result")):
                 continue
             group = _callback_group(stage, row.get("meet_num"), row["event"])
             pools.setdefault(group, []).append(row)
         for group, pool in pools.items():
             lower_is_better = lower_is_better_of(pool[0])
-            pool.sort(key=lambda item: item["result_value"], reverse=not lower_is_better)
-            if not slots:
-                continue
-            # Fewer contenders than slots means everyone outside the automatic
-            # places got in, so the poorest of them is the line.
-            index = min(slots, len(pool)) - 1
-            callback_lines[(stage, group)] = pool[index]["result_value"]
+            values = [item["result_value"] for item in pool]
+            spots = advancement.open_spots(stage, year, extra_autos=advancement.tied_auto_extra(autos.get(group, ())))
+            cut = advancement.rule_cut(values, spots, get_state_standard(gender, group[1], year), lower_is_better)
+            if cut is None:
+                # Fewer contenders than spots means everyone outside the automatic
+                # places got in, so the poorest of them is the line.
+                callback_lines[(stage, group)] = max(values) if lower_is_better else min(values)
+            else:
+                callback_lines[(stage, group)] = cut[0]
 
     # ---- furthest stage reached per entry -----------------------------------
     furthest: Dict[Any, Dict[str, Any]] = {}

@@ -8,10 +8,15 @@ version = "0.1.0"
 description = "Shared library for the Track Insights web app and standalone data-processing programs."
 requires-python = ">=3.10"
 
+# The base install is what the Vercel deploy gets ([tool.vercel] below), so it
+# carries what the site needs to start. Local work installs the extras too:
+#     pip install -e ".[web,standalone,dev]"
 dependencies = [
     "pandas",
     "Flask",
     "Flask-SQLAlchemy",
+    "Pillow",      # paints the athlete card PNGs on request (also on Vercel,
+    "numpy",       # which installs only these base dependencies)
 ]
 
 [project.optional-dependencies]
@@ -34,10 +39,6 @@ standalone = [
     "svglib",
     "reportlab",
     "rlPyCairo",
-]
-cards = [
-    "Pillow",      # kept so an older `pip install -e ".[cards]"` still works; web covers it
-    "numpy",
 ]
 dev = [
     "pytest",

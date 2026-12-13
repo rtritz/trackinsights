@@ -4,7 +4,10 @@ BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 DATABASE_PATH = os.path.join(BASE_DIR, 'data', 'Track.db')
 
 class Config:
-    SECRET_KEY = os.environ.get('SECRET_KEY', 'change-me')
+    # Signs Flask sessions. The site keeps no session data today, but a key
+    # everyone can read in the repo must never sign anything: without the
+    # environment variable, each process makes its own random key.
+    SECRET_KEY = os.environ.get('SECRET_KEY') or os.urandom(32).hex()
     SQLALCHEMY_DATABASE_URI = f"sqlite:///{DATABASE_PATH}"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     # Off unless asked for. Flask's debugger executes arbitrary code typed into

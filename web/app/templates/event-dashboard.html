@@ -1,259 +1,19 @@
 {% extends 'base.html' %}
+{% from 'components/_ui.html' import page_header %}
 
 {% block title %}{{ page_title }} - Track Insights{% endblock %}
+{% block canonical %}{{ canonical_url }}{% endblock %}
 {% block meta_description %}Explore Indiana high school {{ event_name }} postseason marks with filters, percentiles, advancement benchmarks, and season trends.{% endblock %}
 
 {% block content %}
-<style>
-  .event-dashboard-page {
-    padding-top: 24px;
-    font-size: 1.05rem;
-    line-height: 1.6;
-  }
+<link rel="stylesheet" href="{{ url_for('static', filename='css/event-dashboard.css') }}?v={{ asset_version('css/event-dashboard.css') }}">
 
-  .event-dashboard-page .text-xs {
-    font-size: 0.8rem !important;
-  }
-
-  .event-dashboard-page .text-sm {
-    font-size: 0.92rem !important;
-  }
-
-  .event-dashboard-page .text-lg {
-    font-size: 1.12rem !important;
-  }
-
-  .event-dashboard-page .text-xl {
-    font-size: 1.35rem !important;
-  }
-
-  .event-dashboard-page .text-2xl {
-    font-size: 1.7rem !important;
-  }
-
-  .event-dashboard-page .section-heading {
-    font-size: 1.75rem;
-    line-height: 1.05;
-  }
-
-  .event-dashboard-page .percentile-times {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0;
-  }
-
-  .event-dashboard-page .percentile-times[hidden] { display: none; }
-
-  .event-dashboard-page .percentile-times > :nth-child(1) {
-    grid-column: 1 / span 2;
-    grid-row: 1;
-  }
-
-  .event-dashboard-page .percentile-times > :nth-child(2) {
-    grid-column: 2 / span 2;
-    grid-row: 1;
-  }
-
-  .event-dashboard-page .percentile-times > :nth-child(3) {
-    grid-column: 3 / span 2;
-    grid-row: 1;
-  }
-
-  .event-dashboard-page .percentile-times > div { text-align: center; }
-
-  .distribution-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: .75rem;
-  }
-
-  .event-inline-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-left: auto; }
-  .event-inline-controls select { width: 10rem; font-weight: 400; }
-
-  @media (max-width: 39.999rem) {
-    .event-inline-controls {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      width: 100%;
-      margin-left: 0;
-    }
-
-    .event-inline-controls select {
-      width: 100%;
-      min-width: 0;
-      padding-left: .65rem;
-      padding-right: 1.6rem;
-      font-size: .875rem;
-    }
-  }
-
-  .event-dashboard-page .percentile-times .percentile-label {
-    font-size: 0.85rem;
-    white-space: nowrap;
-  }
-
-  .event-dashboard-page .percentile-times .percentile-value {
-    font-size: 1.7rem;
-    line-height: 1;
-  }
-
-  @media (max-width: 39.999rem) {
-    .event-dashboard-page .percentile-times { gap: 0; }
-    .event-dashboard-page .percentile-times .percentile-value span { display: none; }
-    .event-dashboard-page .percentile-times { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .event-dashboard-page .percentile-times > :nth-child(n) { grid-column: auto; grid-row: 1; min-width: 0; }
-    .event-dashboard-page .percentile-times .percentile-label { font-size: clamp(.6rem, 2.9vw, .8rem); }
-  }
-
-  .event-dashboard-page .cutoff-tile .cutoff-label {
-    font-size: 1.6rem;
-  }
-
-  .event-dashboard-page .cutoff-tile .cutoff-range {
-    font-size: 2.2rem;
-    line-height: 1;
-    white-space: nowrap;
-  }
-
-  .event-dashboard-page .leaderboard-section {
-    font-size: 1.1875rem;
-  }
-
-  .dashboard-analytics-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
-  }
-
-  .dashboard-trend-card {
-    grid-column: 1 / -1;
-  }
-
-  .event-trend-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; min-width: 0; }
-  .event-trend-option { display: inline-flex; flex: 0 0 auto; align-items: center; gap: .5rem; min-height: 2.25rem; padding: .3rem .75rem; border: 1px solid var(--trend-color); border-radius: 999px; background: color-mix(in srgb, var(--trend-color) 8%, white); color: var(--trend-color); font-size: .9rem; font-weight: 700; line-height: 1.2; white-space: nowrap; cursor: pointer; }
-  .event-trend-option input { appearance: auto; flex: 0 0 1rem; width: 1rem; height: 1rem; margin: 0; accent-color: var(--trend-color); }
-  .event-trend-option:focus-within { outline: 2px solid var(--trend-color); outline-offset: 2px; }
-
-  @media (max-width: 39.999rem) {
-    .event-trend-controls {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: .25rem;
-    }
-
-    .event-trend-option {
-      width: 100%;
-      min-width: 0;
-      justify-content: center;
-      gap: .2rem;
-      padding: .25rem;
-      font-size: .7rem;
-    }
-
-    .event-trend-option input { flex-basis: .75rem; width: .75rem; height: .75rem; }
-  }
-
-  .distribution-chart-frame,
-  .trend-chart-frame {
-    position: relative;
-  }
-
-  .distribution-chart-frame {
-    height: 14rem;
-  }
-
-  .trend-chart-frame {
-    height: 15rem;
-  }
-
-  .leaderboard-desktop {
-    display: none;
-  }
-
-  @media (min-width: 40rem) {
-    .distribution-chart-frame {
-      height: 16.5rem;
-    }
-
-    .trend-chart-frame {
-      height: 18rem;
-    }
-
-    .event-dashboard-page .section-heading {
-      font-size: 2.25rem;
-    }
-
-    .event-dashboard-page .percentile-times .percentile-value {
-      font-size: 2rem;
-    }
-
-    .event-dashboard-page .percentile-times .percentile-label {
-      font-size: 1rem;
-    }
-
-    .event-dashboard-page .cutoff-tile .cutoff-range {
-      font-size: 2.8rem;
-    }
-  }
-
-  @media (min-width: 64rem) {
-    .dashboard-analytics-grid {
-      grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
-    }
-
-    .dashboard-analytics-grid.has-long-cutoffs {
-      grid-template-columns: minmax(0, 2.75fr) minmax(0, 1.25fr);
-    }
-
-    .event-dashboard-page .cutoff-tile .cutoff-range {
-      font-size: clamp(1.25rem, 2vw, 2rem);
-      white-space: normal;
-      overflow-wrap: anywhere;
-    }
-  }
-
-  .event-dashboard-page .cutoff-tile .cutoff-range.is-compact {
-    font-size: 2.2rem;
-    white-space: nowrap;
-    overflow-wrap: normal;
-  }
-
-  @media (min-width: 40rem) {
-    .event-dashboard-page .cutoff-tile .cutoff-range.is-compact {
-      font-size: 2.85rem;
-    }
-  }
-
-  @media (min-width: 64rem) {
-    .event-dashboard-page .cutoff-tile .cutoff-range.is-compact {
-      font-size: clamp(1.4rem, 1.9vw, 1.9rem);
-    }
-  }
-
-  @media (min-width: 64rem) {
-    .leaderboard-mobile {
-      display: none;
-    }
-
-    .leaderboard-desktop {
-      display: block;
-    }
-  }
-</style>
-
-<main class="event-dashboard-page min-h-screen bg-white pb-5 px-3 sm:px-6 font-sans">
+<div class="event-dashboard-page ti-page pb-5 font-sans">
   <div class="relative max-w-6xl mx-auto">
-    <div class="absolute inset-0 -z-10 mx-0 sm:mx-[-40px] rounded-[48px] bg-gradient-to-b from-primary/5 via-transparent to-base-200/40 blur-3xl opacity-80 pointer-events-none"></div>
+    <div class="relative space-y-6">
+      {{ page_header(page_title) }}
 
-    <div class="relative space-y-8">
-      <header class="text-center space-y-4">
-        <h1 class="font-impact italic text-4xl sm:text-5xl text-primary">{{ page_title }}</h1>
-  
-      </header>
-
-      <div class="rounded-[32px] bg-white/90 ring-1 ring-base-200 shadow-[0_25px_70px_rgba(15,23,42,0.08)] p-4 sm:p-6 space-y-6">
+      <div class="ti-card p-4 sm:p-6 space-y-6">
 
     <section class="dashboard-analytics-grid" aria-label="Historical performance insights">
       <article class="bg-white border border-base-200/80 rounded-2xl shadow-lg shadow-base-300/40 p-4 sm:p-5">
@@ -361,7 +121,7 @@
       </div>
     </div>
   </div>
-</main>
+</div>
 <script type="application/json" id="event-chart-data">{{ {
   "distribution": analytics.distribution,
   "percentiles": analytics.percentiles,
@@ -372,6 +132,8 @@
   "unitLabel": analytics.unit_label,
   "distributionUsesMinutes": analytics.distribution_uses_minutes
 }|tojson }}</script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+{# Chart.js pinned to an exact version with an integrity hash: the unpinned
+   URL served whatever was newest, so a new release could break the charts. #}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous" defer></script>
 <script src="{{ url_for('static', filename='js/event-dashboard.js') }}?v={{ asset_version('js/event-dashboard.js') }}" defer></script>
 {% endblock %}

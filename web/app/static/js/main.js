@@ -14,7 +14,6 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   const normalizeEventSearch = value => value.toLowerCase().replace(/×/g, 'x').replace(/\s+/g, '');
-  const searchWords = value => String(value || '').toLowerCase().replace(/×/g, 'x').match(/[a-z0-9]+/g) || [];
   const eventCatalog = Array.from(document.querySelectorAll('.events-dropdown [data-event-name]'))
     .map(link => ({
       type: 'event',
@@ -77,20 +76,11 @@ document.addEventListener('DOMContentLoaded', function () {
         const knownUrls = new Set(data.filter(item => item.type === 'event').map(item => item.url));
         const matchingEvents = eventCatalog
           .filter(item => item.searchName.includes(normalizedQuery) && !knownUrls.has(item.url));
+        // The server returns results strongest match first (queries/search.py);
+        // keep that order. Re-sorting here put every athlete whose *school*
+        // matched ahead of the school itself ("Park Tudor" -> its athletes
+        // first). Extra event links found only here go after.
         data.push(...matchingEvents);
-        const queryWords = searchWords(query);
-        const exactWordMatch = (item) => {
-          const resultWords = new Set(searchWords(`${item.name || ''} ${item.school || ''} ${item.event || ''}`));
-          return queryWords.length > 0 && queryWords.every(word => resultWords.has(word));
-        };
-        data.sort((left, right) => {
-          const exactDifference = Number(exactWordMatch(right)) - Number(exactWordMatch(left));
-          if (exactDifference) return exactDifference;
-          return String(left.name || '').localeCompare(String(right.name || ''), undefined, {
-            sensitivity: 'base',
-            numeric: true,
-          });
-        });
         currentResults = data; // Store results for Enter key handling
         if (data.length === 0) {
           resultsDiv.innerHTML = '<div class="no-results">No results found for "' + escapeHtml(query) + '"</div>';
@@ -113,7 +103,6 @@ document.addEventListener('DOMContentLoaded', function () {
                         `.trim();
               btn.addEventListener('click', () => {
                 window.location.href = `/school-dashboard/${item.id}`;
-                console.log('Navigating to school ID:', item.id);
               });
             } else if (item.type === 'athlete') {
               let gender = (item.gender || '').toLowerCase();
@@ -138,7 +127,6 @@ document.addEventListener('DOMContentLoaded', function () {
             `.trim();
               btn.addEventListener('click', () => {
                 window.location.href = `/athlete-dashboard/${item.id}`;
-                console.log('Navigating to athlete ID:', item.id);
               });
             } else if (item.type === 'event') {
               btn.innerHTML = `
@@ -234,10 +222,5 @@ document.addEventListener('DOMContentLoaded', function () {
 
   const pagePath = getNormalizedPath();
 
-  // Helper function to escape HTML
-  function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-  }
+  function escapeHtml(value) { return TI.esc(value); }
 });

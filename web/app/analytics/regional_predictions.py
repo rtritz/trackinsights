@@ -14,12 +14,14 @@ produces predictions before the current-year enrollment rows are loaded.
 import sqlite3
 from collections import defaultdict
 
+from common import scoring
 from common.const import CONST
 
+from .database import active_db_path
 
-REGIONAL_POINTS = {1: 10, 2: 8, 3: 6, 4: 5, 5: 4, 6: 3, 7: 2, 8: 1}
 
-DB_PATH = CONST.DB_PATH
+REGIONAL_POINTS = scoring.PLACE_POINTS
+
 
 
 def _is_track_like_event(event_name):
@@ -38,34 +40,11 @@ def _score_event(rows, ascending):
     distributes points consistently with real scoring.
     """
     cleaned = [
-        (sid, name or "", r)
-        for sid, name, r in rows
+        (sid, r)
+        for sid, _name, r in rows
         if r is not None and r not in (0, 9999)
     ]
-    if not cleaned:
-        return {}
-    # Primary: result2 (best first). Ties on the exact same mark are grouped below.
-    cleaned.sort(key=lambda x: (x[2] if ascending else -x[2]))
-
-    scores = defaultdict(float)
-    i = 0
-    n = len(cleaned)
-    while i < n:
-        place = i + 1
-        mark = cleaned[i][2]
-        tie_group = [cleaned[i]]
-        j = i + 1
-        while j < n and cleaned[j][2] == mark:
-            tie_group.append(cleaned[j])
-            j += 1
-        tie_size = len(tie_group)
-        scoring_slots = [p for p in range(place, place + tie_size) if p in REGIONAL_POINTS]
-        pts_value = (sum(REGIONAL_POINTS[p] for p in scoring_slots) / tie_size) if scoring_slots else 0
-        if pts_value:
-            for sid, _name, _value in tie_group:
-                scores[sid] += pts_value
-        i = j
-    return scores
+    return scoring.points_by_mark(REGIONAL_POINTS, cleaned, ascending)
 
 
 def _feeder_sectional_nums(regional_num):
@@ -182,7 +161,8 @@ def get_regional_predictions(year, gender, top_n=10, hosts=None, db_path=None):
     Returns an empty list if no sectional data exists for the year/gender.
     """
     hosts = hosts or {}
-    conn = sqlite3.connect(db_path or DB_PATH)
+    # The app's database (a test fixture under test), not always CONST.DB_PATH.
+    conn = sqlite3.connect(db_path or active_db_path())
     try:
         if not has_sectional_data(conn, year, gender):
             return []

@@ -35,24 +35,9 @@ from .shared import (
     SPRINT_DNQ_EVENTS,
     _choose_result_entry,
     _count_result_types,
-    _get_all_sectional_events_list,
     _get_event_types_map,
     _is_lower_better,
 )
-
-
-@lru_cache(maxsize=None)
-def _get_field_size(meet_id, event, result_type):
-    return (
-        db.session.query(func.max(AthleteResult.place))
-        .filter(
-            AthleteResult.meet_id == meet_id,
-            AthleteResult.event == event,
-            AthleteResult.result_type == result_type,
-            AthleteResult.place.isnot(None),
-        )
-        .scalar()
-    )
 
 
 def get_event_leaderboard(
@@ -187,12 +172,6 @@ def get_event_leaderboard(
     )[:limit]
 
 
-def get_100m_leaderboard(gender, meet_type=None, year=None, limit=50):
-    return get_event_leaderboard(
-        "100 Meters", gender, meet_type=meet_type, year=year, limit=limit
-    )
-
-
 def _get_event_result_records(event_name, gender):
     event_type = _get_event_types_map().get(event_name, "Track")
     if event_type == "Relay":
@@ -313,16 +292,6 @@ def _best_event_records(records, key, lower_is_better):
         if current is None or better_mark or preferred_tie:
             best[bucket] = record
     return list(best.values())
-
-
-def _event_record_sort_key(record, lower_is_better):
-    return (
-        record["value"] if lower_is_better else -record["value"],
-        record["last"].lower(),
-        record["first"].lower(),
-        record["year"],
-        record["meet_type"],
-    )
 
 
 def _interpolated_percentile(values, percentile):
@@ -544,9 +513,16 @@ def get_100m_dashboard_analytics(gender):
     return get_event_dashboard_analytics("100 Meters", gender)
 
 
-def _compute_rank_for_event(event_name, event_type, athlete_id, min_year, school_id=None, gender=None):
-    aggregator = func.min if _is_lower_better(event_type) else func.max
+@lru_cache(maxsize=512)
+def _event_best_marks(event_name, lower_is_better, min_year, school_id=None, gender=None):
+    """((athlete_id, best mark), ...) for everyone in an event since min_year.
 
+    Cached: an athlete dashboard ranks every event the athlete ran, and the
+    statewide list for an event is the same for every athlete, so it was being
+    rebuilt (a GROUP BY over every result in the event) on every dashboard.
+    Cleared with the other query caches when Track.db changes.
+    """
+    aggregator = func.min if lower_is_better else func.max
     query = (
         db.session.query(
             AthleteResult.athlete_id,
@@ -557,44 +533,37 @@ def _compute_rank_for_event(event_name, event_type, athlete_id, min_year, school
         .join(Athlete, AthleteResult.athlete_id == Athlete.athlete_id)
         .filter(
             AthleteResult.result2.isnot(None),
-            #AthleteResult.result_type == "Final",
+            AthleteResult.result2 > 0,
+            AthleteResult.result2 < 9999,
             Event.event == event_name,
             Event.event_type != "Relay",
             Meet.year.isnot(None),
             Meet.year >= min_year,
         )
     )
-
     if school_id is not None:
         query = query.filter(Athlete.school_id == school_id)
-
     if gender is not None:
         query = query.filter(Athlete.gender == gender)
+    return tuple((row.athlete_id, row.best_value)
+                 for row in query.group_by(AthleteResult.athlete_id).all()
+                 if row.best_value is not None)
 
-    rows = query.group_by(AthleteResult.athlete_id).all()
-    if not rows:
-        return None
 
+def _compute_rank_for_event(event_name, event_type, athlete_id, min_year, school_id=None, gender=None):
+    """An athlete's rank by best mark (any round) among everyone in the event.
+
+    NT/DNF/DQ marks (stored as 9999 seconds or 0 inches) are left out, and tied
+    marks share a rank (1, 2, 2, 4), as everywhere else on the site.
+    """
     lower_is_better = _is_lower_better(event_type)
-    leaderboard = [
-        (row.athlete_id, row.best_value)
-        for row in rows
-        if row.best_value is not None
-    ]
-
-    if not leaderboard:
+    leaderboard = _event_best_marks(event_name, lower_is_better, min_year, school_id, gender)
+    mine = next((value for ath_id, value in leaderboard if ath_id == athlete_id), None)
+    if mine is None:
         return None
-
-    leaderboard.sort(key=lambda item: item[1], reverse=not lower_is_better)
-
-    rank = None
-    for index, (ath_id, _value) in enumerate(leaderboard, start=1):
-        if ath_id == athlete_id:
-            rank = index
-            break
-
-    if rank is None:
-        return None
+    # Competition rank: one more than the number of strictly better marks.
+    rank = 1 + sum(1 for _ath_id, value in leaderboard
+                   if (value < mine if lower_is_better else value > mine))
 
     return {
         "rank": rank,
@@ -925,46 +894,3 @@ def _compute_all_event_difficulties_from_data(
     return difficulty_rankings
 
 
-def _compute_all_event_difficulties(gender: str, years: list):
-    """
-    Compute difficulty rankings for all events in each season.
-    
-    Difficulty = |Cutoff - Median| / Median * 100
-    
-    Returns a dict mapping year -> list of events sorted by difficulty (descending).
-    
-    NOTE: This function is kept for backwards compatibility but the optimized
-    version _compute_all_event_difficulties_from_data should be preferred.
-    """
-    all_events = _get_all_sectional_events_list(gender)
-    event_types_map = _get_event_types_map()
-
-    # Fetch all data in one query instead of per-event queries
-    results_query = (
-        db.session.query(
-            Meet.year,
-            AthleteResult.event,
-            AthleteResult.result2,
-        )
-        .join(Meet, AthleteResult.meet_id == Meet.meet_id)
-        .filter(
-            Meet.meet_type == "Sectional",
-            Meet.gender == gender,
-            Meet.year.in_(years),
-            AthleteResult.event.in_(all_events),
-            AthleteResult.result_type == "Final",
-            AthleteResult.result2.isnot(None),
-        )
-        .all()
-    )
-
-    # Group results by (year, event)
-    from collections import defaultdict
-    year_event_results = defaultdict(lambda: defaultdict(list))
-    for year, evt, result2 in results_query:
-        if year is not None and result2 is not None:
-            year_event_results[year][evt].append(result2)
-
-    return _compute_all_event_difficulties_from_data(
-        year_event_results, all_events, event_types_map, years
-    )

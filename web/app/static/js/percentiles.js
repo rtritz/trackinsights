@@ -77,15 +77,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const viewValue = () => state.view.split(':')[1] || '';
 
   // ---- Helpers ------------------------------------------------------------
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  // Field marks arrive interpolated (5' 6.66"); show them to the quarter inch
-  // the way the rest of the site writes marks (5'6.75"). Times pass through.
+  const esc = TI.esc;
+  // Field marks arrive as text (5' 6.66"); print them in the site's one mark
+  // format (TI.formatMark: 5'6.66"). Times pass through.
   const formatMark = text => {
     const m = /^(\d+)'\s*(\d+(?:\.\d+)?)"$/.exec(String(text || '').trim());
     if (!m) return text || '—';
-    const q = Math.round((Number(m[1]) * 12 + Number(m[2])) * 4) / 4;
-    const ft = Math.floor(q / 12);
-    return `${ft}'${+(q - ft * 12).toFixed(2)}"`;
+    return TI.formatMark(Number(m[1]) * 12 + Number(m[2]), true);
   };
 
   // ---- Grade tabs and Boys/Girls switch (the Meets page's tab style) -------
@@ -213,9 +211,11 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---- Start --------------------------------------------------------------
   skeleton();
   refresh();
-  fetch('/api/percentiles/options').then(r => r.json()).then(options => {
+  // The seasons in the caption ("2023–2026") are a nicety: if they fail to
+  // load, the caption just leaves them out and the table is unaffected.
+  TI.fetchJSON('/api/percentiles/options').then(options => {
     const ys = (options.years || []).map(Number).sort();
     if (ys.length) state.years = ys.length > 1 ? `${ys[0]}–${ys[ys.length - 1]}` : `${ys[0]}`;
     renderTitle();
-  }).catch(() => {});
+  }).catch(() => { /* caption without seasons; see above */ });
 });

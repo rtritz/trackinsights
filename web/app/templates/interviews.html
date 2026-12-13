@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'components/_ui.html' import page_header %}
 
 {% block title %}Athlete Interviews - Track Insights{% endblock %}
 {% block meta_description %}Watch interviews with Indiana high school track and field athletes. Hear their stories, training insights, and goals.{% endblock %}
@@ -6,54 +7,12 @@
 {% block og_description %}Watch interviews with Indiana high school track and field athletes. Hear their stories, training insights, and goals.{% endblock %}
 
 {% block content %}
-<style>
-  .interviews-page {
-    padding-top: 24px;
-  }
-
-  .interviews-grid {
-    gap: 2rem;
-  }
-
-  @media (min-width: 640px) {
-    .interviews-grid {
-      gap: 2.5rem;
-    }
-  }
-
-  @media (min-width: 1024px) {
-    .interviews-grid {
-      column-gap: 2.5rem;
-    }
-
-    .interviews-grid > .card {
-      width: 100%;
-      max-width: 30rem;
-      margin-left: 0;
-      margin-right: 0;
-    }
-
-    .interviews-grid > .card:nth-child(odd) {
-      justify-self: end;
-    }
-
-    .interviews-grid > .card:nth-child(even) {
-      justify-self: start;
-    }
-  }
-</style>
-<div class="interviews-page min-h-screen bg-white pb-24 sm:pb-32 px-4 sm:px-6">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/interviews.css') }}?v={{ asset_version('css/interviews.css') }}">
+<div class="interviews-page ti-page pb-24 sm:pb-32">
   <div class="max-w-6xl mx-auto">
 
     <!-- Page Header -->
-    <header class="text-center space-y-2 mb-10 sm:mb-14">
-      <h1 class="font-impact italic text-4xl sm:text-5xl text-primary">
-        Athlete Interviews
-      </h1>
-      <p class="text-base-content/70 max-w-2xl mx-auto text-sm sm:text-base">
-        Conversations with some of Indiana's best high school athletes about how they train and what they're chasing this season.
-      </p>
-    </header>
+    {{ page_header('Athlete Interviews', "Conversations with some of Indiana's best high school athletes about how they train and what they're chasing this season.") }}
 
     {% if videos %}
     <!-- Video Grid -->

@@ -71,6 +71,10 @@ def get_sectional_event_trends(gender: str, event: str):
             Meet.gender == gender,
             AthleteResult.event.in_(all_events),
             AthleteResult.result2.isnot(None),
+            # NT/DNF/DQ (9999 seconds, 0 inches) are not marks: they would
+            # drag the medians.
+            AthleteResult.result2 > 0,
+            AthleteResult.result2 < 9999,
         )
         .all()
     )

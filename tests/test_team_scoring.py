@@ -17,7 +17,7 @@ import pytest
 from app import db
 from app.models import Athlete, AthleteResult, Meet, School
 from app.queries import _clear_query_caches
-from app.queries.meets import _compute_cumulative_points
+from app.queries.meets import _compute_cumulative_points, _compute_team_scores_for_meet
 
 # Kept clear of the ids conftest seeds.
 BASE_SCHOOL = 900
@@ -50,8 +50,15 @@ def _scenario(meet_type, places):
     db.session.commit()
     _clear_query_caches()
 
+    # The site's team scores come from _compute_team_scores_for_meet; the
+    # school page's season totals from _compute_cumulative_points. Both use
+    # common/scoring.py and must agree.
     stage = meet_type.lower()
-    return {offset: _points_for(BASE_SCHOOL + offset, stage) for offset in places}
+    standings = _compute_team_scores_for_meet(meet_id)
+    points = {offset: standings[BASE_SCHOOL + offset]['points'] for offset in places}
+    for offset in places:
+        assert _points_for(BASE_SCHOOL + offset, stage) == pytest.approx(points[offset])
+    return points
 
 
 def _points_for(school_id, stage):
@@ -148,32 +155,28 @@ def test_the_same_place_in_two_events_is_not_a_tie(app):
                 'school %d' % offset)
 
 
-def test_the_table_matches_the_standalone_implementation():
-    """The two copies of the rules agree.
+def test_tied_team_totals_share_a_place(app):
+    """Two schools on the same total are both 2nd, and the next school is 4th."""
+    with app.app_context():
+        # 10 for 1st; 8+6 split two ways = 7 each for the tie at 2nd; 4th = 5.
+        _scenario('Sectional', {1: 1, 2: 2, 3: 2, 4: 4})
+        standings = _compute_team_scores_for_meet(BASE_MEET + 1)
+    ranks = {offset: standings[BASE_SCHOOL + offset]['rank'] for offset in (1, 2, 3, 4)}
+    assert ranks == {1: 1, 2: 2, 3: 2, 4: 4}
 
-    web/app/queries/shared.py and standalone/scripts/calculate_team_scores.py
-    each spell out the points tables. They are supposed to be the same rules;
-    this fails if one is edited without the other.
-    """
-    import ast
+
+def test_the_standalone_script_uses_the_shared_tables():
+    """standalone/scripts/calculate_team_scores.py scores real meets to check
+    MileSplit's totals; it must use the same tables as the site."""
     import os
 
-    from app.queries.shared import _PLACE_POINTS, _STATE_PLACE_POINTS
+    from common import scoring
 
     script = os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
         'standalone', 'scripts', 'calculate_team_scores.py')
     with open(script, encoding='utf-8') as handle:
-        tree = ast.parse(handle.read(), filename=script)
-
-    tables = {}
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict):
-            for target in node.targets:
-                if isinstance(target, ast.Name) and target.id.endswith('SCORING'):
-                    tables[target.id] = ast.literal_eval(node.value)
-
-    assert tables.get('STATE_SCORING') == _STATE_PLACE_POINTS, (
-        'the State points tables have diverged')
-    assert tables.get('SECTIONAL_REGIONAL_SCORING') == _PLACE_POINTS, (
-        'the Sectional/Regional points tables have diverged')
+        source = handle.read()
+    assert 'scoring.PLACE_POINTS' in source and 'scoring.STATE_PLACE_POINTS' in source
+    assert 'scoring.points_by_place' in source
+    assert scoring.STATE_PLACE_POINTS[3] == 7 and scoring.PLACE_POINTS[3] == 6

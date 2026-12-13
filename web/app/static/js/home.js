@@ -11,7 +11,7 @@
 
 (function () {
   // Define all background images
-  const licensedImageCount = 12;
+  const licensedImageCount = 13;
   const licensedImages = Array.from({ length: licensedImageCount }, (_, i) => `../static/images/background_images_licensed/bg_${i + 1}.webp`);
   const allImages = [...licensedImages];
 
@@ -25,7 +25,7 @@
     return shuffled;
   }
 
-  const shuffledImages = shuffle(allImages);
+  let shuffledImages = shuffle(allImages);
   let currentIndex = 0;
   let currentImageElement = 1; // Toggle between 1 and 2
 
@@ -44,7 +44,14 @@
 
   // Transition to next image
   function nextImage() {
-    currentIndex = (currentIndex + 1) % shuffledImages.length;
+    currentIndex += 1;
+    // After every image has shown once, shuffle again for a new random
+    // order -- never starting with the image that was just on screen.
+    if (currentIndex >= shuffledImages.length) {
+      const last = shuffledImages[shuffledImages.length - 1];
+      do { shuffledImages = shuffle(allImages); } while (allImages.length > 1 && shuffledImages[0] === last);
+      currentIndex = 0;
+    }
 
     if (currentImageElement === 1) {
       // Preload the image first to avoid gaps

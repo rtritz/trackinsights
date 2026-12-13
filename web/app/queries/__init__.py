@@ -57,11 +57,12 @@ from .qualifiers import (  # noqa: F401
 )
 
 from .athletes import (  # noqa: F401
-    add_athlete,
     get_athlete_by_id,
     get_athlete_dashboard_data,
-    get_athlete_result_rankings,
     get_athletes,
+)
+from .athlete_rankings import (  # noqa: F401
+    get_athlete_result_rankings,
     get_hypothetical_result_rankings,
 )
 

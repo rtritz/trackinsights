@@ -4,117 +4,7 @@
 {% block meta_description %}Projected 2026 Indiana State Finals team scores, built from the eight Regional finals.{% endblock %}
 
 {% block content %}
-<style>
-  .rp-kicker {
-    font-family: 'Staatliches', 'Oswald', sans-serif;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
-  }
-  .rp-headline {
-    font-family: 'Oswald', 'Arial Narrow', sans-serif;
-    font-weight: 700;
-    font-style: italic;
-    line-height: 0.95;
-    letter-spacing: -0.01em;
-  }
-  .rp-dek {
-    font-family: 'Oswald', 'Arial Narrow', sans-serif;
-    font-weight: 400;
-    font-style: italic;
-  }
-  .rp-byline {
-    font-family: 'Staatliches', sans-serif;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-  }
-  .rp-body {
-    font-family: 'Georgia', 'Times New Roman', serif;
-    line-height: 1.7;
-    font-size: 1.05rem;
-    color: #1f1f1f;
-  }
-  .rp-body p { margin-bottom: 1.1em; }
-  .rp-dropcap::first-letter {
-    font-family: 'Oswald', sans-serif;
-    font-weight: 700;
-    font-style: italic;
-    float: left;
-    font-size: 4.6em;
-    line-height: 0.85;
-    padding: 0.06em 0.12em 0 0;
-    color: #8c0327;
-  }
-  .rp-section-label {
-    font-family: 'Staatliches', sans-serif;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
-    color: #8c0327;
-    font-size: 0.78rem;
-  }
-  .rp-section-title {
-    font-family: 'Oswald', sans-serif;
-    font-weight: 700;
-    font-style: italic;
-    line-height: 1.05;
-  }
-  .rp-callout {
-    border-left: 4px solid #8c0327;
-    background: linear-gradient(90deg, rgba(140,3,39,0.06), rgba(140,3,39,0));
-  }
-  .rp-pullquote {
-    font-family: 'Oswald', sans-serif;
-    font-weight: 600;
-    font-style: italic;
-    line-height: 1.15;
-    color: #8c0327;
-  }
-  .rp-regional-card {
-    background: #ffffff;
-    border: 1px solid rgba(0,0,0,0.08);
-    border-radius: 14px;
-    box-shadow: 0 1px 0 rgba(0,0,0,0.04), 0 12px 24px -18px rgba(0,0,0,0.18);
-  }
-  .rp-regional-card header {
-    border-bottom: 1px solid rgba(0,0,0,0.06);
-  }
-  .rp-table { width: 100%; border-collapse: collapse; }
-  .rp-table th {
-    font-family: 'Staatliches', sans-serif;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    font-size: 0.72rem;
-    text-align: left;
-    color: rgba(0,0,0,0.55);
-    padding: 0.55rem 0.75rem;
-    border-bottom: 1px solid rgba(0,0,0,0.08);
-  }
-  .rp-table td {
-    font-family: 'Georgia', serif;
-    padding: 0.5rem 0.75rem;
-    border-bottom: 1px dotted rgba(0,0,0,0.08);
-    font-size: 0.97rem;
-  }
-  .rp-table tr:last-child td { border-bottom: none; }
-  .rp-place {
-    font-family: 'Oswald', sans-serif;
-    font-weight: 700;
-    font-style: italic;
-    color: #8c0327;
-    width: 2.6rem;
-  }
-  .rp-score {
-    font-family: 'Oswald', sans-serif;
-    font-weight: 600;
-    text-align: right;
-    width: 4.6rem;
-  }
-  .rp-hero {
-    background: linear-gradient(180deg, rgba(140,3,39,0.05) 0%, rgba(255,255,255,0) 60%);
-  }
-  @media (min-width: 768px) {
-    .rp-headline { font-size: 4.5rem; }
-  }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/predictions.css') }}?v={{ asset_version('css/predictions.css') }}">
 
 <div class="min-h-screen bg-white pt-16 sm:pt-20 pb-20 px-4 sm:px-6">
   <div class="max-w-4xl mx-auto">
@@ -129,8 +19,8 @@
       </p>
       <div class="rp-byline text-[0.7rem] sm:text-xs text-base-content/50 text-center mt-5">
         <span>By Track Insights</span>
-        <span class="mx-1">,</span>
-        <span>Updated {{ updated_label }}</span>
+        {% if updated_label %}<span class="mx-1">,</span>
+        <span>Updated {{ updated_label }}</span>{% endif %}
       </div>
     </article>
 
@@ -274,12 +164,15 @@
   document.addEventListener('DOMContentLoaded', function () {
     function renderRows(tbody, rows) {
       tbody.innerHTML = '';
+      // textContent, so a team name is never read as markup.
       rows.forEach(function (row) {
         var tr = document.createElement('tr');
-        tr.innerHTML =
-          '<td class="rp-place">' + row.place + '</td>' +
-          '<td>' + row.team + '</td>' +
-          '<td class="rp-score">' + row.score + '</td>';
+        [['rp-place', row.place], ['', row.team], ['rp-score', row.score]].forEach(function (cell) {
+          var td = document.createElement('td');
+          if (cell[0]) td.className = cell[0];
+          td.textContent = cell[1] == null ? '' : String(cell[1]);
+          tr.appendChild(td);
+        });
         tbody.appendChild(tr);
       });
     }
