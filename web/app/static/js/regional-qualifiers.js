@@ -267,7 +267,7 @@ document.addEventListener('DOMContentLoaded', () => {
       wrap.innerHTML = `
         <table class="table table-xs sm:table-sm w-full bg-white group/event-table">
           <thead>
-            <tr>
+            <tr class="ti-thead">
               <th class="w-10"></th>
               <th class="text-left pl-1">${nameHeader}</th>
               <th>${gradeHeader}</th>
@@ -348,7 +348,7 @@ document.addEventListener('DOMContentLoaded', () => {
     wrap.innerHTML = `
       <table class="table table-xs sm:table-sm w-full bg-white group/event-table">
         <thead>
-          <tr>
+          <tr class="ti-thead">
             <th class="w-10"></th>
             <th class="text-left pl-1">${nameHeader}</th>
             <th>${gradeHeader}</th>
@@ -449,15 +449,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (rows.length > 10) {
         const footer = document.createElement('div');
         footer.className = 'flex justify-center border-t border-base-200 bg-base-100/40 px-2 py-2';
-        const showAllBtn = document.createElement('button');
-        showAllBtn.type = 'button';
-        showAllBtn.className = 'btn btn-xs btn-ghost text-primary';
-        showAllBtn.textContent = `Show All (${rows.length})`;
+        const showAllBtn = TI.moreButton(`Show all ${rows.length}`);
         showAllBtn.addEventListener('click', () => {
           expanded = !expanded;
           tableHolder.innerHTML = '';
           tableHolder.appendChild(buildEventTable(eventBlock, rows, expanded));
-          showAllBtn.textContent = expanded ? 'Collapse' : `Show All (${rows.length})`;
+          TI.setMore(showAllBtn, expanded ? 'Show fewer' : `Show all ${rows.length}`, expanded);
         });
         footer.appendChild(showAllBtn);
         wrap.appendChild(footer);

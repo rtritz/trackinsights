@@ -34,7 +34,7 @@ def _rule_cut(finals, spots, standard, field):
                      and _valid(r['value'], r['field']) and r.get('fat', True)),
                     key=lambda r: r['value'], reverse=field)
     cut = advancement.rule_cut([r['value'] for r in others], spots, standard, not field)
-    if cut is None:
+    if cut is None or cut[1] == 'closed':
         return None
     value, path = cut
     if path == 'standard':

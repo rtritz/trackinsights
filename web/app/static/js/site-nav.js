@@ -65,10 +65,15 @@ document.addEventListener('DOMContentLoaded', function () {
     window.location.href = SEARCH_URL;
   };
 
-  const alignEventsPanel = () => {
-    if (!eventsDropdown?.open || !eventsPanel || !navbarEnd) return;
-    const panelWidth = eventsPanel.getBoundingClientRect().width;
+  // Lines the panel up under the Events button. Run on the click itself,
+  // before the panel is drawn (it is still closed, so its width comes from
+  // its CSS, min(26rem, 100vw - 2rem)); aligning only on 'toggle' let it
+  // appear at its CSS spot first and then jump.
+  const alignEventsPanel = (beforeOpen = false) => {
+    if (!eventsPanel || !navbarEnd || (!beforeOpen && !eventsDropdown?.open)) return;
     const viewportWidth = document.documentElement.clientWidth;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const panelWidth = eventsPanel.getBoundingClientRect().width || Math.min(26 * rem, viewportWidth - 2 * rem);
     const buttonLeft = eventsDropdown.getBoundingClientRect().left;
     const left = Math.min(Math.max(buttonLeft, 16), Math.max(16, viewportWidth - panelWidth - 16));
     eventsPanel.style.left = `${left - navbarEnd.getBoundingClientRect().left}px`;
@@ -76,6 +81,9 @@ document.addEventListener('DOMContentLoaded', function () {
   };
 
   if (eventsDropdown) {
+    eventsDropdown.querySelector('.events-dropdown__toggle')?.addEventListener('click', () => {
+      if (!eventsDropdown.open) alignEventsPanel(true);
+    });
     eventsDropdown.addEventListener('toggle', () => {
       if (eventsDropdown.open) {
         alignEventsPanel();
@@ -85,7 +93,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
       }
     });
-    window.addEventListener('resize', alignEventsPanel);
+    window.addEventListener('resize', () => alignEventsPanel());
   }
 
   const openMobileMenu = () => {

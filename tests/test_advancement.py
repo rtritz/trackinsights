@@ -73,3 +73,13 @@ def test_a_tie_for_third_takes_a_fill_spot():
     # No ties: the usual 4.
     assert advancement.tied_auto_extra([(m, p) for m in "ABCD" for p in (1, 2, 3, 5)]) == 0
     assert advancement.open_spots("Sectional", 2025, extra_autos=0) == 4
+
+
+def test_no_open_spots_and_no_standard_lets_nobody_in():
+    # A season whose standards are not entered yet (or a field the automatic
+    # qualifiers already filled): nobody outside the top 3 advances.
+    cut = advancement.rule_cut([10.9, 11.0, 11.1], 0, None, True)
+    assert cut == (None, "closed")
+    assert advancement.advances(10.5, cut, True) is False
+    # With open spots but no standard, the fill still works.
+    assert advancement.advances(10.9, advancement.rule_cut([10.9, 11.0, 11.1], 2, None, True), True) is True

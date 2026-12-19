@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'components/_ui.html' import more_chevron %}
 {% set data = payload or {} %}
 {% set school = data.get('school') or {} %}
 {% set summary = data.get('summary') or {} %}
@@ -54,7 +55,7 @@
   {%- if a and r %}{{ plural(a, 'athlete') }} and {{ plural(r, 'relay') }}{% elif r %}{{ plural(r, 'relay') }}{% else %}{{ plural(a, 'athlete') }}{% endif -%}
 {%- endmacro %}
 {# The "show more" chevron (.ti-more in input.css). #}
-{% set more_icon %}<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.17 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z" clip-rule="evenodd"/></svg>{% endset %}
+{% set more_icon = more_chevron() %}
 {% set chevron = '' %}{# clickable cards show it by hover state only #}
 {% set card_cls = 'rounded-xl border border-base-300 bg-white p-4 text-left' %}
 {% set click_cls = 'group relative cursor-pointer transition hover:border-primary/50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary' %}
@@ -118,14 +119,14 @@
     <td class="whitespace-nowrap tabular-nums" data-sort="{{ row.get('mark_order') if row.get('mark_order') is not none else '' }}">{{ row.get('mark') or '—' }}</td>
     {% if show_year %}<td data-sort="{{ row.get('year') or '' }}">{{ row.get('year') or '—' }}</td>{% endif %}
     {% if points is not none %}{% set ep = points.get(stage ~ '|' ~ row.get('event') ~ '|' ~ ('relay' if row.get('is_relay') else row.get('athlete_id'))) or 0 %}
-    <td class="text-right font-semibold tabular-nums {{ '' if ep else 'text-base-content/30' }}" data-sort="{{ ep }}">{{ '{:g}'.format(ep | round(2)) if ep else '–' }}</td>{% endif %}
+    <td class="font-semibold tabular-nums {{ '' if ep else 'text-base-content/30' }}" data-sort="{{ ep }}">{{ '{:g}'.format(ep | round(2)) if ep else '–' }}</td>{% endif %}
   </tr>
   {% endfor %}
   </tbody>
   {% if points is not none %}
   {% set total = namespace(v=0) %}{% for row in rows %}{% set total.v = total.v + (points.get(stage ~ '|' ~ row.get('event') ~ '|' ~ ('relay' if row.get('is_relay') else row.get('athlete_id'))) or 0) %}{% endfor %}
   {# Adds up to the team's score at that meet. #}
-  <tfoot><tr class="border-t-2 border-base-300 text-sm font-bold text-base-content"><td colspan="{{ 5 if show_year else 4 }}">Total</td><td class="text-right tabular-nums">{{ '{:g}'.format(total.v | round(1)) }}</td></tr></tfoot>
+  <tfoot><tr class="border-t-2 border-base-300 text-sm font-bold text-base-content"><td colspan="{{ 5 if show_year else 4 }}">Total</td><td class="tabular-nums">{{ '{:g}'.format(total.v | round(1)) }}</td></tr></tfoot>
   {% endif %}
 </table>
 </div>
@@ -1061,9 +1062,8 @@
     } %}
     <section aria-labelledby="bests-heading" class="{{ section_cls }}">
       <div>
-        <h2 id="bests-heading" class="{{ h2_cls }}">Program Records</h2>
-        {# Only playoff marks we have, so not the school's full record book. #}
-        <p class="mt-1 text-sm text-base-content/60">Best playoff marks since {{ years | last if years else 2023 }}.</p>
+        {# Only the playoff marks we have, so not the school's full record book. #}
+        <h2 id="bests-heading" class="{{ h2_cls }}">Best Playoff Marks <span class="text-base font-normal not-italic font-sans text-base-content/55">(since {{ years | last if years else 2023 }})</span></h2>
       </div>
       {# Track, Field, Relays -- the grouping the season page's event picker uses. #}
       {% for label, groups, art in [('Track', ['Sprints', 'Distance', 'Hurdles', 'Running'], 'clock'), ('Field', ['Jumps', 'Throws', 'Field'], 'field'), ('Relays', ['Relays', 'Relay'], 'baton')] %}

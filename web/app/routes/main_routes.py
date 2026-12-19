@@ -10,25 +10,54 @@ from ..queries.event_ranking import (
     get_event_dashboard_analytics,
     get_event_leaderboard,
 )
+from .. import db
 from ..models import Athlete, School
+from ..queries.cache import _db_fingerprint
 from ..event_dashboards import EVENT_DASHBOARDS
 from ..videos import INTERVIEW_VIDEOS
 from ..services import cards
 from common import cache_db
 from common.const import CONST
 from common.regional_hosts import get_configured_regional_hosts
+from sqlalchemy import text as sqlalchemy_text
 from sqlalchemy.orm import joinedload
 
 from ..analytics.regional_predictions import get_regional_predictions
 
-# Master switch for the 2025 accuracy-check report. When False, the card on the
-# /insights page is hidden and the URL returns a 404. Keep it False in the
-# repo (the site is public); flip to True locally to spot-check the model.
+# Master switch for the 2025 accuracy-check report. When False, it is left off
+# /directory and the URL returns a 404. Keep it False in the repo (the site is
+# public); flip to True locally to spot-check the model.
 SHOW_2025_REGIONAL_PREDICTIONS = False
 
 @main_bp.route('/')
 def home():
-    return render_template('home.html')
+    return render_template('home.html', site_stats=_site_stats(_db_fingerprint()))
+
+
+def _rounded_down(n):
+    """25,764 -> '25,700+': the About stats' style, three significant figures."""
+    if n < 1000:
+        return '{:,}'.format(n)
+    step = 10 ** (len(str(n)) - 3)
+    return '{:,}+'.format(n // step * step)
+
+
+@lru_cache(maxsize=1)
+def _site_stats(_fingerprint):
+    """The About section's numbers, counted from Track.db (cached until it
+    changes): athletes and schools with at least one result, every individual
+    and relay result in any round, and every meet."""
+    def count(sql):
+        return db.session.execute(sqlalchemy_text(sql)).scalar() or 0
+    athletes = count('select count(distinct athlete_id) from athlete_result')
+    results = count('select count(*) from athlete_result') + count('select count(*) from relay_result')
+    schools = count('select count(distinct school_id) from ('
+                    'select a.school_id from athlete_result ar join athlete a on a.athlete_id = ar.athlete_id '
+                    'union select school_id from relay_result)')
+    meets = count('select count(*) from meet where meet_id in '
+                  '(select meet_id from athlete_result union select meet_id from relay_result)')
+    return dict(athletes=_rounded_down(athletes), results=_rounded_down(results),
+                schools='{:,}'.format(schools), meets='{:,}'.format(meets))
 
 
 @main_bp.route('/search')
@@ -69,8 +98,6 @@ def directory_page():
         ]),
         ('Analysis', [
             ('Percentiles', url_for('main.percentiles_query_page')),
-            ('Sectional Event Trends', url_for('main.sectional_trends_page')),
-            ('Hypothetical Mark: where would it rank?', url_for('main.hypothetical_query_page')),
         ]),
         ('Reports', reports),
         ('More', [
@@ -86,16 +113,6 @@ def directory_page():
 @main_bp.route('/insights/percentiles')
 def percentiles_query_page():
     return render_template('insights/percentiles.html')
-
-
-@main_bp.route('/insights/sectional-trends')
-def sectional_trends_page():
-    return render_template('insights/sectional-trends.html')
-
-
-@main_bp.route('/insights/hypothetical')
-def hypothetical_query_page():
-    return render_template('insights/hypothetical.html')
 
 
 # The report pages read their data from dashboard_cache.db (common/cache_db.py),
@@ -221,40 +238,44 @@ def state_qualifiers_page():
     )
 
 
-@main_bp.route('/insights/hypothetical/result')
-def hypothetical_result_detail():
-    event = request.args.get('event', '')
-    time = request.args.get('time', '')
-    gender = request.args.get('gender', '')
-    year = request.args.get('year', '')
-    meet_type = request.args.get('meet_type', 'Sectional')
-    enrollment = request.args.get('enrollment', '')
-    grade_level = request.args.get('grade_level', '')
-    return render_template(
-        'insights/hypothetical-result-detail.html',
-        event_name=event,
-        time_input=time,
-        gender=gender,
-        year=year,
-        meet_type=meet_type,
-        enrollment=enrollment,
-        grade_level=grade_level,
-    )
-
 
 @main_bp.route('/meets')
-def meets_page():
-    """One season's tournament for one gender: State, then each Regional with
-    the Sectionals that feed it. ?season=2026&gender=girls picks the view."""
+@main_bp.route('/meets/<int:year>')
+def meets_page(year=None):
+    """Results: the visitor chooses. A season (the latest unless one is in the
+    address) with its Boys and Girls State Meets side by side; picking one
+    opens that bracket (meets_bracket). Nothing is loaded on a guess.
+    The old ?season=&gender= addresses redirect to the new ones."""
     from ..queries.meet_results import GENDER_SLUGS, meet_seasons, meets_index
 
     seasons = meet_seasons()
-    season = request.args.get('season', type=int)
-    if season not in seasons:
-        season = seasons[0] if seasons else None
-    gender = GENDER_SLUGS.get((request.args.get('gender') or '').lower(), 'Boys')
-    index = meets_index(season, gender) if season else None
-    return render_template('meets.html', index=index, seasons=seasons, season=season, gender=gender)
+    old_season = request.args.get('season', type=int)
+    old_gender = (request.args.get('gender') or '').lower()
+    if old_season or old_gender:
+        y = old_season if old_season in seasons else (year or (seasons[0] if seasons else None))
+        if y and old_gender in GENDER_SLUGS:
+            return redirect(url_for('main.meets_bracket', year=y, gender=old_gender), code=301)
+        return redirect(url_for('main.meets_page', year=y), code=301)
+    if year is None:
+        year = seasons[0] if seasons else None
+    elif year not in seasons:
+        abort(404)
+    choices = [dict(gender=g, slug=g.lower(), index=meets_index(year, g)) for g in ('Boys', 'Girls')] if year else []
+    return render_template('meets-choose.html', seasons=seasons, season=year, choices=choices)
+
+
+@main_bp.route('/meets/<int:year>/<gender>')
+def meets_bracket(year, gender):
+    """One season's tournament for one gender, as a bracket: State, then each
+    Regional with the Sectionals that feed it."""
+    from ..queries.meet_results import GENDER_SLUGS, meet_seasons, meets_index
+
+    seasons = meet_seasons()
+    gender_name = GENDER_SLUGS.get(gender.lower())
+    if not gender_name or year not in seasons:
+        abort(404)
+    return render_template('meets.html', index=meets_index(year, gender_name), seasons=seasons,
+                           season=year, gender=gender_name)
 
 
 @main_bp.route('/meets/<int:year>/<gender>/<meet_type>/<int:num>')
@@ -269,7 +290,7 @@ def meet_page(year, gender, meet_type, num):
     detail = meet_detail(year, gender_name, type_name, num)
     if detail is None:
         abort(404)
-    # The season's bracket feeds the title's meet switcher.
+    # The season's bracket fills the header's Change meet menu (_meet-filters.html).
     return render_template('meet.html', d=detail, index=meets_index(year, gender_name))
 
 
@@ -466,7 +487,6 @@ def robots_txt():
 @main_bp.route('/sitemap.xml')
 def sitemap_xml():
     # ~28,000 URLs: built once per Track.db and host, not on every request.
-    from ..queries.cache import _db_fingerprint
     xml = _sitemap_xml(request.url_root, _db_fingerprint())
     return Response(xml, mimetype='application/xml')
 
@@ -478,8 +498,6 @@ def _sitemap_xml(_root, _fingerprint):
         url_for('main.search_page', _external=True),
         url_for('main.regional_predictions_2026_report_page', _external=True),
         url_for('main.percentiles_query_page', _external=True),
-        url_for('main.sectional_trends_page', _external=True),
-        url_for('main.hypothetical_query_page', _external=True),
         url_for('main.regional_qualifiers_page', _external=True),
         url_for('main.state_qualifiers_page', _external=True),
         url_for('main.state_predictions_2026_report_page', _external=True),
@@ -502,6 +520,11 @@ def _sitemap_xml(_root, _fingerprint):
         pages.append(url_for('main.school_dashboard', school_id=sid, _external=True))
 
     xml_entries = []
+    # Each season's Boys and Girls bracket (the Results pages).
+    from ..queries.meet_results import meet_seasons
+    for year in meet_seasons():
+        for g in ('boys', 'girls'):
+            pages.append(url_for('main.meets_bracket', year=year, gender=g, _external=True))
     for loc in pages:
         xml_entries.append(f'  <url><loc>{loc}</loc></url>')
 

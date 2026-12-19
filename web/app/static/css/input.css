@@ -49,6 +49,24 @@
   --color-gold-ink: #5c4300;
   --color-silver: #c9ced6;
   --color-bronze: #dc9453;
+  /* The meet podium's steps (light top to deep bottom, with a numeral ink)
+     and its softer medal washes (the top-three tiles when fewer than three
+     teams scored). Gold's step is gold-light to gold, numeral gold-ink. */
+  --color-gold-wash: #f6e7b0;
+  --color-silver-light: #dfe3e9;
+  --color-silver-deep: #bcc3cd;
+  --color-silver-ink: #3d4653;
+  --color-silver-wash: #e8eaee;
+  --color-bronze-light: #f0cda9;
+  --color-bronze-deep: #d39b67;
+  --color-bronze-ink: #5e3510;
+  --color-bronze-wash: #f2d9c1;
+
+  /* The state automatic-qualifying standard: the "STAN" tag on marks that
+     meet it and the event's "Standard" chip (meet pages). */
+  --color-stan: #047857;
+  --color-stan-wash: #ecfdf5;
+  --color-stan-line: #a7f3d0;
 
   /* Boys / Girls / Schools, where a page color-codes them. */
   --color-boys: #2563eb;

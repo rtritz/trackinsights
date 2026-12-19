@@ -123,7 +123,13 @@ def rule_cut(marks, spots, standard, lower_is_better):
 
     None when the pool is smaller than the open spots: everyone in it
     advanced, so there is no line to fall short of.
+
+    (None, 'closed') when there are no open spots and no standard to meet
+    (automatic qualifiers filled the field, or a season whose standards are
+    not entered yet): nobody outside the top 3 gets in.
     """
+    if spots <= 0 and standard is None:
+        return None, 'closed'
     ordered = sorted(marks, reverse=not lower_is_better)
     meeting = sum(1 for value in ordered if meets_standard(value, standard, lower_is_better))
     if standard is not None and meeting >= spots:
@@ -137,5 +143,7 @@ def advances(value, cut, lower_is_better):
     """Whether a non-automatic mark gets in against a rule_cut() result."""
     if cut is None:
         return True
-    line, _path = cut
+    line, path = cut
+    if path == 'closed':
+        return False
     return value == line or is_better(value, line, lower_is_better)

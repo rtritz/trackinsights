@@ -9,10 +9,7 @@
   <div class="relative max-w-6xl mx-auto">
 
     <div class="relative space-y-6">
-      {{ page_header(((current_year ~ ' ') if current_year else '') ~ (page_heading|default('Unofficial State Qualifiers')), page_subtitle|default("Unofficial lists. Scratches at Regionals aren't shown.")) }}
-
-      <div>
-        <div class="flex flex-wrap items-center gap-3">
+      {% call page_header(((current_year ~ ' ') if current_year else '') ~ (page_heading|default('Unofficial State Qualifiers')), page_subtitle|default("Unofficial lists. Scratches at Regionals aren't shown.")) %}
           <div class="ti-seg" role="group" aria-label="Team" id="gender-group"></div>
           <button id="top-list-btn" type="button"
             class="ml-auto btn btn-sm btn-outline border-primary text-primary hover:bg-primary hover:text-primary-content gap-2"
@@ -20,8 +17,7 @@
             <span id="top-list-btn-icon" aria-hidden="true" class="inline-flex"></span>
             <span id="top-list-btn-label" class="hidden sm:inline">Combined Regional Results</span>
           </button>
-        </div>
-      </div>
+      {% endcall %}
 
       <section id="event-jump-wrap" class="hidden bg-base-100/90 backdrop-blur-sm border-y border-x border-base-300/70 px-2 py-2 sm:px-3 sm:py-3" style="border-left-width: 1.5px; border-right-width: 1.5px;">
         <div id="event-jump-bar" class="flex flex-wrap justify-center gap-2"></div>

@@ -10,7 +10,9 @@
 (function () {
   'use strict';
 
-  const LINK = 'text-inherit hover:underline';
+  // The site's name links: athletes red, schools dark; underline on hover.
+  const ATHLETE_LINK = 'ti-name text-primary';
+  const SCHOOL_LINK = 'ti-name hover:text-primary';
 
   /**
    * One <tr>: rank, name (linked to the athlete, or to the school for a relay),
@@ -26,9 +28,9 @@
     const linkable = !entry.is_placeholder && name !== '-';
     let nameHtml = esc(name);
     if (linkable && entry.athlete_id) {
-      nameHtml = `<a href="/athlete-dashboard/${encodeURIComponent(entry.athlete_id)}" class="${LINK}">${esc(name)}</a>`;
+      nameHtml = `<a href="/athlete-dashboard/${encodeURIComponent(entry.athlete_id)}" class="${ATHLETE_LINK}">${esc(name)}</a>`;
     } else if (linkable && entry.school_id && !entry.name) {
-      nameHtml = `<a href="/school-dashboard/${encodeURIComponent(entry.school_id)}" class="${LINK}">${esc(name)}</a>`;
+      nameHtml = `<a href="/school-dashboard/${encodeURIComponent(entry.school_id)}" class="${SCHOOL_LINK}">${esc(name)}</a>`;
     }
     if (entry.qualifier_type === 'fill' || entry.is_callback) {
       nameHtml += ' <span class="text-blue-600 font-semibold">(callback)</span>';
@@ -36,7 +38,7 @@
     if (entry.is_placeholder) tr.classList.add('text-orange-600', 'bg-orange-50');
     const school = entry.school || '';
     const schoolHtml = (!entry.is_placeholder && entry.school_id && school && school !== '-')
-      ? `<a href="/school-dashboard/${encodeURIComponent(entry.school_id)}" class="${LINK}">${esc(school)}</a>`
+      ? `<a href="/school-dashboard/${encodeURIComponent(entry.school_id)}" class="${SCHOOL_LINK}">${esc(school)}</a>`
       : esc(school);
     const standard = Boolean(entry.met_standard) || entry.qualifier_type === 'standard';
     const resultHtml = esc(entry.result) + (standard ? ' <span class="text-emerald-700 font-bold ml-1">STAN</span>' : '');

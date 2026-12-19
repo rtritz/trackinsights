@@ -54,8 +54,8 @@
 .event-results { min-width: 0; }
 .event-table-scroll { overflow-x: auto; max-height: 340px; }
 .event-results table { width: 100%; min-width: 480px; table-layout: fixed; border-collapse: collapse; font-size: 13px; text-align: center; }
-.event-results th { background: var(--color-blush-100); color: var(--athlete-accent); font-weight: 700; position: sticky; top: 0; }
-.event-results td, .event-results th { width: calc(100% / 6); padding: 9px 8px; white-space: normal; overflow-wrap: anywhere; border-bottom: 1px solid #edf0f4; }
+.event-results th { font-weight: 700; position: sticky; top: 0; } /* colors: .ti-thead (gray, as on every table) */
+.event-results td, .event-results th { padding: 9px 8px; white-space: normal; overflow-wrap: anywhere; border-bottom: 1px solid #edf0f4; }
 .event-results td { color: var(--color-muted); }
 .prelim-marker { color: var(--athlete-accent); font-size: 10px; }
 .event-progression { min-width: 0; border-left: 1px solid #edf0f4; padding-left: 20px; }

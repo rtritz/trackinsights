@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'components/_ui.html' import more_chevron %}
 
 {% block title %}2026 Regional Predictions - Track Insights{% endblock %}
 {% block meta_description %}Projected 2026 Indiana Regional team scores, built from the four Sectionals that feed each Regional.{% endblock %}
@@ -86,7 +87,7 @@
                 {% elif regional.rows %}
                       <table class="rp-table">
                         <thead>
-                          <tr>
+                          <tr class="ti-thead">
                             <th>Pl.</th>
                             <th>Team</th>
                             <th class="text-right">Pts</th>
@@ -104,7 +105,7 @@
                       </table>
                       {% if regional.rows|length > 10 %}
                         <div class="flex justify-end px-2 pb-2">
-                          <button class="btn btn-xs btn-outline btn-primary rounded-full show-all-btn" data-gender="girls" data-regional="{{ regional_num }}">Show All</button>
+                          <button type="button" class="ti-more text-sm show-all-btn" aria-expanded="false" data-gender="girls" data-regional="{{ regional_num }}"><span data-label>Show all</span>{{ more_chevron() }}</button>
                         </div>
                         <script>
                         window._regionalGirlsRows = window._regionalGirlsRows || {};
@@ -154,7 +155,7 @@
                 {% if regional.rows %}
                   <table class="rp-table">
                     <thead>
-                      <tr>
+                      <tr class="ti-thead">
                         <th>Pl.</th>
                         <th>Team</th>
                         <th class="text-right">Pts</th>
@@ -172,7 +173,7 @@
                   </table>
                   {% if regional.rows|length > 10 %}
                     <div class="flex justify-end px-2 pb-2">
-                      <button class="btn btn-xs btn-outline btn-primary rounded-full show-all-btn" data-gender="boys" data-regional="{{ regional_num }}">Show All</button>
+                      <button type="button" class="ti-more text-sm show-all-btn" aria-expanded="false" data-gender="boys" data-regional="{{ regional_num }}"><span data-label>Show all</span>{{ more_chevron() }}</button>
                     </div>
                     <script>
                     window._regionalBoysRows = window._regionalBoysRows || {};
@@ -221,9 +222,9 @@
           var tbody = document.getElementById(gender + '-tbody-' + regional);
           var key = gender === 'girls' ? '_regionalGirlsRows' : '_regionalBoysRows';
           var allRows = (window[key] || {})[regional] || [];
-          var expand = btn.textContent === 'Show All';
+          var expand = btn.getAttribute('aria-expanded') !== 'true';
           renderRows(tbody, expand ? allRows : allRows.slice(0, 10));
-          btn.textContent = expand ? 'Collapse' : 'Show All';
+          TI.setMore(btn, expand ? 'Show fewer' : 'Show all', expand);
         });
       });
     });

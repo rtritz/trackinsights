@@ -29,7 +29,7 @@
   <section class="home-search-hero" aria-label="Search Indiana track and field">
     {# The site's name over the search box: the logo's wordmark (white TRACK,
        silver INSIGHTS). The alt text keeps the name for screen readers. #}
-    <h1 class="home-hero-title"><img src="{{ url_for('static', filename='images/brand/wordmark-on-dark.svg') }}" alt="Track Insights" width="1000" height="77"></h1>
+    <h1 class="home-hero-title"><img src="{{ url_for('static', filename='images/brand/wordmark_on_dark.svg') }}" alt="Track Insights" width="1000" height="77"></h1>
     <div class="home-search-wrap">
       <form id="homeSearchForm" role="search" autocomplete="off">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
@@ -179,11 +179,12 @@
         <div class="about-heading"><h3 class="font-impact italic text-primary">Stats</h3></div>
         <p class="about-stats-lead">Our app focuses on IHSAA playoff results (Sectional, Regional, and State) from 2023 to the present. Our database includes:</p>
         <ul class="about-stats">
-          <li><span class="font-impact text-primary">23,000+</span><small>Athletes</small></li>
-          <li><span class="font-impact text-primary">8,150+</span><small>Relay Results</small></li>
-          <li><span class="font-impact text-primary">62,500+</span><small>Individual Results</small></li>
-          <li><span class="font-impact text-primary">400+</span><small>Member Schools</small></li>
-          <li><span class="font-impact text-primary">246</span><small>Meets</small></li>
+          {# Counted from Track.db (routes/main_routes.py _site_stats), so they
+             keep up with the data on their own. #}
+          <li><span class="font-impact text-primary">{{ site_stats.athletes }}</span><small>Athletes</small></li>
+          <li><span class="font-impact text-primary">{{ site_stats.results }}</span><small>Results</small></li>
+          <li><span class="font-impact text-primary">{{ site_stats.schools }}</span><small>Member Schools</small></li>
+          <li><span class="font-impact text-primary">{{ site_stats.meets }}</span><small>Meets</small></li>
         </ul>
       </div>
     </div>

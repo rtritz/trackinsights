@@ -33,7 +33,8 @@ def test_a_server_error_does_not_show_its_text(app, client, monkeypatch):
     def broken(*_args, **_kwargs):
         raise RuntimeError("secret internal detail at C:/path/Track.db")
 
-    monkeypatch.setattr(api_routes, "get_sectional_event_trends_options", broken)
-    response = client.get("/api/sectional-trends/options")
+    monkeypatch.setattr(api_routes, "_serve_precomputed", lambda *_a, **_k: None)
+    monkeypatch.setattr(api_routes, "get_percentiles_report", broken)
+    response = client.get("/api/percentiles?genders=Boys")
     assert response.status_code == 500
     assert "secret" not in response.get_data(as_text=True)

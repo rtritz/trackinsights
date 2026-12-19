@@ -50,13 +50,10 @@ EXPECTED = {
     '/api/rankings/<gender>/<season>': (200, 404),
     # These need query arguments to do anything; without them they answer, but
     # a 400 is a legitimate "you did not ask me anything".
-    '/api/hypothetical-rank': (200, 400),
     '/api/percentiles': (200, 400),
-    '/api/sectional-trends': (200, 400),
     '/api/regional-qualifiers': (200, 400),
     '/api/regional-qualifiers/top-list': (200, 400),
     '/api/state-qualifiers': (200, 400),
-    '/insights/hypothetical/result': (200, 400),
     # The About page moved onto the homepage; the old address sends people there.
     '/about': (301,),
     # The nav's Results link now opens the meets pages; the old address sends people there.

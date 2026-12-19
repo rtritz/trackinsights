@@ -2,7 +2,7 @@
  *
  * Loads the rankings for the mark and fills in the summary; the projections
  * and ranking cards are drawn by result-detail-common.js (shared with the
- * hypothetical page), loaded first. Values come from data- attributes on
+ * the shared result-detail script), loaded first. Values come from data- attributes on
  * #detail-root, not templated into the JavaScript.
  */
 document.addEventListener('DOMContentLoaded', async () => {

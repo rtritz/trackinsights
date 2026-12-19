@@ -1,3 +1,4 @@
+{% from 'components/_ui.html' import more_chevron %}
       {% if results %}
       <ol class="leaderboard-mobile divide-y divide-gray-300/70" aria-label="{{ event_name }} leaderboard">
         {% for entry in results[:10] %}
@@ -6,17 +7,17 @@
           <span class="w-7 shrink-0 font-impact italic text-primary text-lg text-center">{{ loop.index }}</span>
           <div class="min-w-0 flex-1">
           {% if is_relay %}
-          <a class="block truncate text-sm font-semibold link link-hover" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">
+          <a class="block truncate text-sm font-semibold ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">
             {{ result.school.school_name }}
           </a>
           <p class="truncate text-xs text-base-content/60">{{ result.athlete_names|relay_names or 'Relay lineup unavailable' }}</p>
           {% else %}
-          <a class="block truncate text-sm font-semibold link link-hover" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">
+          <a class="block truncate text-sm font-semibold ti-name text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">
             {{ result.athlete.first|title }} {{ result.athlete.last|title }}
           </a>
           <p class="truncate text-xs text-base-content/60">
             {% if result.athlete.school %}
-            <a class="link link-hover" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>
+            <a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>
             {% else %}—{% endif %}
           </p>
           {% endif %}
@@ -37,7 +38,7 @@
       <div class="leaderboard-desktop overflow-x-auto">
         <table class="table table-zebra table-sm text-sm">
           <thead>
-            <tr class="text-[11px] uppercase tracking-wide text-base-content/55">
+            <tr class="ti-thead">
               <th scope="col" class="w-12 px-3 py-2">Rank</th>
               <th scope="col" class="px-3 py-2">{{ 'School' if is_relay else 'Athlete' }}</th>
               <th scope="col" class="px-3 py-2">{{ 'Relay members' if is_relay else 'School' }}</th>
@@ -53,12 +54,12 @@
               <th class="px-3 py-2 font-impact italic text-primary">{{ loop.index }}</th>
             {% if is_relay %}
             <td class="px-3 py-2 font-semibold whitespace-nowrap">
-              <a class="link link-hover" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">{{ result.school.school_name }}</a>
+              <a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">{{ result.school.school_name }}</a>
             </td>
             <td class="px-3 py-2">{{ result.athlete_names|relay_names or 'Relay lineup unavailable' }}</td>
             {% else %}
             <td class="px-3 py-2 font-semibold whitespace-nowrap">
-              <a class="link link-hover" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">
+              <a class="ti-name text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">
                 {{ result.athlete.first|title }} {{ result.athlete.last|title }}
                 </a>
                 {% if not is_relay and result.result_type == 'Prelim' %}
@@ -66,7 +67,7 @@
                 {% endif %}
               </td>
               <td class="px-3 py-2 whitespace-nowrap">
-                {% if result.athlete.school %}<a class="link link-hover" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %}
+                {% if result.athlete.school %}<a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %}
               </td>
               {% endif %}
               <td class="px-3 py-2 font-impact italic text-primary text-lg whitespace-nowrap">{{ result.result }}</td>
@@ -83,7 +84,7 @@
       </div>
       {% if results|length > 10 %}
       <details class="leaderboard-mobile mx-3 mb-3 border-t border-base-200 pt-2">
-        <summary class="cursor-pointer text-sm font-semibold text-primary">Show all {{ results|length }} filtered marks</summary>
+        <summary class="ti-more list-none text-sm"><span>Show all {{ results|length }}</span>{{ more_chevron() }}</summary>
         <ol start="11" class="mt-2 divide-y divide-gray-300/70">
           {% for entry in results[10:] %}
           {% set result = entry.result %}
@@ -91,12 +92,12 @@
             <span class="w-7 shrink-0 text-center font-impact italic text-primary">{{ loop.index + 10 }}</span>
             <div class="min-w-0 flex-1">
               {% if is_relay %}
-              <a class="block truncate text-sm font-semibold link link-hover" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">{{ result.school.school_name }}</a>
+              <a class="block truncate text-sm font-semibold ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">{{ result.school.school_name }}</a>
               <p class="truncate text-xs text-base-content/55">{{ result.athlete_names|relay_names or 'Relay lineup unavailable' }} · {{ result.meet.year }}</p>
               {% else %}
-              <a class="block truncate text-sm font-semibold link link-hover" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">{{ result.athlete.first|title }} {{ result.athlete.last|title }}</a>
+              <a class="block truncate text-sm font-semibold ti-name text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">{{ result.athlete.first|title }} {{ result.athlete.last|title }}</a>
               <p class="truncate text-xs text-base-content/55">
-                {% if result.athlete.school %}<a class="link link-hover" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %} · {{ result.meet.year }}
+                {% if result.athlete.school %}<a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %} · {{ result.meet.year }}
               </p>
               {% endif %}
             </div>
@@ -107,7 +108,7 @@
         </ol>
       </details>
       <details class="leaderboard-desktop mx-4 mb-3 border-t border-base-200 pt-2">
-        <summary class="cursor-pointer text-sm font-semibold text-primary">Show all {{ results|length }} filtered marks</summary>
+        <summary class="ti-more list-none text-sm"><span>Show all {{ results|length }}</span>{{ more_chevron() }}</summary>
         <div class="overflow-x-auto">
           <table class="table table-zebra table-sm text-sm">
             <tbody>
@@ -116,12 +117,12 @@
               <tr>
                 <th class="px-3 py-2 font-impact italic text-primary">{{ loop.index + 10 }}</th>
                 {% if is_relay %}
-                <td class="px-3 py-2 font-semibold whitespace-nowrap"><a class="link link-hover" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">{{ result.school.school_name }}</a></td>
+                <td class="px-3 py-2 font-semibold whitespace-nowrap"><a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">{{ result.school.school_name }}</a></td>
                 <td class="px-3 py-2">{{ result.athlete_names|relay_names or 'Relay lineup unavailable' }}</td>
                 {% else %}
-                <td class="px-3 py-2 font-semibold whitespace-nowrap"><a class="link link-hover" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">{{ result.athlete.first|title }} {{ result.athlete.last|title }}</a></td>
+                <td class="px-3 py-2 font-semibold whitespace-nowrap"><a class="ti-name text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">{{ result.athlete.first|title }} {{ result.athlete.last|title }}</a></td>
                 <td class="px-3 py-2 whitespace-nowrap">
-                  {% if result.athlete.school %}<a class="link link-hover" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %}
+                  {% if result.athlete.school %}<a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %}
                 </td>
                 {% endif %}
                 <td class="px-3 py-2 font-impact italic text-primary text-lg whitespace-nowrap">{{ result.result }}</td>

@@ -65,7 +65,8 @@ document.addEventListener('DOMContentLoaded', () => {
       return {x: distributionCoordinate(rawValue, data), y: Number(count)};
     }).sort((a, b) => a.x - b.x);
   };
-  const distributionScaleBounds = (data) => {
+  // The data's own range: lowest to highest mark (or the focus window).
+  const distributionRawBounds = (data) => {
     const points = distributionPoints(data);
     if (!points.length) return {min: 0, max: 1};
     let min = points[0].x;
@@ -83,8 +84,20 @@ document.addEventListener('DOMContentLoaded', () => {
     if (max <= min) return {min: min - 0.5, max: max + 0.5};
     return {min, max};
   };
+  // The axis range: the data's range widened out to the nearest round step on
+  // each side, so both ends are round values like every tick between them.
+  const distributionScaleBounds = (data) => {
+    const raw = distributionRawBounds(data);
+    const step = distributionTickStep(data);
+    if (!Number.isFinite(step) || step <= 0) return raw;
+    const snap = (value) => Number(value.toPrecision(12));
+    return {
+      min: snap(Math.floor(raw.min / step + 1e-9) * step),
+      max: snap(Math.ceil(raw.max / step - 1e-9) * step),
+    };
+  };
   const distributionTickStep = (data) => {
-    const bounds = distributionScaleBounds(data);
+    const bounds = distributionRawBounds(data);
     const range = bounds.max - bounds.min;
     if (range <= 0) return 1;
     // Choose readable time increments in seconds even when the chart coordinate
@@ -100,11 +113,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const secondsStep = factor * magnitude;
       return secondsStep / (data.distributionUsesMinutes ? 60 : 1);
     }
-    const targetStep = range / 12;
-    const magnitude = 10 ** Math.floor(Math.log10(targetStep));
-    const normalized = targetStep / magnitude;
-    const factor = [1, 2, 2.5, 5, 10].find((value) => value >= normalized) || 10;
-    return factor * magnitude;
+    // Field marks are in inches: steps that land on whole feet (or half and
+    // quarter feet for short ranges), so ticks read 20'00", 22'00", 24'00".
+    const targetStep = range / 8;
+    const inchSteps = [1, 2, 3, 6, 12, 24, 36, 60, 120, 240, 360, 600];
+    return inchSteps.find((value) => value >= targetStep) || inchSteps[inchSteps.length - 1];
   };
   const distributionCanvas = document.getElementById('event-distribution-chart');
   const distributionFrame = document.getElementById('distribution-chart-frame');

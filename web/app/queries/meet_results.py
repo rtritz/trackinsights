@@ -55,7 +55,7 @@ EVENT_LABELS = {
 
 
 def meet_title(meet_type: str, meet_num: Optional[int]) -> str:
-    return 'State Finals' if meet_type == 'State' else f'{meet_type} {meet_num}'
+    return 'State Meet' if meet_type == 'State' else f'{meet_type} {meet_num}'
 
 
 def meet_slug(meet) -> Dict[str, Any]:
@@ -197,8 +197,11 @@ def meets_index(year: int, gender: str) -> Dict[str, Any]:
     def card(m):
         teams = scores.get(m['meet_id'], [])
         winners = [t for t in teams if t['rank'] == 1 and t['points'] > 0]
+        # Each school's team place and points here, by name (the tournament
+        # page's playoff path shows how a school did at each meet).
+        standings = {t['name']: [t['rank'], t['points']] for t in teams}
         return dict(m, slug=meet_slug(m), winners=winners, top=teams[:5], team_count=len(teams),
-                    has_results=bool(teams),
+                    has_results=bool(teams), standings=standings,
                     schools=sorted(names.get(s, '') for s in participants.get(m['meet_id'], ())))
 
     state = next((card(m) for m in meets if m['meet_type'] == 'State'), None)
@@ -208,7 +211,10 @@ def meets_index(year: int, gender: str) -> Dict[str, Any]:
         regionals.append(dict(card(r), sectionals=sectionals))
     placed = {s['meet_id'] for r in regionals for s in r['sectionals']}
     unplaced = [card(s) for s in meets if s['meet_type'] == 'Sectional' and s['meet_id'] not in placed]
-    return dict(year=year, gender=gender, state=state, regionals=regionals, unplaced=unplaced,
+    # Each entered school's logo, by name (the tournament page's school
+    # filter shows the chosen school's logo in its chip).
+    logos = {name: _logo(sid) for sid, name in names.items() if name and _logo(sid)}
+    return dict(year=year, gender=gender, state=state, regionals=regionals, unplaced=unplaced, logos=logos,
                 has_results=any(scores.get(m['meet_id']) for m in meets))
 
 
@@ -294,6 +300,12 @@ def meet_detail(year: int, gender: str, meet_type: str, num: int) -> Optional[Di
                 e.pop('_key', None)
                 e['scoring'] = key == 'final' and e['place'] in table
                 e['place_label'] = _ordinal(e['place']) if e['place'] else '—'
+        # Team points each finalist earned: the one scoring rule
+        # (common/scoring.py), ties splitting the places they share -- so an
+        # event's points add up to what it gave the team scores.
+        earned = scoring.points_by_place(table, [(i, e['place']) for i, e in enumerate(groups['final']) if e['place']])
+        for i, e in enumerate(groups['final']):
+            e['points'] = earned.get(i) or None
         ordered.append(dict(name=event, label=EVENT_LABELS.get(event, event),
                             relay='Relay' in event, final=groups['final'], prelim=groups['prelim'],
                             standard=get_state_standard_display(gender, event, year)))

@@ -1,0 +1,54 @@
+{# A meet page's header: the meet as the title ("2026 Boys Regional 1"; no
+   host line), in the site's pink header box like every header that holds
+   controls (Meet Results and the tournament page alike). Under a rule: a link back to the season ("← 2026 Boys Tournament") on
+   the left and the Change meet menu on the right (the season in bracket
+   order: State Meet, then each Regional with the Sectionals that feed it;
+   picking one opens it). No Season or Boys/Girls tabs -- as on the season
+   page, those were chosen on /meets; the back link is the way to them.
+   index: meets_index(season, gender); current: the meet on screen (its meet_id). #}
+{% from 'components/_ui.html' import page_header %}
+
+{% macro meet_label(x) %}{{ x.title }}{% if x.host %} at {{ x.host }}{% endif %}{% endmacro %}
+
+{% macro meet_option(x, current) %}
+<option value="{{ url_for('main.meet_page', **x.slug) }}" {% if x.meet_id == current %}selected{% endif %}>{{ meet_label(x) | trim }}</option>
+{% endmacro %}
+
+{% macro meet_menu(index, current) %}
+<label class="flex w-full items-center gap-2 sm:w-auto">
+  <span class="shrink-0 text-sm font-medium text-base-content/60">Change meet</span>
+  <select id="meet-select" autocomplete="off"
+          class="h-[34px] min-w-0 flex-1 cursor-pointer rounded-lg border ti-header-rule bg-white/70 pl-3 pr-8 text-sm font-medium text-base-content transition focus-visible:outline-2 focus-visible:outline-primary sm:w-72 sm:flex-none">
+    {% if index and index.state %}
+    {{ meet_option(index.state, current) }}
+    {% for r in index.regionals %}
+    <optgroup label="{{ meet_label(r) | trim }}">
+      {{ meet_option(r, current) }}
+      {% for s in r.sectionals %}{{ meet_option(s, current) }}{% endfor %}
+    </optgroup>
+    {% endfor %}
+    {% if index.unplaced %}
+    <optgroup label="Other Sectionals">
+      {% for s in index.unplaced %}{{ meet_option(s, current) }}{% endfor %}
+    </optgroup>
+    {% endif %}
+    {% endif %}
+  </select>
+</label>
+<script>
+document.getElementById('meet-select')?.addEventListener('change', e => {
+  if (e.target.value) location.href = e.target.value;
+});
+</script>
+{% endmacro %}
+
+{% macro meet_header(title, subtitle, season, gender, index, current=None) %}
+{% call page_header(title, subtitle) %}
+  <a href="{{ url_for('main.meets_bracket', year=season, gender=gender | lower) }}"
+     class="group inline-flex items-center gap-1.5 text-sm font-medium text-base-content/70 transition hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
+    <svg class="h-4 w-4 transition group-hover:-translate-x-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.61l4.19 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.61 9.25h10.64A.75.75 0 0 1 17 10Z" clip-rule="evenodd"/></svg>
+    {{ season }} {{ gender }} Tournament
+  </a>
+  {{ meet_menu(index, current) }}
+{% endcall %}
+{% endmacro %}

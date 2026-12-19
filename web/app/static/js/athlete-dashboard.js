@@ -144,8 +144,8 @@ const shareStatus = document.getElementById('share-dashboard-status');
         let adjusting = false;
         let photoSharpness = 'sharp';
 
-        // Only the latest season and the PR cards show at first; older seasons
-        // wait in the archive.
+        // Only the athlete's latest season and the PR cards show at first; the
+        // rest wait behind the "Past seasons" button.
         const seasonYears = allCards.filter(card => card.kind !== 'pr').map(card => card.year);
         const latestYear = seasonYears.length ? Math.max(...seasonYears) : null;
         const currentCards = allCards.filter(card => card.kind === 'pr' || card.year === latestYear);
@@ -280,7 +280,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
         function updateArchiveButton() {
             archiveButton.hidden = archivedCount === 0;
             archiveButton.setAttribute('aria-pressed', String(showArchive));
-            archiveButton.textContent = showArchive ? 'Hide archive' : `Archive (${archivedCount})`;
+            archiveButton.textContent = showArchive ? 'Hide past seasons' : `Past seasons (${archivedCount})`;
             archiveButton.setAttribute('aria-label', showArchive
                 ? 'Hide cards from older seasons'
                 : `Show ${archivedCount} card${archivedCount === 1 ? '' : 's'} from older seasons`);
@@ -295,7 +295,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
         archiveButton.addEventListener('click', () => {
             const keep = cards[selectedCard]?.card_id;
             setArchive(!showArchive, keep);
-            setStatus(showArchive ? 'Showing every season.' : 'Showing the latest season and PRs.');
+            setStatus(showArchive ? 'Showing every season.' : 'Showing the latest season and playoff PRs.');
         });
 
         // The card as a transparent layer of type and logos, drawn over the photo.
@@ -1001,7 +1001,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
             <span class="personal-best-label">${label}</span>
             <span class="personal-best-value">${escapeHtml(best.result)}</span>
         </div>`;
-        }).join('') || '<p class="dashboard-empty">No personal bests recorded yet.</p>';
+        }).join('') || '<p class="dashboard-empty">No playoff bests recorded yet.</p>';
     }
 
     function renderProgression(eventName, rows, eventType) {
@@ -1017,21 +1017,33 @@ const shareStatus = document.getElementById('share-dashboard-status');
         if (points.length < 2) return '';
         const values = points.map(point => point.result_value);
         const low = Math.min(...values), high = Math.max(...values);
-        const pad = Math.max((high - low) * 0.45, high * 0.015, 0.1);
-        const min = Math.max(0, low - pad), max = high + pad;
-        const x = year => points.length === 1 ? 228 : 66 + (year - points[0].year) / (points.at(-1).year - points[0].year) * 316;
-        const y = value => 166 - (value - min) / (max - min) * 124;
-        // The site's one mark format (static/js/ti-utils.js).
+        // Round axis steps (seconds for track, inches for field) -- 4:10, 4:15,
+        // 4:20 or 20', 22', 24' -- picked so the axis shows 3 to 6 lines.
+        const steps = fieldEvent ? [1, 2, 3, 6, 12, 24, 36, 60, 120, 240] : [0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120];
+        const spread = Math.max(high - low, fieldEvent ? 6 : 0.5);
+        const step = steps.find(candidate => spread / candidate <= 4) || steps.at(-1);
+        const min = Math.max(0, Math.floor((low - step / 2) / step) * step);
+        const max = Math.ceil((high + step / 2) / step) * step;
+        const ticks = [];
+        for (let value = min; value <= max + step / 1000; value += step) ticks.push(Number(value.toFixed(4)));
+        // The first and last years sit well inside the plot, so their centered
+        // mark labels never run into the axis labels.
+        const x = year => 104 + (year - points[0].year) / (points.at(-1).year - points[0].year) * 252;
+        // Up is always better: faster times and longer marks sit higher, as on
+        // the site's other charts.
+        const y = value => fieldEvent ? 166 - (value - min) / (max - min) * 124 : 42 + (value - min) / (max - min) * 124;
+        // The site's one mark format (static/js/ti-utils.js); round axis
+        // values drop their ".00".
         const format = value => TI.formatMark(value, fieldEvent);
-        const ticks = Array.from({length: 5}, (_, index) => min + (max - min) * index / 4);
+        const tickLabel = value => format(value).replace(/\.00(?=$|")/, '');
         return `<svg class="progression-chart" viewBox="0 0 420 220" role="img" aria-label="${escapeHtml(eventName)} yearly best playoff progression">
             <title>${escapeHtml(eventName)} progression</title>
-            <desc>${escapeHtml(points.map(point => `${point.year}: ${point.result}`).join('; '))}</desc>
-            ${ticks.map(value => `<line x1="60" x2="400" y1="${y(value)}" y2="${y(value)}" stroke="#e4e8ef"/><text x="53" y="${y(value) + 4}" text-anchor="end">${format(value)}</text>`).join('')}
-            <text transform="translate(13 105) rotate(-90)" text-anchor="middle">${fieldEvent ? 'Distance (feet / inches)' : 'Time (seconds)'}</text>
+            <desc>${escapeHtml(points.map(point => `${point.year}: ${format(point.result_value)}`).join('; '))}</desc>
+            ${ticks.map(value => `<line x1="60" x2="400" y1="${y(value)}" y2="${y(value)}" stroke="#e4e8ef"/><text x="53" y="${y(value) + 4}" text-anchor="end">${tickLabel(value)}</text>`).join('')}
+            <text transform="translate(13 105) rotate(-90)" text-anchor="middle">${fieldEvent ? 'Farther' : 'Faster'} \u2192</text>
             <polyline points="${points.map(point => `${x(point.year)},${y(point.result_value)}`).join(' ')}" fill="none" stroke="#ad0a46" stroke-width="3" stroke-linejoin="round"/>
-            ${points.map((point, index) => `<circle cx="${x(point.year)}" cy="${y(point.result_value)}" r="4.5" fill="#ad0a46"><title>${escapeHtml(`${point.year}: ${point.result}`)}</title></circle>
-            <text class="point-label" x="${x(point.year)}" y="${y(point.result_value) - (index % 2 ? 13 : 15)}" text-anchor="middle">${escapeHtml(point.result)}</text>`).join('')}
+            ${points.map((point, index) => `<circle cx="${x(point.year)}" cy="${y(point.result_value)}" r="4.5" fill="#ad0a46"><title>${escapeHtml(`${point.year}: ${format(point.result_value)}`)}</title></circle>
+            <text class="point-label" x="${x(point.year)}" y="${y(point.result_value) - (index % 2 ? 13 : 15)}" text-anchor="middle">${escapeHtml(format(point.result_value))}</text>`).join('')}
             ${points.filter((point, index) => points.length <= 6 || index % Math.ceil(points.length / 6) === 0 || index === points.length - 1).map(point => `<text x="${x(point.year)}" y="194" text-anchor="middle">${point.year}</text>`).join('')}
         </svg>`;
     }
@@ -1078,10 +1090,12 @@ const shareStatus = document.getElementById('share-dashboard-status');
             const rows = events.get(name).sort((a, b) => b.year - a.year);
             const type = bests.find(best => best.event === name)?.event_type;
             const progression = renderProgression(name, rows, type);
+            // Class rank for individual events only: a relay team has no class year.
+            const showClassRank = !/relay/i.test(name);
             panel.innerHTML = `<div class="event-columns${progression ? '' : ' event-columns-results-only'}">
                 <div class="event-results"><h3>${escapeHtml(name)} Results</h3>
-                ${rows.length ? `<div class="event-table-scroll"><table><thead><tr><th scope="col">Year</th><th scope="col">Meet</th><th scope="col">${type === 'Field' || /jump|vault|throw|shot|discus/i.test(name) ? 'Mark' : 'Time'}</th><th scope="col">Place</th><th scope="col" title="Statewide rank for this event, year, gender and meet round">State Rank</th><th scope="col" title="Statewide rank among athletes in the same grade for this event, year, gender and meet round">Class Rank</th></tr></thead><tbody>
-                ${rows.map(row => `<tr><td>${escapeHtml(row.year)}</td><td>${escapeHtml(row.meet_type)}${row.result_type === 'Prelim' ? ' <span class="prelim-marker" title="Prelim result only; no final recorded">(P)</span>' : ''}</td><td>${escapeHtml(row.result || '\u2014')}</td><td>${ordinal(row.place)}</td><td>${formatRank(row.state_rank)}</td><td title="${escapeHtml(row.class_rank?.grade || (row.is_relay ? 'Class rank is unavailable for relay teams' : ''))}">${formatRank(row.class_rank)}</td></tr>`).join('')}
+                ${rows.length ? `<div class="event-table-scroll"><table><thead><tr class="ti-thead"><th scope="col">Year</th><th scope="col">Meet</th><th scope="col">${type === 'Field' || /jump|vault|throw|shot|discus/i.test(name) ? 'Mark' : 'Time'}</th><th scope="col">Place</th><th scope="col" title="Statewide rank for this event, year, gender and meet round">State Rank</th>${showClassRank ? '<th scope="col" title="Statewide rank among athletes in the same grade for this event, year, gender and meet round">Class Rank</th>' : ''}</tr></thead><tbody>
+                ${rows.map(row => `<tr><td>${escapeHtml(row.year)}</td><td>${escapeHtml(row.meet_type)}${row.result_type === 'Prelim' ? ' <span class="prelim-marker" title="Prelim result only; no final recorded">(P)</span>' : ''}</td><td>${escapeHtml(row.result || '\u2014')}</td><td>${ordinal(row.place)}</td><td>${formatRank(row.state_rank)}</td>${showClassRank ? `<td title="${escapeHtml(row.class_rank?.grade || '')}">${formatRank(row.class_rank)}</td>` : ''}</tr>`).join('')}
                 </tbody></table></div>` : '<p class="dashboard-empty">No playoff results recorded for this event.</p>'}</div>
                 ${progression ? `<div class="event-progression"><h3>${escapeHtml(name)} Progression</h3>${progression}</div>` : ''}
             </div>`;

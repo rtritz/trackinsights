@@ -228,50 +228,11 @@ def _count_result_types(entries):
         counts[label] = counts.get(label, 0) + 1
     return counts
 
-def _get_sectional_events():
-    """Every event the sectional-trends tool offers, both genders' hurdles included."""
-    groups = [
-        CONST.EVENT.ALL_TRACK,
-        CONST.EVENT.ALL_FIELD,
-        CONST.EVENT.ALL_GIRLS_HURDLES,
-        CONST.EVENT.ALL_BOYS_HURDLES,
-    ]
-
-    all_events = []
-    for group in groups:
-        for name in group:
-            if name not in all_events:
-                all_events.append(name)
-    return all_events
-
-def _get_sectional_years():
-    """Get available years from the database for sectional trends."""
-    years_query = (
-        db.session.query(Meet.year)
-        .filter(Meet.meet_type == "Sectional", Meet.year.isnot(None))
-        .distinct()
-        .order_by(Meet.year.desc())
-        .limit(10)
-        .all()
-    )
-    return [row[0] for row in years_query if row[0] is not None]
-
 @lru_cache(maxsize=32)
 def _get_event_types_map():
     """Fetch all event types in a single query and cache the result."""
     events = Event.query.all()
     return {e.event: (e.event_type or "Track") for e in events}
-
-def _get_all_sectional_events_list(gender: str):
-    """The events to analyse for one gender -- track, field, and that gender's hurdles."""
-    hurdles = (CONST.EVENT.ALL_GIRLS_HURDLES if gender == CONST.GENDER.GIRLS
-               else CONST.EVENT.ALL_BOYS_HURDLES)
-
-    all_events = []
-    for name in list(CONST.EVENT.ALL_TRACK) + list(CONST.EVENT.ALL_FIELD) + list(hurdles):
-        if name not in all_events:
-            all_events.append(name)
-    return all_events
 
 
 def _covered_rank_seasons():

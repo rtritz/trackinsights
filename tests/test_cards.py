@@ -95,10 +95,9 @@ def test_athlete_cards_follow_the_fixture_results(app, monkeypatch):
         theCards = list_cards_for_athlete(101)
         theKeys = [(c["year"], c["meet_type"], c["event"], c["acc1"], c["acc2"], c["kind"]) for c in theCards]
         assert theKeys == [
-            (2024, "Regional", "4 x 100 Relay", "Regional Champion", "State Qualifier", "accolade"),
             (2024, "Regional", "100 Meters", "State Qualifier", "", "accolade"),
             (2024, "Sectional", "100 Meters", "Regional Qualifier", "", "accolade"),
-            (2024, "Regional", "100 Meters", "Personal Record", "Set at 2024 Regional", "pr"),
+            (2024, "Regional", "100 Meters", "Playoff PR", "Set at 2024 Regional", "pr"),
             (2023, "Sectional", "100 Meters", "Sectional Finalist", "10th Place", "season"),
         ]
         assert theCards[0]["cardId"].startswith("TI24-REG-")
@@ -150,9 +149,9 @@ def test_stored_cards_db_is_read_when_it_matches_the_results(app, tmp_path):
         assert theStatus["count"] == theTotal
         list_cards_for_athlete.cache_clear()
         theStored = list_cards_for_athlete(102)
-        assert [c["acc1"] for c in theStored] == ["Regional Champion", "Regional Runner-Up", "Sectional Runner-Up", "Personal Record"]
-        assert theStored[3]["meet_id"] == 0
-        assert theStored[1]["cardId"] == card_id(102, 5, "100 Meters", 2024, "Regional")
+        assert [c["acc1"] for c in theStored] == ["Regional Runner-Up", "Sectional Runner-Up", "Playoff PR"]
+        assert theStored[2]["meet_id"] == 0
+        assert theStored[0]["cardId"] == card_id(102, 5, "100 Meters", 2024, "Regional")
 
 
 def test_cards_build_inside_the_dashboard_cache_without_touching_the_rest(app, tmp_path):
@@ -249,10 +248,10 @@ def test_cards_api_lists_urls_per_design(client):
     theResponse = client.get("/api/athletes/102/cards")
     assert theResponse.status_code == 200
     theCards = theResponse.get_json()["cards"]
-    assert len(theCards) == 4
-    assert [c["kind"] for c in theCards] == ["accolade", "accolade", "accolade", "pr"]
-    assert theCards[3]["download_name"]["E"] == "blake-sprinter-2024-pr-100-meters-e.png"
-    theCard = theCards[2]
+    assert len(theCards) == 3
+    assert [c["kind"] for c in theCards] == ["accolade", "accolade", "pr"]
+    assert theCards[2]["download_name"]["E"] == "blake-sprinter-2024-pr-100-meters-e.png"
+    theCard = theCards[1]
     assert theCard["meet_type"] == "Sectional"
     assert "?design=B&v=" in theCard["html_url"]["B"]
     assert ".png?design=E&v=" in theCard["png_url"]["E"]
@@ -360,7 +359,8 @@ def test_a_prelims_only_sprinter_gets_a_competitor_card(app):
         assert theCards[0]["kind"] == "season"
 
 
-def test_a_relay_only_athlete_gets_the_relay_card_through_the_link_table(app, client):
+def test_relays_never_get_cards(app, client):
+    # Relay rosters are often unknown, so cards cover individual events only.
     from app import db
     from app.models import Athlete, RelayAthlete
 
@@ -369,12 +369,10 @@ def test_a_relay_only_athlete_gets_the_relay_card_through_the_link_table(app, cl
         db.session.add(RelayAthlete(relay_id=2, athlete_id=903))
         db.session.commit()
         list_cards_for_athlete.cache_clear()
-        theCards = list_cards_for_athlete(903)
-        assert [(c["event"], c["acc1"]) for c in theCards] == [("4 x 100 Relay", "Regional Champion")]
-    theResponse = client.get("/api/athletes/903/cards")
-    assert theResponse.status_code == 200
-    assert len(theResponse.get_json()["cards"]) == 1
-
+        assert list_cards_for_athlete(903) == []          # on a relay roster only
+        assert all("Relay" not in c["event"] for c in list_cards_for_athlete(111))   # also ran relays
+        assert all("Relay" not in c["event"] for c in list_cards_for_athlete(101))
+    assert client.get("/api/athletes/903/cards").get_json()["cards"] == []
 
 def test_an_athlete_with_no_results_or_relays_has_no_cards(app, client):
     from app import db
@@ -398,7 +396,7 @@ def test_cards_come_newest_season_and_latest_round_first(app):
     with app.app_context():
         theCards = list_cards_for_athlete(101)
         theOrder = [(c["year"], c["meet_type"], c["place"]) for c in theCards]
-        assert theOrder == [(2024, "Regional", 1), (2024, "Regional", 3), (2024, "Sectional", 4), (2024, "Regional", 3), (2023, "Sectional", 10)]
+        assert theOrder == [(2024, "Regional", 3), (2024, "Sectional", 4), (2024, "Regional", 3), (2023, "Sectional", 10)]
 
 
 def test_a_stale_cards_db_is_ignored_in_favour_of_live_results(app, tmp_path):
@@ -427,50 +425,7 @@ def test_card_ids_carry_the_season_and_round(app):
     with app.app_context():
         theCards = list_cards_for_athlete(101)
         theIds = [c["cardId"][:8] for c in theCards]
-        assert theIds == ["TI24-REG", "TI24-REG", "TI24-SEC", "TI24-PR-", "TI23-SEC"]
-
-
-def test_relay_legs_earn_cards_too(app):
-    with app.app_context():
-        list_cards_for_athlete.cache_clear()
-        theRelayCards = [c for c in list_cards_for_athlete(111) if "Relay" in c["event"]]
-        theKeys = [(c["year"], c["meet_type"], c["event"], c["acc1"], c["acc2"]) for c in theRelayCards]
-        assert theKeys == [
-            (2024, "Sectional", "4 x 400 Relay", "Sectional Champion", "Regional Qualifier"),
-        ]
-        assert theRelayCards[0]["result"] == "4:05.00"
-        assert theRelayCards[0]["cardId"].startswith("TI24-SEC-")
-        assert theRelayCards[0]["kind"] == "accolade"
-
-
-def test_a_relay_only_athlete_gets_a_relay_card(app):
-    from app import db
-    from app.models import Athlete
-
-    with app.app_context():
-        db.session.add(Athlete(athlete_id=904, first="Relay", last="Four", school_id=1, gender="Girls", graduation_year=2026))
-        db.session.commit()
-        list_cards_for_athlete.cache_clear()
-        theCards = list_cards_for_athlete(904)
-        assert len(theCards) >= 1
-        assert all("Relay" in c["event"] for c in theCards)
-
-
-def test_a_relay_leg_linked_by_id_counts_even_when_the_roster_misspells_the_name(app):
-    from app import db
-    from app.models import Athlete, RelayAthlete, RelayResult
-
-    with app.app_context():
-        theRelay = db.session.query(RelayResult).filter_by(school_id=1, meet_id=14, event="4 x 400 Relay").one()
-        theRowId = db.session.execute(db.text(
-            "select rowid from relay_result where school_id=1 and meet_id=14 and event='4 x 400 Relay'")).scalar()
-        db.session.add(Athlete(athlete_id=905, first="Misspelt", last="Runner", school_id=1, gender="Girls", graduation_year=2026))
-        db.session.add(RelayAthlete(relay_id=theRowId, athlete_id=905))
-        db.session.commit()
-        list_cards_for_athlete.cache_clear()
-        theCards = list_cards_for_athlete(905)
-        assert [(c["event"], c["acc1"]) for c in theCards] == [("4 x 400 Relay", "Sectional Champion")]
-        assert theCards[0]["result"] == theRelay.result
+        assert theIds == ["TI24-REG", "TI24-SEC", "TI24-PR-", "TI23-SEC"]
 
 
 def test_a_linked_relay_from_the_other_gender_is_ignored(app):
@@ -524,7 +479,7 @@ def test_a_rebuilt_cards_db_is_picked_up_without_a_restart(app, tmp_path):
         app.config["CARDS_DB_PATH"] = thePath
         build_cards_db(thePath)
         list_cards_for_athlete.cache_clear()
-        assert list_cards_for_athlete(102)[0]["acc1"] == "Regional Champion"
+        assert list_cards_for_athlete(102)[0]["acc1"] == "Regional Runner-Up"
         theConnection = sqlite3.connect(thePath)
         theConnection.execute("update card set acc1 = 'Rebuilt Label' where athlete_id = 102 and sort_order = 0")
         theConnection.commit()
@@ -599,7 +554,7 @@ def test_a_pr_card_holds_the_best_mark_from_two_or_more_meets(app):
         assert theRecords[0]["result"] == "10.80"
         assert theRecords[0]["meet_id"] == 0
         assert theRecords[0]["cardId"] == record_card_id(101, "100 Meters", 2024)
-        assert get_card_data(101, 0, "100 Meters")["acc1"] == "Personal Record"
+        assert get_card_data(101, 0, "100 Meters")["acc1"] == "Playoff PR"
 
 
 def test_one_meet_in_an_event_earns_no_pr_card(app):
@@ -622,7 +577,7 @@ def test_pr_card_pages_and_images_render(client):
     assert theImage.mimetype == "image/png"
     theShare = client.get("/card/101/0/100 Meters/share")
     assert theShare.status_code == 200
-    assert b"Personal Record" in theShare.data
+    assert b"Playoff PR" in theShare.data
 
 
 def test_blackout_is_the_default_design(client):
@@ -677,3 +632,31 @@ def test_every_card_lists_its_photo_layer(client):
     for n in range(len(theCards)):
         assert "design=E" in theCards[n]["photo_url"]
         assert "layer=photo" in theCards[n]["photo_url"]
+
+
+def test_only_the_athletes_own_next_meet_settles_a_qualifier_card(app):
+    # A card follows the unofficial list until the athlete's OWN next meet has
+    # results; then whoever didn't compete there did not advance. Another
+    # regional's results (loaded first, or the only ones in) change nothing.
+    from app import db
+    from app.models import AthleteResult, Meet
+    from app.queries.cards import _next_stage_has_results
+
+    with app.app_context():
+        list_cards_for_athlete.cache_clear()
+        assert get_card_data(101, 1, "100 Meters")["acc1"] == "Regional Qualifier"   # 2023 Sectional 1, 10th
+
+        # Results arrive at Regional 2 (fed by Sectionals 5-8): no change.
+        db.session.add(Meet(meet_id=40, host="Regional 2", meet_type="Regional", meet_num=2, gender="Boys", year=2023))
+        db.session.add(AthleteResult(athlete_id=102, meet_id=40, event="100 Meters", result_type="Final",
+                                     result="11.00", result2=11.0, place=1, grade="SR"))
+        db.session.commit()
+        _next_stage_has_results.cache_clear(); list_cards_for_athlete.cache_clear()
+        assert get_card_data(101, 1, "100 Meters")["acc1"] == "Regional Qualifier"
+
+        # Results arrive at his own Regional 1 without him: no qualifier claim.
+        db.session.add(AthleteResult(athlete_id=102, meet_id=2, event="100 Meters", result_type="Final",
+                                     result="11.00", result2=11.0, place=1, grade="SR"))
+        db.session.commit()
+        _next_stage_has_results.cache_clear(); list_cards_for_athlete.cache_clear()
+        assert get_card_data(101, 1, "100 Meters")["acc1"] != "Regional Qualifier"

@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ season }} Meet Results - Track Insights{% endblock %}
+{% block meta_description %}Results from every {{ season }} IHSAA track and field Sectional, Regional and State meet, boys and girls: team scores and every event.{% endblock %}
+
+{% block content %}
+{% from 'components/_ui.html' import page_header, seg_tab %}
+{% from '_meet-podium.html' import podium with context %}
+{# Results (/meets, /meets/<year>): the visitor chooses -- nothing loads on a
+   guess. A season (the latest unless the address names one; tabs in the
+   header), then Boys or Girls: each a card with that season's State Meet
+   podium, so the choice has something worth seeing, and a button into the
+   bracket (/meets/<year>/<gender>, meets.html). #}
+
+<div class="ti-page">
+  <div class="mx-auto max-w-5xl">
+    {% call page_header('Meet Results') %}
+      <nav class="ti-seg max-w-full overflow-x-auto" aria-label="Season">
+        {% for y in seasons %}{{ seg_tab(y, url_for('main.meets_page', year=y), y == season) }}{% endfor %}
+      </nav>
+    {% endcall %}
+
+    {% if not choices %}
+    <p class="mt-12 text-center text-base-content/55">No meets found.</p>
+    {% else %}
+    <div class="mt-6 grid gap-6 md:grid-cols-2">
+      {% for c in choices %}
+      {% set st = c.index.state if c.index else None %}
+      {% set href = url_for('main.meets_bracket', year=season, gender=c.slug) %}
+      <section class="ti-card flex flex-col overflow-hidden" aria-labelledby="choose-{{ c.slug }}">
+        <div class="border-b border-base-200 px-5 py-4 text-center">
+          {# Each card is a season's tournament: "2026 Boys Tournament". #}
+          <h2 id="choose-{{ c.slug }}" class="font-impact text-3xl italic tracking-wide text-base-content">{{ season }} {{ c.gender }} Tournament</h2>
+          {% if not st %}<p class="mt-0.5 text-sm text-base-content/60">No {{ c.gender | lower }} meets this season</p>{% endif %}
+        </div>
+        <div class="flex flex-1 items-end px-5 pb-2 pt-5">
+          {% if st and st.top | length >= 3 %}
+          <div class="w-full">{{ podium(st.top, c.gender, season) }}</div>
+          {% elif st %}
+          <p class="w-full py-6 text-center text-sm text-base-content/55">State Meet results pending</p>
+          {% endif %}
+        </div>
+        {% if st %}
+        <div class="px-5 pb-5 pt-3">
+          <a href="{{ href }}" class="btn btn-primary group w-full" aria-label="Go to the {{ season }} {{ c.gender | lower }} tournament results">
+            Go
+            <svg class="h-4 w-4 transition group-hover:translate-x-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M3 10a.75.75 0 0 1 .75-.75h10.64l-4.19-3.96a.75.75 0 1 1 1.04-1.08l5.5 5.25a.75.75 0 0 1 0 1.08l-5.5 5.25a.75.75 0 1 1-1.04-1.08l4.19-3.96H3.75A.75.75 0 0 1 3 10Z" clip-rule="evenodd"/></svg>
+          </a>
+        </div>
+        {% endif %}
+      </section>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

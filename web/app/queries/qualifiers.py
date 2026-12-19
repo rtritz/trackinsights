@@ -796,6 +796,8 @@ def _advancement_from_rows(rows, next_stage_pairs, pair_of, lower_is_better_of, 
             values = [item["result_value"] for item in pool]
             spots = advancement.open_spots(stage, year, extra_autos=advancement.tied_auto_extra(autos.get(group, ())))
             cut = advancement.rule_cut(values, spots, get_state_standard(gender, group[1], year), lower_is_better)
+            if cut is not None and cut[1] == 'closed':
+                continue   # no open spots: only the automatic path exists
             if cut is None:
                 # Fewer contenders than spots means everyone outside the automatic
                 # places got in, so the poorest of them is the line.

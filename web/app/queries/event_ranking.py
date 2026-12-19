@@ -6,9 +6,9 @@ ranks whole programs statewide. The two were once `ranking.py` and `rankings.py`
 
 Two related jobs. Ranking a mark within a field -- a school, a sectional, the
 whole state -- with the competition rules that govern ties, and estimating
-where a hypothetical mark would have landed. Both read the same postseason
-rows and both have to agree with how a meet was actually scored, so they live
-together rather than beside the features that call them.
+where a mark would have landed. Both read the same postseason rows and both
+have to agree with how a meet was actually scored, so they live together
+rather than beside the features that call them.
 
 Depends on formatting for display and on shared for the row helpers; nothing
 here is imported back by either.
@@ -830,67 +830,5 @@ def _competition_rank_rows(rows: List[Dict[str, Any]], lower_is_better: bool, va
         ranked_row["rank"] = current_rank
         ranked.append(ranked_row)
     return ranked
-
-
-def _compute_all_event_difficulties_from_data(
-    year_event_results: dict,
-    all_events: list,
-    event_types_map: dict,
-    years: list,
-):
-    """
-    Compute difficulty rankings for all events in each season using pre-fetched data.
-    
-    Difficulty = |Cutoff - Median| / Median * 100
-    
-    Returns a dict mapping year -> list of events sorted by difficulty (descending).
-    
-    This version uses data already fetched in a single query, avoiding N+1 queries.
-    """
-    difficulty_rankings = {}
-
-    for year in years:
-        event_difficulties = []
-
-        for event_name in all_events:
-            all_values = year_event_results.get(year, {}).get(event_name, [])
-
-            if len(all_values) < 8:
-                continue
-
-            # Get event type from cached map
-            event_type = event_types_map.get(event_name, "Track")
-            lower_is_better = event_type != "Field"
-
-            # Calculate median
-            sorted_values = sorted(all_values, reverse=not lower_is_better)
-            n = len(sorted_values)
-            if n % 2 == 1:
-                median = sorted_values[n // 2]
-            else:
-                median = (sorted_values[n // 2 - 1] + sorted_values[n // 2]) / 2
-
-            # Calculate cutoff (8th place)
-            ascending_values = sorted(all_values) if lower_is_better else sorted(all_values, reverse=True)
-            cutoff = ascending_values[min(7, len(ascending_values) - 1)]
-
-            # Calculate relative difficulty
-            if median and median != 0:
-                difficulty = abs(cutoff - median) / abs(median) * 100
-            else:
-                difficulty = 0
-
-            event_difficulties.append({
-                "event": event_name,
-                "difficulty": round(difficulty, 2),
-                "median": _format_sectional_result(median, event_type),
-                "cutoff": _format_sectional_result(cutoff, event_type),
-            })
-
-        # Sort by difficulty descending (higher difficulty = harder to qualify)
-        event_difficulties.sort(key=lambda x: x["difficulty"], reverse=True)
-        difficulty_rankings[year] = event_difficulties
-
-    return difficulty_rankings
 
 

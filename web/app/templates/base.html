@@ -33,7 +33,7 @@
   {% endblock %}
   {% block head_extra %}{% endblock %}
 
-  {# Tab icons (images/brand/favicon/README.txt): the SVG for browsers that take
+  {# Tab icons (images/brand/favicon/): the SVG for browsers that take
      one, the .ico for the rest; the 180px PNG for iPhone home screens. #}
   <link rel="icon" href="{{ url_for('static', filename='images/brand/favicon/favicon.ico') }}" sizes="48x48" />
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/brand/favicon/favicon.svg') }}" />
@@ -64,10 +64,10 @@
   <div id="loading-overlay" class="fixed inset-0 bg-white z-[9999] flex flex-col items-center justify-center" aria-label="Track Insights">
     <div class="intro-logo-stack" aria-hidden="true">
       <div id="track-text" class="intro-logo-half opacity-0">
-        <img src="{{ url_for('static', filename='images/brand/two-line-logo-on-light.svg') }}" alt="" />
+        <img src="{{ url_for('static', filename='images/brand/vert_on_white.svg') }}" alt="" />
       </div>
       <div id="insights-text" class="intro-logo-half opacity-0">
-        <img src="{{ url_for('static', filename='images/brand/two-line-logo-on-light.svg') }}" alt="" />
+        <img src="{{ url_for('static', filename='images/brand/vert_on_white.svg') }}" alt="" />
       </div>
     </div>
   </div>
@@ -80,8 +80,8 @@
         {# Phones get the plain logo -- the tagline would be ~5px there; tablets
            (still on this bar) have room for the tagline version. #}
         <picture>
-          <source media="(min-width: 640px)" srcset="{{ url_for('static', filename='images/brand/horizontal-logo-tagline-on-dark.svg') }}" />
-          <img class="mobile-nav-brand-logo" src="{{ url_for('static', filename='images/brand/horizontal-logo-on-dark.svg') }}" alt="Track Insights" />
+          <source media="(min-width: 640px)" srcset="{{ url_for('static', filename='images/brand/horz_tag_on_dark.svg') }}" />
+          <img class="mobile-nav-brand-logo" src="{{ url_for('static', filename='images/brand/horz_on_dark.svg') }}" alt="Track Insights" />
         </picture>
       </a>
       <div class="flex items-center gap-2 shrink-0 absolute right-0">
@@ -104,7 +104,7 @@
     </div>
     <div class="desktop-nav site-nav-full w-full items-center gap-6 relative overflow-visible justify-between pointer-events-none site-nav-desktop">
       <a href="{{ url_for('main.home') }}" class="site-nav-brand pointer-events-auto" aria-label="Track Insights home">
-        <img class="site-nav-brand-logo" src="{{ url_for('static', filename='images/brand/horizontal-logo-tagline-on-dark.svg') }}" alt="Track Insights" />
+        <img class="site-nav-brand-logo" src="{{ url_for('static', filename='images/brand/horz_tag_on_dark.svg') }}" alt="Track Insights" />
       </a>
       <div class="site-nav-links flex items-center gap-6 pointer-events-auto">
       <div class="site-nav-search-slot">

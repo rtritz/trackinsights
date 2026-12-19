@@ -1,12 +1,12 @@
-{# A meet's top three teams, shared by the Meets page (the State card) and
-   every meet page (Team Scores) so they always look alike. Both use the same
+{# A meet's top three teams, on every meet page (Team Scores). Both use the same
    medal tints -- soft gold, silver and bronze -- the champion's name bold, and
    each team's points right after its name. Only the school (logo and name) is
    a link, to its season page.
 
    teams: rows with rank, school_id, name, logo, points, best first. #}
-{% set MEDAL_BG = {1: 'bg-[#f6e7b0]', 2: 'bg-[#e8eaee]', 3: 'bg-[#f2d9c1]'} %}
-{% set MEDAL_TEXT = {1: 'text-[#6f5200]', 2: 'text-[#4a5361]', 3: 'text-[#7a4719]'} %}
+{# Colors are the podium tokens in static/css/input.css. #}
+{% set MEDAL_BG = {1: 'bg-gold-wash', 2: 'bg-silver-wash', 3: 'bg-bronze-wash'} %}
+{% set MEDAL_TEXT = {1: 'text-gold-ink', 2: 'text-silver-ink', 3: 'text-bronze-ink'} %}
 
 {# podium: one connected podium -- 2nd, 1st, 3rd as joined steps on a common
    flat bottom (only the outer top corners rounded), so it reads as a podium and not
@@ -16,10 +16,14 @@
    white box takes on the color behind it). For every meet with three teams
    scoring.
    large: the meet page's bigger version. #}
-{% set STEP = {1: 'bg-gradient-to-b from-[#f4dc8f] to-[#e0b955] text-[#5c4300]',
-               2: 'bg-gradient-to-b from-[#dfe3e9] to-[#bcc3cd] text-[#3d4653]',
-               3: 'bg-gradient-to-b from-[#f0cda9] to-[#d39b67] text-[#5e3510]'} %}
-{% macro podium(teams, gender, season, large=false) %}
+{% set STEP = {1: 'bg-gradient-to-b from-gold-light to-gold text-gold-ink',
+               2: 'bg-gradient-to-b from-silver-light to-silver-deep text-silver-ink',
+               3: 'bg-gradient-to-b from-bronze-light to-bronze-deep text-bronze-ink'} %}
+{# links=false: the schools as plain text, for a card that is itself one
+   link (the tournament page's State card). #}
+{# dark=true: on a dark (crimson) card -- each logo in a white badge, names
+   and points in white. #}
+{% macro podium(teams, gender, season, large=false, links=true, dark=false) %}
 {% set top3 = teams[:3] %}
 {% set order = [top3[1], top3[0], top3[2]] if top3 | length == 3 else top3 %}
 {% set heights = {1: 'h-[4.5rem]' if large else 'h-16', 2: 'h-12' if large else 'h-11', 3: 'h-10' if large else 'h-9'} %}
@@ -30,11 +34,15 @@
     {% set champ = t.rank == 1 %}
     {% set r = t.rank if t.rank in (1, 2, 3) else 3 %}
     <li class="flex min-w-0 flex-col items-center text-center">
-      <a href="{{ url_for('main.school_dashboard', school_id=t.school_id, gender=gender, season=season) }}" class="group/school flex min-w-0 max-w-full flex-col items-center px-2">
-        {% if t.logo %}<img src="{{ t.logo }}" alt="" class="{{ ('h-14 w-14' if large else 'h-11 w-11') if champ else ('h-10 w-10' if large else 'h-8 w-8') }} object-contain mix-blend-multiply" loading="lazy">{% endif %}
-        <span class="mt-1 line-clamp-2 {{ 'text-sm font-bold sm:text-base' if champ else 'text-xs sm:text-sm' }} leading-tight text-base-content transition group-hover/school:text-primary group-hover/school:underline">{{ t.name }}</span>
-      </a>
-      <span class="mt-0.5 text-xs tabular-nums text-base-content/55">{{ '%g' % t.points }} pts</span>
+      {% set tag = 'a' if links else 'span' %}
+      <{{ tag }} {% if links %}href="{{ url_for('main.school_dashboard', school_id=t.school_id, gender=gender, season=season) }}" {% endif %}class="group/school flex min-w-0 max-w-full flex-col items-center px-2">
+        {% set logo_size = ('h-14 w-14' if large else 'h-11 w-11') if champ else ('h-10 w-10' if large else 'h-8 w-8') %}
+        {% if dark %}
+        <span class="grid {{ 'h-12 w-12' if champ else 'h-10 w-10' }} place-items-center rounded-full bg-white/90 ring-1 ring-white/40">{% if t.logo %}<img src="{{ t.logo }}" alt="" class="{{ 'h-9 w-9' if champ else 'h-7 w-7' }} object-contain" loading="lazy">{% endif %}</span>
+        {% elif t.logo %}<img src="{{ t.logo }}" alt="" class="{{ logo_size }} object-contain mix-blend-multiply" loading="lazy">{% endif %}
+        <span class="mt-1 line-clamp-2 {{ 'text-sm font-bold sm:text-base' if champ else 'text-xs sm:text-sm' }} leading-tight {{ 'text-white' if dark else 'text-base-content' }} transition {{ 'group-hover/school:text-primary group-hover/school:underline' if links }}">{{ t.name }}</span>
+      </{{ tag }}>
+      <span class="mt-0.5 text-xs tabular-nums {{ 'text-white/70' if dark else 'text-base-content/55' }}">{{ '%g' % t.points }} pts</span>
       <span class="mt-1.5 grid w-full place-items-center {{ corner[loop.index0] if top3 | length == 3 else 'rounded-t-lg' }} {{ heights[r] }} {{ STEP[r] }}" aria-label="{{ t.rank | ordinal }} place">
         <span class="font-impact italic leading-none {{ 'text-2xl' if large else 'text-xl' }}">{{ t.rank }}</span>
       </span>

@@ -1,10 +1,10 @@
-/* Result detail pages: the parts the athlete and hypothetical pages share.
+/* Result detail page: the drawing half.
  *
- * Both pages show one mark three ways -- where it would place at every
+ * The page shows one mark three ways -- where it would place at every
  * Sectional ("projections"), and its rank overall, among similar-size schools
- * and within a grade -- and draw them identically. This file draws them; each
- * page script (athlete-result-detail.js, hypothetical-result-detail.js) loads
- * its own data and fills in its own summary, then calls in here.
+ * and within a grade. This file draws them; athlete-result-detail.js loads the
+ * data and fills in the summary, then calls in here. (A second page, the
+ * hypothetical mark, used to share it; it was removed.)
  *
  * Exposed as window.ResultDetail. Loaded before the page script.
  */
@@ -156,7 +156,7 @@
     scroll.className = 'overflow-x-auto';
     const table = document.createElement('table');
     table.className = 'table table-compact w-full text-sm sm:text-base';
-    table.innerHTML = `<thead><tr class="text-primary text-sm sm:text-base uppercase">
+    table.innerHTML = `<thead><tr class="ti-thead">
         <th class="w-16">Rank</th><th class="whitespace-nowrap">${options.isRelay ? 'Relay Team' : 'Athlete'}</th>
         <th class="whitespace-nowrap">School</th><th>Result</th>${options.showPlace ? '<th>Place</th>' : ''}</tr></thead>`;
     const tbody = document.createElement('tbody');
@@ -197,10 +197,9 @@
     wrapper.appendChild(scroll);
 
     if (entries.length > LIMIT) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'btn btn-sm btn-ghost text-primary';
-      const label = () => { button.textContent = showAll ? 'Show top 10' : `Show all ${entries.length} results`; };
+      const button = TI.moreButton('');
+      button.classList.add('mt-2');
+      const label = () => TI.setMore(button, showAll ? 'Show fewer' : `Show all ${entries.length}`, showAll);
       label();
       button.addEventListener('click', () => { showAll = !showAll; draw(); label(); });
       wrapper.appendChild(button);

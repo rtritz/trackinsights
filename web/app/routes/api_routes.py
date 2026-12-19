@@ -14,10 +14,6 @@ from ..queries import (
     get_athlete_result_rankings,
     get_percentile_options,
     get_percentiles_report,
-    get_sectional_event_trends_options,
-    get_sectional_event_trends,
-    get_hypothetical_ranking_options,
-    get_hypothetical_result_rankings,
     get_regional_qualifiers_status,
     get_regional_qualifiers,
     get_state_qualifiers_status,
@@ -299,73 +295,7 @@ def api_percentiles():
     return jsonify(payload)
 
 
-@api_bp.route('/sectional-trends/options')
-def api_sectional_trends_options():
-    """Return filter options for sectional event trends."""
-    try:
-        data = get_sectional_event_trends_options()
-        return jsonify(data)
-    except RuntimeError as exc:
-        return _server_error(exc)
 
-
-@api_bp.route('/sectional-trends')
-def api_sectional_trends():
-    """Return sectional event trends data for a given gender and event."""
-    gender = request.args.get('gender', '').strip()
-    event = request.args.get('event', '').strip()
-    
-    if not gender or not event:
-        return jsonify({'error': 'gender and event are required'}), 400
-    
-    try:
-        payload = get_sectional_event_trends(gender, event)
-        return jsonify(payload)
-    except Exception as exc:
-        return _server_error(exc)
-
-
-@api_bp.route('/hypothetical-rank/options')
-def api_hypothetical_rank_options():
-    """Return filter options for the hypothetical athlete query."""
-    try:
-        data = get_hypothetical_ranking_options()
-        return jsonify(data)
-    except RuntimeError as exc:
-        return _server_error(exc)
-
-
-@api_bp.route('/hypothetical-rank')
-def api_hypothetical_rank():
-    """Return ranking data for a hypothetical performance."""
-    event = request.args.get('event', '').strip()
-    time = request.args.get('time', '').strip()
-    gender = request.args.get('gender', '').strip()
-    year = request.args.get('year', type=int)
-    meet_type = request.args.get('meet_type', 'Sectional').strip()
-    enrollment = request.args.get('enrollment', type=int)
-    grade_level = request.args.get('grade_level', '').strip() or None
-
-    if not event or not time or not gender or not year:
-        return jsonify({'error': 'event, time, gender, and year are required'}), 400
-
-    try:
-        data = get_hypothetical_result_rankings(
-            event_name=event,
-            performance_input=time,
-            gender=gender,
-            year=year,
-            meet_type=meet_type,
-            enrollment=enrollment,
-            grade_level=grade_level,
-        )
-    except Exception as exc:
-        return _server_error(exc)
-
-    if not data:
-        return jsonify({'error': 'No data found for the given parameters'}), 404
-
-    return jsonify(data)
 
 
 @api_bp.route('/regional-qualifiers/status')

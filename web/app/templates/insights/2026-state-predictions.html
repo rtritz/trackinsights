@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'components/_ui.html' import more_chevron %}
 
 {% block title %}2026 State Predictions - Track Insights{% endblock %}
 {% block meta_description %}Projected 2026 Indiana State Finals team scores, built from the eight Regional finals.{% endblock %}
@@ -76,7 +77,7 @@
           </header>
           <table class="rp-table">
             <thead>
-              <tr>
+              <tr class="ti-thead">
                 <th>Pl.</th>
                 <th>Team</th>
                 <th class="text-right">Pts</th>
@@ -94,7 +95,7 @@
           </table>
           {% if girls.rows|length > 10 %}
             <div class="flex justify-end px-2 pb-2">
-              <button class="btn btn-xs btn-outline btn-primary rounded-full show-all-btn" data-gender="girls">Show All</button>
+              <button type="button" class="ti-more text-sm show-all-btn" aria-expanded="false" data-gender="girls"><span data-label>Show all</span>{{ more_chevron() }}</button>
             </div>
             <script>
               window._stateGirlsRows = {{ girls.rows|tojson }};
@@ -129,7 +130,7 @@
           </header>
           <table class="rp-table">
             <thead>
-              <tr>
+              <tr class="ti-thead">
                 <th>Pl.</th>
                 <th>Team</th>
                 <th class="text-right">Pts</th>
@@ -147,7 +148,7 @@
           </table>
           {% if boys.rows|length > 10 %}
             <div class="flex justify-end px-2 pb-2">
-              <button class="btn btn-xs btn-outline btn-primary rounded-full show-all-btn" data-gender="boys">Show All</button>
+              <button type="button" class="ti-more text-sm show-all-btn" aria-expanded="false" data-gender="boys"><span data-label>Show all</span>{{ more_chevron() }}</button>
             </div>
             <script>
               window._stateBoysRows = {{ boys.rows|tojson }};
@@ -182,13 +183,9 @@
         var tbody = document.getElementById(gender + '-tbody');
         var allRows = gender === 'girls' ? window._stateGirlsRows : window._stateBoysRows;
         if (!allRows) return;
-        if (btn.textContent === 'Show All') {
-          renderRows(tbody, allRows);
-          btn.textContent = 'Collapse';
-        } else {
-          renderRows(tbody, allRows.slice(0, 10));
-          btn.textContent = 'Show All';
-        }
+        var expand = btn.getAttribute('aria-expanded') !== 'true';
+        renderRows(tbody, expand ? allRows : allRows.slice(0, 10));
+        TI.setMore(btn, expand ? 'Show fewer' : 'Show all', expand);
       });
     });
   });

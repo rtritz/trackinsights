@@ -19,7 +19,6 @@ did not have to change, and new code can import from the specific module instead
     qualifiers.py        regional and state qualifiers, advancement rules
     athletes.py          athlete dashboards, rankings, badges
     percentiles.py       percentile tables and tools
-    insights.py          sectional trends, hypothetical rankings
     search.py            site-wide athlete and school search
 
 The first group is the base every feature draws on; the second is the features.
@@ -63,7 +62,6 @@ from .athletes import (  # noqa: F401
 )
 from .athlete_rankings import (  # noqa: F401
     get_athlete_result_rankings,
-    get_hypothetical_result_rankings,
 )
 
 from .program_rankings import (  # noqa: F401
@@ -77,12 +75,6 @@ from .scorecard import (  # noqa: F401
 from .percentiles import (  # noqa: F401
     get_percentile_options,
     get_percentiles_report,
-)
-
-from .insights import (  # noqa: F401
-    get_hypothetical_ranking_options,
-    get_sectional_event_trends,
-    get_sectional_event_trends_options,
 )
 
 from .search import (  # noqa: F401

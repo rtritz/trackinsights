@@ -1,199 +1,275 @@
 {% extends 'base.html' %}
-{% from 'components/_ui.html' import seg_tab %}
 
-{% block title %}{{ season }} {{ gender }} Meet Results - Track Insights{% endblock %}
+{% block title %}{{ season }} {{ gender }} Tournament Results - Track Insights{% endblock %}
 {% block meta_description %}Results from every {{ season }} IHSAA {{ gender | lower }} track and field Sectional, Regional and State meet: team scores and every event.{% endblock %}
 
 {% block content %}
-{% from '_meet-podium.html' import podium with context %}
-{# The season's tournament: State Finals (top three), then each Regional
-   (its winner) with its Sectionals (one line each) in a thin outline.
-   A Regional or Sectional card opens the meet's results (its title, with a chevron);
-   a school's name or logo on it opens that school's season instead. "Find a school" narrows the page to the meets a school
-   entered. #}
+{% from '_meet-podium.html' import podium, slots with context %}
+{% from 'components/_ui.html' import page_header, more_chevron %}
+{# Results: one season's tournament. The State Meet (its podium) on top,
+   then a card per Regional (two across on wide screens): the Regional on the
+   card itself -- a small gray line ("Regional 1 · Portage"), its champion
+   large beneath, a divider under it -- and the Sectionals that feed it as a
+   plain list, slightly indented, with faint lines between them, each in the
+   same format one size down: "Sectional 1 · Highland ›", then its
+   champion. Containment
+   says the hierarchy: Sectionals sit inside their Regional. Any meet opens its results; a school's name or logo
+   opens that school's season instead. No filters: the season and Boys/Girls
+   were chosen on /meets, and the title names them -- plain red on white,
+   like the Interviews page (no blush box: it holds no filters).
 
-{% macro first_place(m, size='text-sm', logo='h-4 w-4', name_cls='font-medium text-base-content', badge='', outline=false) %}
-  {%- if m.winners -%}
-    {# The champion, under the meet's title: a place marker, then logo and
-       name, one line per school (co-champions each get a marker). A
-       Regional's champion gets a tiny podium step with a "1" -- the State
-       podium's gold step in miniature: gradient, Impact numeral, rounded on
-       top, flat on the bottom, wider than tall like the real steps (taller
-       than wide read as a tag). A Sectional winner gets a quiet gray "1st".
-       (Filled steps on every Sectional, about 30 on a page, turned the grid
-       into a pattern of dots; outlined gold steps were tried there too. A
-       full step under the name was also considered: alone it read as a bar
-       or button, broke the left-aligned header, and took from the State
-       podium. A gray "Champion" label, a trophy and a divider were tried
-       too.) No points: a lone Sectional or Regional total
-       has nothing to compare against -- the meet's page has the full
-       standings. Screen readers hear "Sectional champion". #}
-    <span class="block space-y-1">
-      {% for w in m.winners %}
-      <span class="flex min-h-5 min-w-0 items-center gap-1.5">
-        {% if outline %}<span class="shrink-0 text-xs text-base-content/55" aria-hidden="true">1st</span>
-        {% elif badge %}<span class="grid {{ badge }} shrink-0 place-items-center rounded-t-[5px] bg-gradient-to-b from-[#f4dc8f] to-[#e0b955] pt-px font-impact italic leading-none text-[#5c4300]" aria-hidden="true">1</span>{% endif %}
-        <span class="sr-only">{{ m.meet_type }} champion:</span>
-        {% if w.logo %}<a href="{{ url_for('main.school_dashboard', school_id=w.school_id, gender=gender, season=season) }}" class="school-link relative z-10 {{ 'ml-0.5' if badge }} shrink-0" tabindex="-1" aria-hidden="true"><img src="{{ w.logo }}" alt="" class="{{ logo }} object-contain" loading="lazy"></a>{% endif %}
-        <a href="{{ url_for('main.school_dashboard', school_id=w.school_id, gender=gender, season=season) }}" class="school-link relative z-10 min-w-0 truncate leading-5 {{ size }} {{ name_cls }} decoration-primary/40 underline-offset-4 transition hover:text-primary hover:underline">{{ w.name }}</a>
-      </span>
-      {% endfor %}
-    </span>
-  {%- elif not m.has_results -%}
-    <span class="text-xs text-base-content/45">Results pending</span>
-  {%- endif -%}
+   Address: /meets/<year>/<gender> (main_routes.meets_bracket); /meets is
+   where the visitor chooses one (meets-choose.html). The title names what's
+   showing ("2026 Boys Tournament"); no subtitle.
+
+   Inside a card, parts are set apart by thin dividers, never another box.
+   On phones each Regional's Sectionals fold behind "Show N Sectionals" so the
+   page isn't one long scroll (site.css: .sect-list). #}
+
+{# One area, one destination: every card area and row on this page opens
+   its meet (its link stretched over it); school names and logos are plain
+   text here -- the meet page links to schools and athletes. Hover, the same
+   for every meet: its whole box highlights like a button (a gray shade,
+   ROW_SHADE; the crimson headers brighten, HEAD_SHADE) and the chevron
+   nudges right; the text itself doesn't change color. Written out whole so
+   Tailwind finds them. #}
+{# No text color change on hover: the whole box highlights instead, like a button. #}
+{% set NAME_HOVER = '' %}
+{# No underline on hover (red text is the cue), the same for every meet. #}
+{% set NAME_LINE = '' %}
+{% set CHEV_HOVER = 'group-[:hover]/card:translate-x-0.5' %}
+{% set FOCUS = 'focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary' %}
+{% set SCHOOL_LINE = 'decoration-primary/40 underline-offset-4 transition hover:text-primary hover:underline' %}
+
+{% macro chevron(extra='') %}<svg class="h-[0.95em] w-[0.95em] shrink-0 transition {{ CHEV_HOVER }} {{ extra }}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.75 5.5 4.5 4.5-4.5 4.5"/></svg>{% endmacro %}
+
+{# The State card's title ("State Meet"; the page title names the season) as its link to the
+   results, stretched over its header so a tap anywhere works. One line, cut
+   off if it must (the script adds the full name as a tooltip). #}
+{% macro meet_link(m, cls, label) %}
+<a href="{{ url_for('main.meet_page', **m.slug) }}"
+   class="flex min-w-0 items-center gap-1 leading-snug text-base-content transition after:absolute after:inset-0 {{ NAME_HOVER }} {{ FOCUS }} {{ cls }}"><span data-fit class="-mb-1.5 min-w-0 truncate pb-1.5 {{ NAME_LINE }}">{{ label }}</span>{{ chevron() }}</a>
 {% endmacro %}
 
-{# A meet's name is its link to the results -- one link per meet -- dark at
-   rest, like a heading, with a chevron after it in the same color (drawn a
-   little heavier, so it reads) as the link cue -- phones have no hover. On
-   hover both turn red, the name underlines and the chevron nudges right.
-   one_line (the Sectional boxes): the name stays on one line, cut off with
-   the full name on hover, so every box in a row is the same size; the
-   chevron stays visible at the end (its padding, offset by a negative margin,
-   keeps the cut-off box from clipping the hover underline). Otherwise long names wrap, the chevron
-   kept with the last word. cls sizes and weights the name.
-   sub: the host, after the number ("Sectional 1 · Highland"), in the same
-   color and weight so the name reads as one; on a narrow box it is the host
-   that gets cut off. tag (one_line only): a word after the host, before the
-   chevron, that is never cut off. (Only the State title uses this macro; the
-   Regional and Sectional cards build their own, whole-card link.) #}
-{% macro meet_link(m, text, cls, one_line=false, sub='', tag='') %}{% set u = 'decoration-primary/50 underline-offset-4 transition group-hover/name:underline' %}{% set subc = '' %}
-{%- if one_line -%}
-<a href="{{ url_for('main.meet_page', **m.slug) }}" class="group/name flex min-w-0 items-center gap-1 text-base-content transition hover:text-primary {{ cls }}" title="{{ text }}{{ ' at ' ~ sub if sub }}"><span class="-mb-1.5 min-w-0 truncate pb-1.5 {{ u }}">{{ text }}{% if sub %}<span class="{{ subc }}"> at {{ sub }}</span>{% endif %}</span>{% if tag %}<span class="-mb-1.5 shrink-0 pb-1.5 {{ u }}">({{ tag }})</span>{% endif %}<svg class="h-[0.95em] w-[0.95em] shrink-0 transition group-hover/name:translate-x-0.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.75 5.5 4.5 4.5-4.5 4.5"/></svg></a>
-{%- else -%}
-{% set words = (sub or text).split(' ') %}<a href="{{ url_for('main.meet_page', **m.slug) }}" class="group/name text-base-content transition hover:text-primary {{ cls }}">{% if sub %}<span class="{{ u }}">{{ text }}</span> <span class="{{ subc }}">at</span> {% endif %}{% if words | length > 1 %}<span class="{{ u }}{{ ' ' ~ subc if sub }}">{{ words[:-1] | join(' ') }} </span>{% endif %}<span class="whitespace-nowrap"><span class="{{ u }}{{ ' ' ~ subc if sub }}">{{ words[-1] }}</span><svg class="ml-1 inline-block h-[0.95em] w-[0.95em] align-[-0.1em] transition group-hover/name:translate-x-0.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.75 5.5 4.5 4.5-4.5 4.5"/></svg></span></a>
-{%- endif -%}{% endmacro %}
 
-{# White cards on the gray page, as on the school page: one border, a soft
-   shadow. Inside a card, parts are set apart by a divider or a soft gray tile,
-   never another outlined box. Red appears on hover; each meet shows its
-   champion. A meet card opens its results; the schools on it open the
-   school. #}
-{% set card = 'ti-card' %}
-{% set tile = 'rounded-lg bg-base-content/[0.045]' %}
-{% set name_link = 'transition hover:text-primary hover:underline decoration-primary/40 underline-offset-4' %}
+{# A Regional card. One rule throughout: the meet names are quiet gray
+   (they identify), the champions are bold (they're the news) -- read
+   straight down to the winners at both levels.
 
-{% macro meet_card(m, extra='', sectional=false) %}
-  {# Two lines: the meet's title -- the card's headline -- then its champion.
-     The whole card opens the meet's results: the title's link is stretched
-     over it (after:absolute inset-0), so a tap anywhere works, and the
-     chevron after the title is the cue that it goes somewhere (phones have
-     no hover). (A chevron at the box's right edge was tried; the one after
-     the title stays tied to it.)
-     On hover the card shades a little, the title turns red and underlines,
-     and the chevron nudges right -- red only where you point. The school
-     names and logos sit above that layer (relative z-10) and open the school;
-     pointing at one turns the card's hover off (:not(:has(.school-link:hover)))
-     so only the school lights up -- what lights up is where you'll go.
-     Number first, as IHSAA names them and as on the meet's own page (minus
-     the season and gender the filters show): "Regional 1 at Portage", one
-     color. "at" makes the host a place, so when the host also won, the line
-     below ("Munster") can't be taken for the host repeated. The numbers line up down every box and stay put from season to
-     season, while hosts rotate. Titles stay on one line (cut off; the full name
-     shows on hover, a tooltip the script adds only to titles actually cut
-     off), so every box in a row is the same size. Regionals are a size up, so they lead, and bold --
-     semibold renders thin at that size and read lighter than the Sectionals. #}
-  {% set num = m.meet_type ~ (' ' ~ m.meet_num if m.meet_num else '') %}
-  {% set label = num ~ (' at ' ~ m.host if m.host else '') %}
-  <div data-meet {% if sectional %}data-sectional{% endif %} data-schools="{{ m.schools | join('|') | lower }}"
-     class="group/card relative min-w-0 transition {{ '[&:hover:not(:has(.school-link:hover))]:bg-base-content/[0.075]' if sectional else '[&:hover:not(:has(.school-link:hover))]:bg-base-content/[0.025]' }} {{ extra }}">
-    {# Hover classes written out whole, so Tailwind finds them. #}
-      {% set u = 'decoration-primary/50 underline-offset-4 group-[:hover:not(:has(.school-link:hover))]/card:underline' %}
-    <a href="{{ url_for('main.meet_page', **m.slug) }}"
-       class="flex min-w-0 items-center gap-1 leading-snug text-base-content transition after:absolute after:inset-0 group-[:hover:not(:has(.school-link:hover))]/card:text-primary focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary {{ 'text-sm font-semibold' if sectional else 'text-lg font-bold' }}"><span data-fit class="-mb-1.5 min-w-0 truncate pb-1.5 {{ u }}">{{ label }}</span><svg class="h-[0.95em] w-[0.95em] shrink-0 transition group-[:hover:not(:has(.school-link:hover))]/card:translate-x-0.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.75 5.5 4.5 4.5-4.5 4.5"/></svg></a>
-    {% if sectional %}<span class="mt-1 block">{{ first_place(m, 'text-[13px]', 'h-4 w-4', 'text-base-content/90', 'h-4 w-6 text-[11px]', true) }}</span>
-    {% else %}<span class="mt-1.5 block">{{ first_place(m, 'text-base', 'h-6 w-6', 'font-semibold text-base-content', 'h-6 w-12 text-sm') }}</span>{% endif %}
-    <span class="match-note relative z-10 hidden text-xs font-medium text-primary"></span>
+   The head: the Regional's name ("Regional 1 · Portage", gray semibold,
+   the link to its results stretched over the head; its chevron at the right
+   edge, in line with the Sectional rows' chevrons), then its champion -- the logo standing on a small gold
+   step (the State Meet podium's gold step in miniature), the name large and
+   bold, "Regional champion" in light gray beneath. Co-champions get a line
+   each. No points: a lone total has nothing to compare against -- the
+   meet's page has the standings.
+
+   Then the Sectionals that feed it as full-width rows (thin lines between),
+   each in the Regional's pattern one size down: "Sectional 1 · Highland"
+   in gray (one line, cut off with "…" if it must; the full name in the
+   tooltip), then its champion -- logo, name in bold, "Sectional champion"
+   in small gray beside it (repeated on every row, for clarity, as the
+   Regional says "Regional champion") -- with a chevron at
+   the right edge, the chevrons lining up down the card.
+   The whole row opens the meet (its link is stretched over the row): on
+   hover the row (and the Regional's head alike) shades faintly and the host and chevron turn red; a
+   school's name or logo opens the school instead. #}
+{% set ROW_COLS = 'grid grid-cols-[minmax(0,1fr)_1rem] items-center gap-x-3' %}
+{% set ROW_SHADE = '[&:hover]:bg-base-200/70' %}
+{# The State Meet card -- the page's headline by size and place, not color:
+   its own "State" section, a white header (.ti-band, site.css) with a large
+   crimson title, and the large podium. (Rose and gold tints were tried and
+   dropped -- they clashed with the pink header box.) Earlier: the site's crimson, solid (.ti-band, site.css -- the nav bar's
+   color), white type. #}
+{% set HEAD_BAND = 'ti-band text-primary' %}
+{% set HEAD_SHADE = '[&:hover]:brightness-110' %}
+
+{# The Regional's header, the same on every card (neutral -- a Regional
+   isn't the winner's; school colors were tried and dropped): a deep
+   gradient of the site's ink navy, a thin gold strip along the bottom (the
+   State podium's gold), white type, like a broadcast graphic. The
+   champion's logo sits in a white badge, so any logo reads. #}
+{# Emphasis: this page is a way into results, so the meets lead -- the
+   Regional's name is its header's headline (white Oswald italic) and each
+   Sectional's name is the bold, dark line of its row -- and each champion
+   is a smaller, quieter line beneath, a preview of what's inside. #}
+{# The Regional's header: a light blush band (the site's filter-box color)
+   with the title in crimson Oswald italic, like the page titles -- calm,
+   so the State Meet's crimson card stays the page's one bold block. The
+   champion beneath, large and bold beside its logo (blended into the blush,
+   so a white logo box doesn't show), "Regional champion" in gray under the
+   name. Hover: the band deepens a little. #}
+{% macro regional_head(m) %}
+<div data-meet data-meet-id="{{ m.meet_id }}"
+     class="group/card relative {{ ROW_COLS }} border-b border-base-200 bg-base-200/50 px-5 pb-3 pt-3 transition [&:hover]:bg-base-200/90">
+  <div class="min-w-0">
+  <a href="{{ url_for('main.meet_page', **m.slug) }}" title="{{ m.title }}{{ ' at ' ~ m.host if m.host }}"
+     class="block truncate font-impact text-xl italic leading-7 tracking-wide text-base-content transition after:absolute after:inset-0 {{ FOCUS }}">{{ m.title }}{{ ' · ' ~ m.host if m.host }}</a>
+  {% if m.winners %}
+  <div class="mt-1 space-y-1">
+    {% for w in m.winners %}
+    <div class="flex min-w-0 items-center gap-2.5">
+      <span class="sr-only">Regional champion:</span>
+      {% if w.logo %}<img src="{{ w.logo }}" alt="" class="h-8 w-8 shrink-0 object-contain mix-blend-multiply" loading="lazy">{% endif %}
+      <span class="min-w-0">
+        <span class="block truncate text-lg font-bold leading-6 text-base-content">{{ w.name }}</span>
+        <span class="block text-xs leading-4 text-base-content/55" aria-hidden="true">Regional champion</span>
+      </span>
+    </div>
+    {% endfor %}
   </div>
+  {% elif not m.has_results %}
+  <p class="mt-1.5 text-sm text-base-content/50">Results pending</p>
+  {% endif %}
+  </div>
+  {{ chevron('justify-self-end text-base text-base-content/30') }}
+</div>
+{% endmacro %}
+
+{% macro sectional_row(m) %}
+{% set label = m.title ~ (' · ' ~ m.host if m.host else '') %}
+<li data-meet data-sectional data-meet-id="{{ m.meet_id }}" class="group/card relative {{ ROW_COLS }} px-5 py-2 transition {{ ROW_SHADE }}">
+  <div class="min-w-0">
+    <a href="{{ url_for('main.meet_page', **m.slug) }}" title="{{ m.title }}{{ ' at ' ~ m.host if m.host }}"
+       class="block min-w-0 truncate text-[15px] font-semibold leading-6 text-base-content transition after:absolute after:inset-0 {{ NAME_HOVER }} {{ FOCUS }}"><span class="{{ NAME_LINE }}">{{ label }}</span></a>
+    {% if m.winners %}
+    <div class="mt-0.5 space-y-0.5">
+      {% for w in m.winners %}
+      <div class="flex min-w-0 items-center gap-1.5">
+        <span class="sr-only">Sectional champion:</span>
+        {% if w.logo %}<span class="shrink-0 mix-blend-multiply" aria-hidden="true"><img src="{{ w.logo }}" alt="" class="h-4 w-4 object-contain" loading="lazy"></span>{% endif %}
+        <span class="min-w-0 truncate text-sm leading-5 text-base-content/65">{{ w.name }}</span>
+        <span class="shrink-0 text-sm leading-5 text-base-content/45" aria-hidden="true">· Sectional champion</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% elif not m.has_results %}
+    <p class="mt-0.5 text-sm text-base-content/45">Results pending</p>
+    {% endif %}
+  </div>
+  {{ chevron('justify-self-end text-base text-base-content/30 ' ~ NAME_HOVER) }}
+</li>
+{% endmacro %}
+
+{% macro sectional_list(sectionals) %}
+{# The Sectionals as rows on white under the Regional, which is the card's
+   header -- a soft gradient from a faint wash of the podium's gold (left,
+   under the champion's gold step) to white (its hover a step deeper, HEAD_SHADE; its logo
+   blended so a white logo box doesn't show): the parent shaded, the
+   children plain -- the change of surface marks the step down; no caption -- each row says "Sectional
+   champion" beside its winner. #}
+<ul class="sect-list divide-y divide-base-200">
+  {% for s in sectionals %}{{ sectional_row(s) }}{% endfor %}
+</ul>
 {% endmacro %}
 
 <div class="ti-page">
-  <div class="mx-auto max-w-6xl">
+  <div class="mx-auto max-w-5xl">
 
-    {# The header card, as on the school page: the title centered on top, a
-       divider, then the filters with the school page's exact classes --
-       seasons (tabs, newest first) and a "Find a school" button on the left,
-       Boys/Girls on the right. #}
-    {% set seg_group = 'ti-seg' %}
-    <header class="ti-header-card ti-header-card--filters">
-      <div class="px-5 pb-5 pt-6 text-center sm:px-7">
-        <h1 class="font-impact italic text-4xl sm:text-5xl text-primary">Meet Results</h1>
-      </div>
-      <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 border-t ti-header-rule px-5 py-3 sm:px-7">
-        <nav class="{{ seg_group }} max-w-full overflow-x-auto" aria-label="Season">
-          {% for y in seasons %}{{ seg_tab(y, url_for('main.meets_page', season=y, gender=gender | lower), y == season) }}{% endfor %}
-        </nav>
-        {# Find a school (its width on wider screens: site.css): a labeled button in the switches' style (labeled, so it
-           isn't taken for the site search in the top bar). It opens into the
-           text box in place; an empty box closes again when you click away. #}
-        <div class="order-last w-full sm:order-none sm:mr-auto sm:w-auto">
-          <button type="button" id="school-open" aria-controls="school-box" aria-expanded="false"
-                  class="inline-flex h-[34px] w-full items-center justify-start gap-1.5 rounded-lg border ti-header-rule bg-white/70 px-3.5 text-sm font-medium text-base-content/60 transition hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary sm:w-auto">
-            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Find a school
-          </button>
-          <label id="school-box" class="relative block w-full" hidden>
-            <span class="sr-only">Find a school</span>
-            <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base-content/45"><svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
-            <input id="school-filter" type="text" placeholder="School name" autocomplete="off"
-              class="h-[34px] w-full rounded-lg border border-primary bg-white pl-9 pr-8 text-sm transition placeholder:text-base-content/45 focus:outline-none">
-            <button type="button" id="school-clear" class="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-base-content/45 transition hover:bg-base-200 hover:text-base-content" aria-label="Clear and close">
-              <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>
-            </button>
-          </label>
-        </div>
-        <nav class="{{ seg_group }}" aria-label="Gender">
-          {% for g in ['Boys', 'Girls'] %}{{ seg_tab(g, url_for('main.meets_page', season=season, gender=g | lower), g == gender) }}{% endfor %}
-        </nav>
-      </div>
-    </header>
+    {# The header, laid out like a meet page's: under the title, a link back
+       (to the season's Boys/Girls choice) on the left, and on the right --
+       where a meet page has "Change meet" -- a School drop-down: "All
+       schools", or pick a school and the page shows only its meets -- the
+       State card if it competed there, and its Regional with only its
+       Sectional. Picking "All schools" shows everything again. (A typed
+       search with a suggestion list was tried first; a plain drop-down is
+       the more familiar control.) #}
+    {# On its own layer above the cards, so the drop-down panel stays on top
+       of the State card (whose click layers are z-10/z-20). #}
+    <div class="relative z-30">
+    {% call page_header(season ~ ' ' ~ gender ~ ' Tournament') %}
+
+      <a href="{{ url_for('main.meets_page', year=season) }}"
+         class="group inline-flex items-center gap-1.5 text-sm font-medium text-base-content/70 transition hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
+        <svg class="h-4 w-4 transition group-hover:-translate-x-0.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M17 10a.75.75 0 0 1-.75.75H5.61l4.19 3.96a.75.75 0 1 1-1.04 1.08l-5.5-5.25a.75.75 0 0 1 0-1.08l5.5-5.25a.75.75 0 1 1 1.04 1.08L5.61 9.25h10.64A.75.75 0 0 1 17 10Z" clip-rule="evenodd"/></svg>
+        {{ season }} Meet Results
+      </a>
+      {% if index and index.state %}
+      {# Find your school: type, pick from the matching schools listed under
+         the box (a click, or the arrow keys and Enter), and the page shows
+         that school's playoff path (#school-view) in place of the bracket. #}
+      <label class="flex w-full items-center gap-2 sm:w-auto">
+        <span class="shrink-0 text-sm font-medium text-base-content/60">Find your school</span>
+        <span class="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
+          <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base-content/45"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+          <input id="school-find" type="text" placeholder="Type your school" autocomplete="off"
+                 role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="school-list"
+                 class="h-[34px] w-full rounded-lg border border-base-300 bg-white pl-9 pr-8 text-sm transition placeholder:text-base-content/45 focus:border-primary focus:outline-none">
+          <button type="button" id="school-find-clear" hidden class="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-base-content/45 transition hover:bg-base-200 hover:text-base-content" aria-label="Show all schools"><svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg></button>
+          <ul id="school-list" role="listbox" aria-label="Schools" hidden
+              class="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-base-200 bg-white p-1 text-left text-sm shadow-xl"></ul>
+        </span>
+      </label>
+      {% endif %}
+    {% endcall %}
+    </div>
 
     {% if not index or not index.state %}
     <p class="mt-12 text-center text-base-content/55">No meets found for this season.</p>
     {% else %}
     {% set st = index.state %}
 
-    {# State Finals: the season's headline, centered like an awards stand. The
-       title in the site's Impact italic with a red trophy, the venue and team
-       count beneath, on a light gray header band (the title is the link to
-       the results, with a chevron); then the shared podium -- one connected
-       podium, 2nd, 1st, 3rd on silver, gold and bronze steps. #}
-    <section class="{{ card }} mt-6 overflow-hidden">
-      <div data-meet data-schools="{{ st.schools | join('|') | lower }}">
-        {# A light gray header band sets the title apart from the podium. #}
-        <div class="border-b border-base-200 bg-base-content/[0.035] px-5 py-3 sm:px-6">
-        <h2 class="flex min-w-0 items-center justify-center font-impact text-2xl italic tracking-wide text-base-content sm:text-3xl">{{ meet_link(st, season ~ ' ' ~ gender ~ ' State Finals', '') }}</h2>
-        {% if not st.has_results %}<p class="mt-0.5 text-center text-sm text-base-content/55">Results pending</p>{% endif %}
-        <span class="match-note hidden text-center text-xs font-medium text-primary"></span>
-        </div>
-        <div class="px-5 pb-4 pt-4 sm:px-6">
-          {% if st.top | length >= 3 %}{{ podium(st.top, gender, season) }}{% endif %}
-        </div>
-      </div>
+    {# The data for "Find your school": every meet -- its name, link,
+       entered schools and team standings -- and which Regional each
+       Sectional feeds (whether or not a school sent anyone on). #}
+    {% macro meet_obj(x, label) %}{{ {'id': x.meet_id, 'label': label, 'url': url_for('main.meet_page', **x.slug), 'schools': x.schools, 'standings': x.standings} | tojson }}{% endmacro %}
+    <script type="application/json" id="meet-data">{
+      "logos": {{ index.logos | tojson }},
+      "state": {{ meet_obj(st, season ~ ' ' ~ gender ~ ' State Meet') }},
+      "regionals": [{% for r in index.regionals %}{{ meet_obj(r, r.title ~ (' · ' ~ r.host if r.host else '')) }}{{ ',' if not loop.last }}{% endfor %}],
+      "sectionals": [
+        {%- for r in index.regionals %}{% for x in r.sectionals %}{"meet": {{ meet_obj(x, x.title ~ (' · ' ~ x.host if x.host else '')) }}, "regional": {{ r.meet_id }}},{% endfor %}{% endfor %}
+        {%- for x in index.unplaced %}{"meet": {{ meet_obj(x, x.title ~ (' · ' ~ x.host if x.host else '')) }}, "regional": null},{% endfor %}
+        null
+      ]
+    }</script>
+
+    {# A school's playoff path (filled in by the script when a school is
+       picked): the school and "playoff path", a way back to all schools,
+       then Sectional -> Regional -> State as cards -- each its meet, how the
+       school did there (place and points, or Champion), a link to it -- the
+       steps it didn't reach muted, "Didn't advance". The bracket hides while
+       it shows. #}
+    <section id="school-view" class="ti-card mt-6 p-5 sm:p-6" hidden aria-live="polite"></section>
+
+    <div id="bracket">
+    {# The State Meet card: "State Meet ›" in bold Oswald italic, then the
+       podium. The whole card opens the State Meet; on hover it lifts and the
+       label turns crimson. #}
+    <section class="ti-card mt-6 overflow-hidden transition duration-150 hover:-translate-y-0.5 hover:shadow-lg">
+      <a href="{{ url_for('main.meet_page', **st.slug) }}" class="group block px-5 pb-4 pt-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+         aria-label="See the {{ season }} {{ gender | lower }} State Meet results">
+        <p class="mb-3 flex items-center justify-center gap-1.5 font-impact text-2xl italic tracking-wide text-base-content transition group-hover:text-primary sm:text-3xl" aria-hidden="true">State Meet{{ chevron('text-base-content/35 group-hover:text-primary') }}</p>
+        {% if st.top | length >= 3 %}{{ podium(st.top, gender, season, links=false) }}
+        {% elif st.top %}{{ slots(st.top, gender, season) }}
+        {% else %}<p class="py-4 text-center text-sm text-base-content/55">State Meet results pending</p>{% endif %}
+      </a>
     </section>
 
-    {# Each Regional, with its Sectionals just beneath. #}
-    <div class="mt-6 grid gap-6 lg:grid-cols-2">
+
+    {# Each Regional, with its Sectionals beneath. #}
+    <div class="mt-6 grid items-start gap-6 md:grid-cols-2">
       {% for r in index.regionals %}
-      <section data-regional class="{{ card }} overflow-hidden">
-        {{ meet_card(r, 'border-b border-base-200 px-6 py-4') }}
-        <div class="grid gap-2 p-3 sm:grid-cols-2">
-          {% for s in r.sectionals %}{{ meet_card(s, tile ~ ' px-3 py-2.5', true) }}{% endfor %}
-        </div>
+      <section data-regional class="ti-card overflow-hidden transition-opacity duration-200" aria-label="{{ r.title }}">
+        {{ regional_head(r) }}
+        {% if r.sectionals %}
+        <button type="button" class="sect-toggle ti-more w-full justify-center py-2.5 text-sm sm:hidden" aria-expanded="false">
+          <span class="sect-toggle-label">Show {{ r.sectionals | length }} Sectional{{ 's' if r.sectionals | length != 1 }}</span>{{ more_chevron() }}
+        </button>
+        {{ sectional_list(r.sectionals) }}
+        {% endif %}
       </section>
       {% endfor %}
     </div>
 
     {% if index.unplaced %}
-    <section class="{{ card }} mt-6 p-3">
-      <h2 class="px-2 pb-2 pt-1 text-sm font-semibold text-base-content/60">Other Sectionals</h2>
-      <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {% for s in index.unplaced %}{{ meet_card(s, tile ~ ' px-3 py-2.5', true) }}{% endfor %}
-      </div>
+    <section data-regional class="ti-card mt-6 overflow-hidden" aria-labelledby="other-title">
+      <h2 id="other-title" class="px-5 pb-2 pt-4 text-sm font-medium text-base-content/60">Other Sectionals</h2>
+      {{ sectional_list(index.unplaced) }}
     </section>
     {% endif %}
+    </div>
 
-    <p id="no-match" class="mt-10 hidden text-center text-base-content/55">No {{ gender | lower }} meets in {{ season }} had a school by that name.</p>
     {% endif %}
   </div>
 </div>
@@ -201,7 +277,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', () => {
 
-  // A meet title cut off to fit its box gets its full name as a tooltip;
+  // A meet name cut off to fit its row gets its full name as a tooltip;
   // one that fits gets none (a tooltip repeating visible text is noise).
   const fit = () => document.querySelectorAll('[data-fit]').forEach(el => {
     if (el.scrollWidth > el.clientWidth) el.title = el.textContent.trim();
@@ -211,58 +287,151 @@ document.addEventListener('DOMContentLoaded', () => {
   let fitTimer;
   window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(fit, 150); });
 
-  // Find a school: keep the Sectionals that school entered (and the Regional
-  // groups holding them, or that it reached), and say which school matched.
-  const input = document.getElementById('school-filter');
-  if (!input) return;
-  const cards = [...document.querySelectorAll('[data-meet]')];
-  const noMatch = document.getElementById('no-match');
-  const titleCase = s => s.replace(/\b\w/g, c => c.toUpperCase());
-  // The box opens from its button and closes when it is empty and loses
-  // focus; the x clears it and closes it.
-  const openBtn = document.getElementById('school-open');
-  const box = document.getElementById('school-box');
-  const clear = document.getElementById('school-clear');
-  const setOpen = open => {
-    box.hidden = !open;
-    openBtn.hidden = open;
-    openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  // Phones: "Show N Sectionals" opens a Regional's list (site.css hides it
+  // on small screens unless the card is .is-open; wider screens always show it).
+  const setRegionalOpen = (card, open) => {
+    card.classList.toggle('is-open', open);
+    const btn = card.querySelector('.sect-toggle');
+    if (!btn) return;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const label = btn.querySelector('.sect-toggle-label');
+    if (!btn.dataset.showLabel) btn.dataset.showLabel = label.textContent;
+    label.textContent = open ? 'Hide Sectionals' : btn.dataset.showLabel;
   };
-  openBtn?.addEventListener('click', () => { setOpen(true); input.focus(); });
-  clear?.addEventListener('click', () => {
+  document.querySelectorAll('.sect-toggle').forEach(btn => btn.addEventListener('click', () => {
+    const card = btn.closest('[data-regional]');
+    setRegionalOpen(card, !card.classList.contains('is-open'));
+    fit();
+  }));
+
+  // Find your school -> its playoff path.
+  const dataEl = document.getElementById('meet-data');
+  const input = document.getElementById('school-find');
+  if (!dataEl || !input) return;
+  const data = JSON.parse(dataEl.textContent);
+  const list = document.getElementById('school-list');
+  const clearBtn = document.getElementById('school-find-clear');
+  const view = document.getElementById('school-view');
+  const bracket = document.getElementById('bracket');
+  const regionalsById = new Map(data.regionals.map(r => [r.id, r]));
+  // Each school entered at a Sectional -> that Sectional and its Regional.
+  const bySchool = new Map();
+  data.sectionals.filter(Boolean).forEach(x => x.meet.schools.forEach(name => {
+    if (!bySchool.has(name)) bySchool.set(name, { name, paths: [] });
+    bySchool.get(name).paths.push({ sectional: x.meet, regional: regionalsById.get(x.regional) || null });
+  }));
+  const names = [...bySchool.keys()].sort((x, y) => x.localeCompare(y));
+
+  // --- The playoff path.
+  const arrow = '<svg class="h-5 w-5 shrink-0 rotate-90 text-base-content/30 sm:rotate-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M3 10a.75.75 0 0 1 .75-.75h10.64l-4.19-3.96a.75.75 0 1 1 1.04-1.08l5.5 5.25a.75.75 0 0 1 0 1.08l-5.5 5.25a.75.75 0 1 1-1.04-1.08l4.19-3.96H3.75A.75.75 0 0 1 3 10Z" clip-rule="evenodd"/></svg>';
+  const pts = p => `${p % 1 ? p : p.toFixed(0)} pt${p === 1 ? '' : 's'}`;
+  const step = (kind, meet, school) => {
+    const reached = meet && meet.schools.includes(school);
+    const st = reached ? meet.standings[school] : null;
+    let result;
+    if (!meet) result = '<span class="text-base-content/45">—</span>';
+    else if (!reached) result = '<span class="text-base-content/45">Didn\'t advance</span>';
+    else if (st && st[0] === 1 && st[1] > 0) result = `<span class="font-semibold text-primary">Champion</span><span class="text-base-content/55"> · ${pts(st[1])}</span>`;
+    else if (st) result = `<span class="font-semibold text-base-content">${TI.ordinal(st[0])}</span><span class="text-base-content/55"> · ${pts(st[1])}</span>`;
+    else result = '<span class="text-base-content/55">Competed</span>';
+    const body = `<span class="block text-[11px] font-semibold uppercase tracking-wider ${reached ? 'text-base-content/50' : 'text-base-content/35'}">${kind}</span>` +
+      `<span class="mt-0.5 block font-semibold leading-snug ${reached ? 'text-base-content' : 'text-base-content/45'}">${meet ? TI.esc(meet.label) : 'Not placed'}</span>` +
+      `<span class="mt-1 block text-sm">${result}</span>`;
+    return reached
+      ? `<a href="${TI.esc(meet.url)}" class="block w-full min-w-0 flex-1 rounded-xl border border-base-200 bg-white px-4 py-3 shadow-sm transition hover:-translate-y-0.5 hover:border-base-300 hover:shadow-md">${body}</a>`
+      : `<div class="block w-full min-w-0 flex-1 rounded-xl border border-dashed border-base-300 bg-base-200/30 px-4 py-3">${body}</div>`;
+  };
+  const showPath = hit => {
+    const logo = data.logos[hit.name];
+    const paths = hit.paths.map(p => {
+      const steps = [step('Sectional', p.sectional, hit.name), step('Regional', p.regional, hit.name), step('State', data.state, hit.name)];
+      return `<div class="mt-4 flex flex-col items-center gap-2 sm:flex-row sm:items-stretch">${steps.join(`<span class="grid place-items-center">${arrow}</span>`)}</div>`;
+    }).join('');
+    view.innerHTML =
+      `<div class="flex flex-wrap items-center justify-between gap-3">` +
+        `<div class="flex min-w-0 items-center gap-3">` +
+          (logo ? `<img src="${TI.esc(logo)}" alt="" class="h-11 w-11 shrink-0 object-contain">` : '') +
+          `<div class="min-w-0"><p class="truncate font-impact text-2xl italic leading-tight tracking-wide text-primary">${TI.esc(hit.name)}</p>` +
+          `<p class="text-sm text-base-content/60">{{ season }} {{ gender }} playoff path</p></div>` +
+        `</div>` +
+        `<button type="button" id="school-view-close" class="inline-flex items-center gap-1.5 rounded-lg border border-base-300 px-3 py-1.5 text-sm font-medium text-base-content/70 transition hover:border-base-content/40 hover:text-base-content">${'<svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"/></svg>'}Show all schools</button>` +
+      `</div>` + paths;
+    view.hidden = false;
+    bracket.hidden = true;
+    document.getElementById('school-view-close').addEventListener('click', showAll);
+  };
+  const showAll = () => {
+    view.hidden = true;
+    view.innerHTML = '';
+    bracket.hidden = false;
     input.value = '';
-    input.dispatchEvent(new Event('input'));
-    setOpen(false);
-    openBtn.focus();
-  });
-  box?.addEventListener('focusout', e => {
-    if (!box.contains(e.relatedTarget) && !input.value.trim()) setOpen(false);
-  });
-  input.addEventListener('keydown', e => {
-    if (e.key === 'Escape') clear.click();
-  });
-  input.addEventListener('input', () => {
+    clearBtn.hidden = true;
+    input.focus();
+  };
+
+  // --- The suggestion list.
+  let options = [], active = -1;
+  const setList = open => { list.hidden = !open; input.setAttribute('aria-expanded', open ? 'true' : 'false'); };
+  const render = () => {
     const q = input.value.trim().toLowerCase();
-    let any = false;
-    cards.forEach(card => {
-      const hit = q ? (card.dataset.schools || '').split('|').find(s => s.includes(q)) : null;
-      card.dataset.hit = hit ? '1' : '';
-      if (card.hasAttribute('data-sectional')) card.hidden = !!q && !hit;
-      const note = card.querySelector('.match-note');
-      if (note) {
-        note.textContent = hit ? `${titleCase(hit)} competed here` : '';
-        note.classList.toggle('hidden', !hit);
-        note.classList.toggle('block', !!hit);
-      }
-      if (hit) any = true;
+    clearBtn.hidden = !input.value;
+    if (!q) { options = []; active = -1; list.innerHTML = ''; setList(false); return; }
+    const starts = [], contains = [];
+    names.forEach(n => { const l = n.toLowerCase(); if (l.startsWith(q)) starts.push(n); else if (l.includes(q)) contains.push(n); });
+    options = starts.concat(contains).slice(0, 8);
+    active = options.length ? 0 : -1;
+    if (!options.length) {
+      list.innerHTML = '<li class="px-3 py-2 text-base-content/55" role="presentation">No school by that name in these meets</li>';
+      setList(true);
+      return;
+    }
+    list.innerHTML = options.map((n, i) => {
+      const at = n.toLowerCase().indexOf(q);
+      const label = TI.esc(n.slice(0, at)) + '<span class="font-semibold text-base-content">' + TI.esc(n.slice(at, at + q.length)) + '</span>' + TI.esc(n.slice(at + q.length));
+      const logo = data.logos[n];
+      return `<li id="school-opt-${i}" role="option" data-i="${i}" aria-selected="${i === active}" class="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-base-content/75 ${i === active ? 'bg-base-200/70' : ''}">` +
+        (logo ? `<img src="${TI.esc(logo)}" alt="" class="h-5 w-5 shrink-0 object-contain">` : '<span class="h-5 w-5 shrink-0"></span>') + `<span class="truncate">${label}</span></li>`;
+    }).join('');
+    input.setAttribute('aria-activedescendant', 'school-opt-0');
+    setList(true);
+  };
+  const highlight = i => {
+    active = i;
+    [...list.querySelectorAll('[role="option"]')].forEach((li, j) => {
+      li.classList.toggle('bg-base-200/70', j === i);
+      li.setAttribute('aria-selected', j === i ? 'true' : 'false');
+      if (j === i) li.scrollIntoView({ block: 'nearest' });
     });
-    document.querySelectorAll('[data-regional]').forEach(box => {
-      const head = box.querySelector(':scope > [data-meet]');
-      const kept = [...box.querySelectorAll('[data-sectional]')].some(c => !c.hidden);
-      box.hidden = !!q && !(head.dataset.hit || kept);
-    });
-    noMatch?.classList.toggle('hidden', !q || any);
+    input.setAttribute('aria-activedescendant', `school-opt-${i}`);
+  };
+  const choose = name => {
+    const hit = bySchool.get(name);
+    if (!hit) return;
+    input.value = hit.name;
+    clearBtn.hidden = false;
+    setList(false);
+    showPath(hit);
+  };
+
+  input.addEventListener('input', render);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' && options.length) { e.preventDefault(); highlight((active + 1) % options.length); }
+    else if (e.key === 'ArrowUp' && options.length) { e.preventDefault(); highlight((active - 1 + options.length) % options.length); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (active >= 0) choose(options[active]); }
+    else if (e.key === 'Escape') { setList(false); }
   });
+  list.addEventListener('mousedown', e => {
+    const li = e.target.closest('[role="option"]');
+    if (!li) return;
+    e.preventDefault();
+    choose(options[Number(li.dataset.i)]);
+  });
+  list.addEventListener('mousemove', e => {
+    const li = e.target.closest('[role="option"]');
+    if (li && Number(li.dataset.i) !== active) highlight(Number(li.dataset.i));
+  });
+  input.addEventListener('blur', () => setTimeout(() => setList(false), 120));
+  clearBtn.addEventListener('click', showAll);
 });
 </script>
 {% endblock %}

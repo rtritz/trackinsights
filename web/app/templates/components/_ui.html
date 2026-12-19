@@ -13,16 +13,22 @@
        ...season tabs on the left, Boys/Girls on the right...
      {% endcall %}
 
-   `extra` adds classes to the card (e.g. 'no-print'). #}
-{% macro page_header(title, subtitle=None, extra='') %}
+   `extra` adds classes to the card (e.g. 'no-print'). `tint` overrides the
+   blush box: by default a header with a filter row gets it and one without
+   doesn't; tint=false keeps a header with a row of controls plain white (a
+   meet page's back link and Change meet menu). #}
+{# `rule=false` drops the line between the title and the row of controls,
+   keeping the space a rule-less page uses between its title and content
+   (the tournament page's title to its lookup: ~44px). #}
+{% macro page_header(title, subtitle=None, extra='', tint=None, rule=true) %}
 {# With a filter row, the header sits in the blush box (.ti-header-card--filters). #}
-<header class="ti-header-card {{ 'ti-header-card--filters' if caller is defined }} {{ extra }}">
+<header class="ti-header-card {{ 'ti-header-card--filters' if (tint if tint is not none else caller is defined) }} {{ extra }}">
   <div class="px-5 pb-5 pt-6 text-center sm:px-7">
     <h1 class="font-impact text-4xl italic text-primary sm:text-5xl">{{ title }}</h1>
     {% if subtitle %}<p class="mt-2 text-sm text-base-content/65 sm:text-base">{{ subtitle }}</p>{% endif %}
   </div>
   {% if caller is defined %}
-  <div class="ti-header-rule flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 border-t px-5 py-3 sm:px-7">
+  <div class="ti-header-rule flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 {{ 'border-t py-3' if rule else 'pb-3 pt-6' }} px-5 sm:px-7">
     {{ caller() }}
   </div>
   {% endif %}
@@ -36,3 +42,7 @@
 <a href="{{ href }}" {{ attrs }} {% if on %}aria-current="page"{% endif %}
    class="shrink-0 whitespace-nowrap rounded-md px-3.5 py-1 text-sm no-underline transition focus-visible:outline-2 focus-visible:outline-primary {{ 'bg-white font-semibold text-primary shadow-sm' if on else 'font-medium text-base-content/60 hover:text-base-content' }} {{ extra }}">{{ label }}</a>
 {% endmacro %}
+
+{# The "show more" chevron, for .ti-more controls (input.css): it nudges right on
+   hover and turns down while what it opens is open. One copy for every page. #}
+{% macro more_chevron() %}<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.17 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z" clip-rule="evenodd"/></svg>{% endmacro %}

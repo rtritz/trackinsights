@@ -47,7 +47,7 @@
     .intro-logo-stack {
       position: relative;
       width: min(90vw, 745px);
-      aspect-ratio: 5196 / 1622.72;  /* brand/two-line-logo-on-light.svg */
+      aspect-ratio: 5196 / 1796.72;  /* brand/vert_on_white.svg */
     }
     .intro-logo-half {
       position: absolute;
@@ -642,8 +642,15 @@
       }
       .navbar-home .desktop-nav { position: relative; z-index: 1; }
       .site-nav-desktop { padding: 0 1rem; min-height: 4rem; --nav-logo-w: clamp(18rem, 24vw, 26rem); }
-      /* The menu is centered in the red bar (the logo is too). An earlier
-         nudge up to the wordmark line read as off-center. */
+      /* Home page only (see-through header, no bar edges to center in): the
+         tops of the menu words line up with the top of the logo, so the row
+         reads as one line hanging from the same edge. On the red-bar pages the
+         menu stays centered in the bar. The logo is 9.56x as wide as it is
+         tall; the offset is 26% of its height (11px at a 416px logo). Moved
+         item by item, not as a row: a transform on .site-nav-links would make
+         it the containing block of the Events panel, which then misplaces. */
+      .navbar-home .site-nav-links > :not(.events-dropdown),
+      .navbar-home .site-nav-links .events-dropdown__toggle { transform: translateY(calc(var(--nav-logo-w) / 9.56 * -0.26)); }
       .site-nav-brand {
         display: inline-flex;
         align-items: center;
@@ -963,5 +970,26 @@
 .school-dist-link:hover rect, .school-dist-link:focus-visible rect { fill: var(--color-blush-50); }
 .school-dist-link:hover text, .school-dist-link:focus-visible text { text-decoration: underline; }
 
-/* Meets page: "Find a school" is wide enough to type a full school name. */
-@media (min-width: 640px) { #school-open, #school-box { width: 24rem; } }
+
+/* Results (meets.html): on phones each Regional's Sectionals fold behind its
+   "Show N Sectionals" button (.is-open on the card opens them); wider screens
+   always show them, and the button is hidden there (sm:hidden). */
+@media (max-width: 639px) {
+  [data-regional]:not(.is-open) > .sect-toggle ~ .sect-list { display: none; }
+}
+
+/* Results (meets.html): the State Meet card's header -- white, a thin line
+   beneath; the card leads by size and its own section (meets.html). */
+.ti-band { background-color: #fff; border-bottom: 1px solid var(--color-base-200); }
+
+/* Results (meets.html): the meets "Find your school" points to -- a crimson
+   bar down the left edge (drawn on ::before, over any inner backgrounds, so
+   on the State card it runs the card's full height); a Sectional row
+   (normally white) also takes a blush fill. The cards' own colors are left
+   alone. */
+[data-meet-id][data-found]::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+  background: var(--color-primary); z-index: 5; pointer-events: none;
+}
+li[data-sectional][data-found] { background-color: var(--color-blush-50); }
+

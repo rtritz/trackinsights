@@ -18,7 +18,6 @@ from common import advancement
 from common.const import CONST
 from common.standards import get_state_standard
 
-from .athlete_relays import _fetch_relay_rows_for_athlete
 from .cache import _db_fingerprint
 from .shared import (
     _AUTO_DEPTH,
@@ -53,37 +52,8 @@ theKindSeason = "season"
 theKindRecord = "pr"
 theRecordMeetId = 0
 theRecordMinMeets = 2
-theCardsVersion = "5"  # 5: lists' rule (ties at 3rd take a fill spot); next-meet results settle it
+theCardsVersion = "7"  # 7: record cards say "Playoff PR" (we have playoff marks only)
 
-
-class _RelayRow:
-    def __init__(self, relay):
-        self.event = relay.event
-        self.place = relay.place
-        self.result = relay.result
-        self.result2 = relay.result2
-        self.result_type = CONST.RESULT_TYPE.FINAL
-        self.meet_id = relay.meet_id
-
-
-theLinkedRelaySql = (
-    "select rr.meet_id, rr.event, rr.result, rr.result2, rr.place "
-    "from relay_athlete ra join relay_result rr on rr.rowid = ra.relay_id "
-    "where ra.athlete_id = :athlete_id"
-)
-
-
-def _linked_relays(athlete_id, gender):
-    theRows = db.session.execute(db.text(theLinkedRelaySql), {"athlete_id": athlete_id}).fetchall()
-    theOutput = []
-    for n in range(len(theRows)):
-        theMeet = db.session.get(Meet, theRows[n][0])
-        if theMeet is None or theMeet.meet_type not in CONST.MEET_TYPE.ALL:
-            continue
-        if gender and theMeet.gender and theMeet.gender != gender:
-            continue
-        theOutput.append((theRows[n], theMeet))
-    return theOutput
 
 theCardColumns = (
     "athlete_id", "meet_id", "event", "year", "meet_type", "tier", "place", "result",
@@ -224,7 +194,7 @@ def _advanced(athlete_id, meet_id, meet_num, event, year, gender, meet_type, pla
     # compete there did not advance (a scratch can also move someone up, and
     # that athlete appears above). Before then, the card follows the
     # unofficial list -- the rule alone, as published before the meet.
-    if _next_stage_has_results(year, gender, theNext, event):
+    if _next_stage_has_results(year, gender, theNext, event, _callback_group(meet_type, meet_num, event)[0]):
         return False
     if _is_valid_postseason_mark(mark, event_type) == False:
         return False
@@ -232,23 +202,18 @@ def _advanced(athlete_id, meet_id, meet_num, event, year, gender, meet_type, pla
 
 
 @lru_cache(maxsize=None)
-def _next_stage_has_results(year, gender, meet_type, event):
-    """Whether any final results for this event are in at meet_type that year."""
-    return db.session.query(AthleteResult.athlete_id).join(Meet, AthleteResult.meet_id == Meet.meet_id).filter(
+def _next_stage_has_results(year, gender, meet_type, event, regional_num=None):
+    """Whether final results for this event are in at the athlete's own next
+    meet: their Regional (regional_num, from the sectional's feeder group) or
+    State. Another regional's results say nothing about this athlete's, so a
+    regional loaded late (or missing an event) keeps the rule in charge."""
+    theQuery = db.session.query(AthleteResult.athlete_id).join(Meet, AthleteResult.meet_id == Meet.meet_id).filter(
         Meet.year == year, Meet.gender == gender, Meet.meet_type == meet_type,
         AthleteResult.event == event, AthleteResult.result_type == CONST.RESULT_TYPE.FINAL,
-    ).first() is not None
-
-
-def _relay_advanced(meet_type, year, event, place, appeared):
-    if meet_type == CONST.MEET_TYPE.STATE:
-        return False
-    if advancement.is_auto_place(place):
-        return True
-    theNext = theNextStage.get(meet_type)
-    if (theNext, year, event) in appeared:
-        return True
-    return False
+    )
+    if meet_type == CONST.MEET_TYPE.REGIONAL and regional_num is not None:
+        theQuery = theQuery.filter(Meet.meet_num == regional_num)
+    return theQuery.first() is not None
 
 
 def _athlete_appearances(athlete_id):
@@ -392,7 +357,7 @@ def _record_cards(athlete, athlete_id, rows):
         theResult = theBest[theEvent][1]
         theMeet = theBest[theEvent][2]
         theAcc2 = "Set at " + str(theMeet.year) + " " + theMeet.meet_type
-        theCard = _card_row(athlete, athlete_id, theResult, theMeet, theKindRecord, "Personal Record", theAcc2, card_result(theResult.result))
+        theCard = _card_row(athlete, athlete_id, theResult, theMeet, theKindRecord, "Playoff PR", theAcc2, card_result(theResult.result))
         theCard["meet_id"] = theRecordMeetId
         theCard["cardId"] = record_card_id(athlete_id, theEvent, theMeet.year)
         theCards.append(theCard)
@@ -433,29 +398,11 @@ def _compute_cards_for_athlete(athlete_id):
         )
         .all()
     )
-    theRelays = _fetch_relay_rows_for_athlete(athlete_id, meet_types=CONST.MEET_TYPE.ALL)
-    theSeenRelays = set()
-    for n in range(len(theRelays)):
-        theRelay = theRelays[n][0]
-        theRelayMeet = theRelays[n][1]
-        if theRelayMeet.year is None:
-            continue
-        theSeenRelays.add((theRelay.meet_id, theRelay.event))
-        theRows.append((_RelayRow(theRelay), theRelayMeet, CONST.EVENT_TYPE.RELAY))
-    theLinked = _linked_relays(athlete_id, theAthlete.gender)
-    for n in range(len(theLinked)):
-        theRelay = theLinked[n][0]
-        theRelayMeet = theLinked[n][1]
-        if theRelayMeet.year is None or (theRelay.meet_id, theRelay.event) in theSeenRelays:
-            continue
-        theSeenRelays.add((theRelay.meet_id, theRelay.event))
-        theRows.append((_RelayRow(theRelay), theRelayMeet, CONST.EVENT_TYPE.RELAY))
+    # Individual events only: relay rosters are often unknown, so relays get
+    # no cards (not even for athletes listed on a relay).
     if len(theRows) == 0:
         return []
     theAppeared = _athlete_appearances(athlete_id)
-    for n in range(len(theRows)):
-        if theRows[n][2] == CONST.EVENT_TYPE.RELAY:
-            theAppeared.add((theRows[n][1].meet_type, theRows[n][1].year, theRows[n][0].event))
     thePrelims = _prelim_marks(theRows)
     theGender = theAthlete.gender
     theCards = []
@@ -470,22 +417,19 @@ def _compute_cards_for_athlete(athlete_id):
             continue
         if theResult.place is None or theResult.place <= 0:
             continue
-        if theType == CONST.EVENT_TYPE.RELAY:
-            theAdvanced = _relay_advanced(theMeet.meet_type, theMeet.year, theResult.event, theResult.place, theAppeared)
-        else:
-            theAdvanced = _advanced(
-                athlete_id,
-                theMeet.meet_id,
-                theMeet.meet_num,
-                theResult.event,
-                theMeet.year,
-                theGender,
-                theMeet.meet_type,
-                theResult.place,
-                theResult.result2,
-                theType,
-                theAppeared,
-            )
+        theAdvanced = _advanced(
+            athlete_id,
+            theMeet.meet_id,
+            theMeet.meet_num,
+            theResult.event,
+            theMeet.year,
+            theGender,
+            theMeet.meet_type,
+            theResult.place,
+            theResult.result2,
+            theType,
+            theAppeared,
+        )
         theAccolade = accolade_for(theMeet.meet_type, theResult.place, theAdvanced)
         if theAccolade is None:
             continue
