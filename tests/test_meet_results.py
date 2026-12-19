@@ -94,3 +94,54 @@ def test_tournament_page_has_school_playoff_path_data(client):
     assert sec['meet']['label'].startswith('Sectional 1')
     assert sec['meet']['standings']['Alpha High'][0] == 1          # won it
     assert any(r['id'] == sec['regional'] for r in data['regionals'])
+
+
+def test_no_personal_best_from_a_no_time_mark():
+    # An NT/DQ (result2 9999 for a race, 0 for a field event) is never picked
+    # as a best mark; real marks still are.
+    from types import SimpleNamespace as NS
+    from app.queries.shared import _select_best_result_entry
+    nt = (NS(result2=9999.0), 'meet')
+    real = (NS(result2=43.21), 'meet')
+    assert _select_best_result_entry([nt], 'Relay') is None
+    assert _select_best_result_entry([nt, real], 'Relay') == real
+    assert _select_best_result_entry([(NS(result2=0.0), 'm')], 'Field') is None
+
+
+def test_hand_times_keep_their_h():
+    # A hand time is shown as one ("23.5h"), not reformatted to 23.50, which
+    # would read as a fully automatic time to the hundredth.
+    from app.queries.formatting import _format_mark
+    assert _format_mark(23.5, 'Track', '23.5h') == '23.5h'
+    assert _format_mark(23.5, 'Track', '23.5 H') == '23.5h'
+    assert _format_mark(23.5, 'Track', '23.50') == '23.50'
+    assert _format_mark(70.0, 'Field', "5' 10\"") == "5'10\""
+
+
+def test_leaderboard_ties_share_a_rank_unless_the_same_final_split_them():
+    # Equal marks from different meets share a rank (1, 2, 2, 4); equal marks
+    # from the same final keep that meet's order (in the jumps, misses).
+    from types import SimpleNamespace as NS
+    from app.queries.event_ranking import _rank_leaderboard
+
+    def e(value, meet, place, kind='Final'):
+        return {'result': NS(meet_id=meet, place=place, result_type=kind, result=None), 'result_value': value}
+
+    ranks = [x['rank'] for x in _rank_leaderboard(
+        [e(82.0, 1, 1), e(80.0, 2, 1), e(80.0, 3, 2), e(78.0, 4, 1)], 'Field')]
+    assert ranks == [1, 2, 2, 4]
+    # Same final, same height: the one placed 3rd (more misses) ranks behind.
+    out = _rank_leaderboard([e(80.0, 7, 3), e(80.0, 7, 2), e(80.0, 9, 1)], 'Field')
+    assert [(x['result'].place, x['rank']) for x in out] == [(2, 1), (1, 1), (3, 2)]
+    assert out[0]['mark'] == "6'8\"" and out[0]['is_field']
+
+
+def test_event_cutoffs_follow_the_advancement_rule(app):
+    # The Cutoffs tile shows the last mark to advance for one season (the
+    # official rule), not a range of 3rd-place marks across seasons.
+    from app.queries.event_ranking import get_event_dashboard_analytics
+    with app.app_context():
+        ranges = get_event_dashboard_analytics('100 Meters', 'Girls', year=2024)['advancement_ranges']
+    for target, cut in ranges.items():
+        if cut:
+            assert cut['year'] == 2024 and cut['count'] >= 1

@@ -24,7 +24,7 @@ from common import advancement, scoring
 from common.standards import get_state_standard_display, meets_state_standard
 from common.const import CONST
 
-from .formatting import _format_result_display, _ordinal
+from .formatting import _format_mark, _format_result_display, _ordinal
 from .shared import (
     _display_sectional_host,
     _is_valid_postseason_mark,
@@ -248,7 +248,8 @@ def meet_detail(year: int, gender: str, meet_type: str, num: int) -> Optional[Di
         etype = event_types.get(event, 'Track')
         field = etype == CONST.EVENT_TYPE.FIELD
         valid = _is_valid_postseason_mark(row['result2'], CONST.EVENT_TYPE.FIELD if field else 'Track')
-        return (_format_result_display(row['result2'], 'Field' if field else 'Track') if valid
+        # A hand time keeps its "h" (_format_mark).
+        return (_format_mark(row['result2'], 'Field' if field else 'Track', row['result']) if valid
                 else (row['result'] or '—')), valid, field
 
     def stan(row, event, valid):

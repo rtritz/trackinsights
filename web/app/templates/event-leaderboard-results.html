@@ -1,10 +1,21 @@
 {% from 'components/_ui.html' import more_chevron %}
+{# A meet-level tag, readable at a glance: dark text on a light tint, graded
+   by level -- State crimson, Regional blush, Sectional gray. #}
+{% macro meet_tag(meet_type) -%}
+<span class="inline-block whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-semibold leading-4 {{ {'State': 'bg-primary/10 text-primary', 'Regional': 'bg-blush-200 text-base-content/80'}.get(meet_type, 'bg-base-200 text-base-content/65') }}">{{ meet_type }}</span>
+{%- endmacro %}
+{# Ranks are competition ranks from the query (ties share one); marks are
+   formatted there too (one style; a hand time keeps its "h").
+   Lighter striping than the table's built-in zebra: every other row a faint gray.
+   One crimson accent per row -- the mark: ranks are gray, names dark
+   (crimson on hover), so the times read straight down their column. #}
+{% set STRIPES = '[&_tbody_tr:nth-child(even)]:bg-base-200/35' %}
       {% if results %}
       <ol class="leaderboard-mobile divide-y divide-gray-300/70" aria-label="{{ event_name }} leaderboard">
         {% for entry in results[:10] %}
         {% set result = entry.result %}
         <li class="flex items-center gap-3 px-3 py-2.5">
-          <span class="w-7 shrink-0 font-impact italic text-primary text-lg text-center">{{ loop.index }}</span>
+          <span class="w-7 shrink-0 font-impact italic text-base-content/45 text-lg text-center">{{ entry.rank }}</span>
           <div class="min-w-0 flex-1">
           {% if is_relay %}
           <a class="block truncate text-sm font-semibold ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">
@@ -12,7 +23,7 @@
           </a>
           <p class="truncate text-xs text-base-content/60">{{ result.athlete_names|relay_names or 'Relay lineup unavailable' }}</p>
           {% else %}
-          <a class="block truncate text-sm font-semibold ti-name text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">
+          <a class="block truncate text-sm font-semibold ti-name text-base-content hover:text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">
             {{ result.athlete.first|title }} {{ result.athlete.last|title }}
           </a>
           <p class="truncate text-xs text-base-content/60">
@@ -26,23 +37,21 @@
           </p>
           </div>
           <div class="shrink-0 text-right">
-            <p class="font-impact italic text-primary text-lg leading-tight">{{ result.result }}</p>
-            <span class="badge badge-xs {{ 'badge-primary' if result.meet.meet_type == 'State' else ('badge-secondary' if result.meet.meet_type == 'Regional' else 'badge-outline') }}">
-              {{ result.meet.meet_type }}
-            </span>
+            <p class="font-impact italic text-primary text-lg leading-tight">{{ entry.mark }}</p>
+            {{ meet_tag(result.meet.meet_type) }}
             {% if not is_relay and result.result_type == 'Prelim' %}<span class="badge badge-ghost badge-xs">Prelim</span>{% endif %}
           </div>
         </li>
         {% endfor %}
       </ol>
       <div class="leaderboard-desktop overflow-x-auto">
-        <table class="table table-zebra table-sm text-sm">
+        <table class="table table-sm text-sm {{ STRIPES }}">
           <thead>
             <tr class="ti-thead">
               <th scope="col" class="w-12 px-3 py-2">Rank</th>
               <th scope="col" class="px-3 py-2">{{ 'School' if is_relay else 'Athlete' }}</th>
               <th scope="col" class="px-3 py-2">{{ 'Relay members' if is_relay else 'School' }}</th>
-              <th scope="col" class="px-3 py-2">Time</th>
+              <th scope="col" class="px-3 py-2">{{ 'Mark' if results[0].is_field else 'Time' }}</th>
               <th scope="col" class="px-3 py-2">Set at</th>
               <th scope="col" class="px-3 py-2">Season</th>
             </tr>
@@ -51,7 +60,7 @@
             {% for entry in results[:10] %}
             {% set result = entry.result %}
             <tr class="leading-tight">
-              <th class="px-3 py-2 font-impact italic text-primary">{{ loop.index }}</th>
+              <th class="px-3 py-2 font-impact italic text-base-content/45">{{ entry.rank }}</th>
             {% if is_relay %}
             <td class="px-3 py-2 font-semibold whitespace-nowrap">
               <a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">{{ result.school.school_name }}</a>
@@ -59,7 +68,7 @@
             <td class="px-3 py-2">{{ result.athlete_names|relay_names or 'Relay lineup unavailable' }}</td>
             {% else %}
             <td class="px-3 py-2 font-semibold whitespace-nowrap">
-              <a class="ti-name text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">
+              <a class="ti-name text-base-content hover:text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">
                 {{ result.athlete.first|title }} {{ result.athlete.last|title }}
                 </a>
                 {% if not is_relay and result.result_type == 'Prelim' %}
@@ -70,10 +79,9 @@
                 {% if result.athlete.school %}<a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %}
               </td>
               {% endif %}
-              <td class="px-3 py-2 font-impact italic text-primary text-lg whitespace-nowrap">{{ result.result }}</td>
+              <td class="px-3 py-2 font-impact italic text-primary text-lg whitespace-nowrap">{{ entry.mark }}</td>
               <td class="px-3 py-2 whitespace-nowrap">
-                {% set level_class = 'badge-primary' if result.meet.meet_type == 'State' else ('badge-secondary' if result.meet.meet_type == 'Regional' else 'badge-outline') %}
-                <span class="badge badge-sm {{ level_class }} rounded-full">{{ result.meet.meet_type }}</span>
+                {{ meet_tag(result.meet.meet_type) }}
                 {% if result.meet.host %}<span class="text-xs text-base-content/55 ml-1">{{ result.meet.host }}</span>{% endif %}
               </td>
               <td class="px-3 py-2 whitespace-nowrap">{{ result.meet.year }}</td>
@@ -89,20 +97,20 @@
           {% for entry in results[10:] %}
           {% set result = entry.result %}
           <li class="flex items-center gap-3 py-2">
-            <span class="w-7 shrink-0 text-center font-impact italic text-primary">{{ loop.index + 10 }}</span>
+            <span class="w-7 shrink-0 text-center font-impact italic text-base-content/45">{{ entry.rank }}</span>
             <div class="min-w-0 flex-1">
               {% if is_relay %}
               <a class="block truncate text-sm font-semibold ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">{{ result.school.school_name }}</a>
               <p class="truncate text-xs text-base-content/55">{{ result.athlete_names|relay_names or 'Relay lineup unavailable' }} · {{ result.meet.year }}</p>
               {% else %}
-              <a class="block truncate text-sm font-semibold ti-name text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">{{ result.athlete.first|title }} {{ result.athlete.last|title }}</a>
+              <a class="block truncate text-sm font-semibold ti-name text-base-content hover:text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">{{ result.athlete.first|title }} {{ result.athlete.last|title }}</a>
               <p class="truncate text-xs text-base-content/55">
                 {% if result.athlete.school %}<a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %} · {{ result.meet.year }}
               </p>
               {% endif %}
             </div>
-            <span class="shrink-0 font-impact italic text-primary">{{ result.result }}</span>
-            <span class="badge badge-xs">{{ result.meet.meet_type }}</span>
+            <span class="shrink-0 font-impact italic text-primary">{{ entry.mark }}</span>
+            {{ meet_tag(result.meet.meet_type) }}
           </li>
           {% endfor %}
         </ol>
@@ -110,23 +118,23 @@
       <details class="leaderboard-desktop mx-4 mb-3 border-t border-base-200 pt-2">
         <summary class="ti-more list-none text-sm"><span>Show all {{ results|length }}</span>{{ more_chevron() }}</summary>
         <div class="overflow-x-auto">
-          <table class="table table-zebra table-sm text-sm">
+          <table class="table table-sm text-sm {{ STRIPES }}">
             <tbody>
               {% for entry in results[10:] %}
               {% set result = entry.result %}
               <tr>
-                <th class="px-3 py-2 font-impact italic text-primary">{{ loop.index + 10 }}</th>
+                <th class="px-3 py-2 font-impact italic text-base-content/45">{{ entry.rank }}</th>
                 {% if is_relay %}
                 <td class="px-3 py-2 font-semibold whitespace-nowrap"><a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">{{ result.school.school_name }}</a></td>
                 <td class="px-3 py-2">{{ result.athlete_names|relay_names or 'Relay lineup unavailable' }}</td>
                 {% else %}
-                <td class="px-3 py-2 font-semibold whitespace-nowrap"><a class="ti-name text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">{{ result.athlete.first|title }} {{ result.athlete.last|title }}</a></td>
+                <td class="px-3 py-2 font-semibold whitespace-nowrap"><a class="ti-name text-base-content hover:text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">{{ result.athlete.first|title }} {{ result.athlete.last|title }}</a></td>
                 <td class="px-3 py-2 whitespace-nowrap">
                   {% if result.athlete.school %}<a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %}
                 </td>
                 {% endif %}
-                <td class="px-3 py-2 font-impact italic text-primary text-lg whitespace-nowrap">{{ result.result }}</td>
-                <td class="px-3 py-2 whitespace-nowrap"><span class="badge badge-sm">{{ result.meet.meet_type }}</span> {{ result.meet.host }}</td>
+                <td class="px-3 py-2 font-impact italic text-primary text-lg whitespace-nowrap">{{ entry.mark }}</td>
+                <td class="px-3 py-2 whitespace-nowrap">{{ meet_tag(result.meet.meet_type) }}{% if result.meet.host %}<span class="ml-1 text-xs text-base-content/55">{{ result.meet.host }}</span>{% endif %}</td>
                 <td class="px-3 py-2 whitespace-nowrap">{{ result.meet.year }}</td>
               </tr>
               {% endfor %}

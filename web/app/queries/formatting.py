@@ -55,6 +55,17 @@ def _format_sectional_result(value, event_type: str) -> str:
     return _format_result_display(value, event_type)
 
 
+def _format_mark(raw_value, event_type, result_text):
+    """A mark for display, keeping a hand time a hand time: "23.5h" stays
+    "23.5h" (reformatting its value would print 23.50, which reads as a
+    fully automatic time to the hundredth). Everything else is formatted
+    from the numeric value, as _format_result_display."""
+    text = str(result_text or '').strip()
+    if event_type != "Field" and text.lower().endswith('h'):
+        return text[:-1].strip() + 'h'
+    return _format_result_display(raw_value, event_type)
+
+
 def _format_result_display(raw_value, event_type):
     """Format a raw numeric result for display."""
     if raw_value is None:

@@ -191,7 +191,9 @@ def _select_best_result_entry(items, event_type):
     if not items:
         return None
 
-    valid = [item for item in items if item[0].result2 is not None]
+    # Only real marks: an NT/DNF/DQ (the 9999 / 0 sentinels in result2) is
+    # never a personal best -- an athlete whose only mark is NT has none.
+    valid = [item for item in items if _is_valid_postseason_mark(item[0].result2, event_type)]
     if not valid:
         return None
 

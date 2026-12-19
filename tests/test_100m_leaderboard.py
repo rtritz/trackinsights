@@ -86,12 +86,12 @@ def test_100m_dashboard_analytics_uses_five_year_window_and_actual_advancement_m
     assert analytics['percentiles'][1]['label'] == '50th'
     assert analytics['percentiles'][1]['value'] == 10.75
     assert analytics['percentiles'][1]['display'] == '10.75'
-    assert analytics['advancement_ranges']['Regional'] is None
+    # Cutoffs: the slowest mark that still qualified (top 3, or the fill
+    # line) from each Regional, for the latest season.
     state_benchmark = analytics['advancement_ranges']['State']
-    assert state_benchmark['low'] == 10.8
-    assert state_benchmark['high'] == 10.8
-    assert state_benchmark['count'] == 1
+    assert state_benchmark['low'] == 10.8 and state_benchmark['count'] == 1
     assert state_benchmark['low_display'] == '10.80'
+    assert analytics['advancement_ranges']['Regional']['low'] == 10.9
     assert analytics['trend']['years'] == [2023, 2024]
     assert analytics['trend']['datasets'][0]['data'] == [10.95, 10.7]
     assert analytics['trend']['datasets'][2]['data'] == [None, 10.85]
@@ -202,7 +202,8 @@ def test_relay_leaderboards_show_school_lineup_and_respect_filters(client, app):
     assert b'A. Sprinter, B. Sprinter, C. Curve, D. Jumper' in response.data
     assert b'A Sprinter, B Sprinter, C Curve, D Jumper' not in response.data
     assert b'43.00' in response.data
-    assert b'42.80' not in response.data
+    # (Scoped to the leaderboard: the Cutoffs tile isn't filtered by meet level.)
+    assert b'42.80' not in response.data.split(b'id="leaderboard-heading"', 1)[1]
     assert b'Relay members' in response.data
 
     chart_data = response.data.split(b'id="event-chart-data">', 1)[1]
@@ -305,7 +306,7 @@ def test_event_dashboard_gender_defaults_and_track_filters(client):
     assert hurdles.status_code == 200
     assert b'Girls 100 Hurdles' in hurdles.data
     assert b'15.05' in hurdles.data
-    assert b'15.20' not in hurdles.data
+    assert b'15.20' not in hurdles.data.split(b'id="leaderboard-heading"', 1)[1]
     with_repeats = client.get('/100h?include_duplicates=true')
     assert b'15.20' in with_repeats.data
     assert filtered.status_code == 200
@@ -361,4 +362,5 @@ def test_field_event_leaderboard_ranks_larger_marks_first(client, app):
     assert analytics['event_type'] == 'Field'
     assert analytics['lower_is_better'] is False
     assert analytics['percentiles'][1]['display'] == '34\'7"'
-    assert analytics['advancement_ranges']['Regional']['low_display'] == '34\'2"'
+    # The slowest mark that qualified for a Regional (a top-3 finisher).
+    assert analytics['advancement_ranges']['Regional']['low_display'] == "34'2\""

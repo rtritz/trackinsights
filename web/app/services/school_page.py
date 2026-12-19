@@ -101,7 +101,7 @@ from common.conversion import Conversion
 from common import scoring
 from .. import db
 from ..models import Athlete, AthleteResult, Event, Meet, RelayResult, School
-from ..queries.formatting import _format_result_display
+from ..queries.formatting import _format_mark, _format_result_display
 from ..queries.school_dashboard import _covered_years, _event_groups
 from ..queries import scorecard
 from ..queries.meets import _compute_team_scores_for_meet
@@ -390,7 +390,7 @@ def _scorers(rows):
         out[r['meet_type']][r['event']].append(dict(
             name=r['name'], athlete_id=r['athlete_id'], is_relay=r['is_relay'], event=r['event'],
             place=r['place'], points=round(value, 2),
-            mark=_format_result_display(r['result_value'], 'Field' if field else 'Track')
+            mark=_format_mark(r['result_value'], 'Field' if field else 'Track', r['result'])
             if _valid(r['result_value'], field) else r['result']))
     for by_event in out.values():
         for entries in by_event.values():
@@ -526,7 +526,7 @@ def _season_summary(school_id, year, rows, ranking, with_teams=True):
         details[stage] = [dict(year=r['year'], event=r['event'], athlete_id=r['athlete_id'],
                                name=r['name'], is_relay=r['is_relay'],
                                # One format for every mark (raw field marks mix 22'10.5", 23-0.25 ...).
-                               mark=_format_result_display(r['result_value'], 'Field' if r['event_type'] == 'Field' else 'Track')
+                               mark=_format_mark(r['result_value'], 'Field' if r['event_type'] == 'Field' else 'Track', r['result'])
                                if _valid(r['result_value'], r['event_type'] == 'Field') else r['result'],
                                place=r['place'], prelim=r['result_type'] == 'Prelim',
                                placer=_placer(r, 9 if stage == 'State' else 8),
