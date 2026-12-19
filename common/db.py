@@ -2,7 +2,9 @@ import sqlite3
 import time
 from decimal import Decimal, ROUND_HALF_UP, ROUND_DOWN
 
-import pandas as pd
+from common.lazy_import import lazy_module
+
+pd = lazy_module('pandas')   # loaded on first use (common/lazy_import.py)
 
 from .conversion import Conversion
 

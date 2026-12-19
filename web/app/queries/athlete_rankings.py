@@ -19,6 +19,7 @@ from ..models import Athlete, AthleteResult, Event, Meet, RelayResult, School, S
 from common.const import CONST
 
 from .shared import (
+    _get_event_types_map,
     _is_better,
     _is_lower_better,
     _is_valid_postseason_mark,
@@ -63,8 +64,8 @@ def _stage_cohort(year, event, meet_type, gender, is_relay):
         event_type = CONST.EVENT_TYPE.TRACK
         entries = {(row[0], row[1]): (row[2], row[3], None) for row in rows}
     else:
-        event_type = (db.session.query(Event.event_type).filter(Event.event == event).scalar()
-                      or CONST.EVENT_TYPE.TRACK)
+        # The cached event-type map (one query per database), not a query per cohort.
+        event_type = _get_event_types_map().get(event) or CONST.EVENT_TYPE.TRACK
         rows = (
             db.session.query(AthleteResult.athlete_id, AthleteResult.meet_id, AthleteResult.result,
                              AthleteResult.result2, AthleteResult.grade)

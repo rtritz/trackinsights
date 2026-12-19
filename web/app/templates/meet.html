@@ -35,58 +35,40 @@
 {% endmacro %}
 
 {# One result row. final=false: a prelim (muted, no points).
-   Wider screens: real columns -- place, athlete, year, school, mark (with
-   its STAN slot), points -- one line per result, using the page's width.
-   Phones: place, athlete (school and year beneath), mark (points beneath).
-   Cells only one layout uses are hidden in the other (a hidden cell takes no
-   grid column). #}
-{% set RESULT_COLS = 'grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 sm:grid-cols-[1.5rem_minmax(0,1.3fr)_2.5rem_minmax(0,1.2fr)_8.5rem_3.5rem] sm:gap-x-4' %}
+   The layout lives in site.css (.mr-row) so 400+ rows don't each repeat it,
+   and every piece is printed once: on phones the school and year sit on a
+   line under the name; on wider screens (display: contents) they become
+   their own columns -- place, athlete, year, school, mark (with its STAN
+   slot), points. #}
 {% macro pts(r, final) %}{% if final and r.points %}{{ '{:g}'.format(r.points | round(2)) }}{% endif %}{% endmacro %}
 {% macro result_row(r, e, final=true) %}
-<li class="{{ RESULT_COLS }} px-4 py-2 transition hover:bg-base-200/40 sm:px-5 {{ '' if final else 'text-base-content/75' }}">
+<li class="mr-row{{ ' mr-prelim' if not final }}">
   {{ place_chip(r.place if final else None) }}
-  {# Athlete (a relay: the team). #}
-  <div class="min-w-0">
+  <div class="mr-who">
     {% if r.relay %}
-    <a href="{{ school_href(r.school_id) }}" class="flex min-w-0 items-center gap-2 font-semibold text-base-content transition hover:text-primary">
-      {% if r.logo %}<img src="{{ r.logo }}" alt="" class="h-5 w-5 shrink-0 object-contain" loading="lazy">{% endif %}
-      <span class="truncate">{{ r.school }}</span>
-    </a>
+    <a href="{{ school_href(r.school_id) }}" class="mr-name mr-team ti-name">{% if r.logo %}<img src="{{ r.logo }}" alt="" loading="lazy">{% endif %}<span>{{ r.school }}</span></a>
     {% else %}
-    <a href="{{ url_for('main.athlete_dashboard', athlete_id=r.athlete_id) }}" class="block truncate {{ 'font-semibold' if final else 'font-medium' }} text-base-content transition hover:text-primary">{{ r.name }}</a>
-    <span class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-base-content/60 sm:hidden">
-      {% if r.logo %}<img src="{{ r.logo }}" alt="" class="h-4 w-4 shrink-0 object-contain" loading="lazy">{% endif %}
-      <a href="{{ school_href(r.school_id) }}" class="truncate transition hover:text-primary hover:underline">{{ r.school }}</a>
-      {% if r.grade %}<span class="shrink-0" aria-hidden="true">·</span><span class="shrink-0">{{ r.grade }}</span>{% endif %}
+    <a href="{{ url_for('main.athlete_dashboard', athlete_id=r.athlete_id) }}" class="mr-name ti-name">{{ r.name }}</a>
+    <span class="mr-sub">
+      <a href="{{ school_href(r.school_id) }}" class="mr-school ti-name">{% if r.logo %}<img src="{{ r.logo }}" alt="" loading="lazy">{% endif %}<span>{{ r.school }}</span></a>
+      {% if r.grade %}<span class="mr-dot" aria-hidden="true">·</span><span class="mr-yr">{{ r.grade }}</span>{% endif %}
     </span>
     {% endif %}
   </div>
-  {# Year, then school: their own columns on wider screens. #}
-  <span class="hidden text-sm text-base-content/60 sm:block">{{ (r.grade or '') if not r.relay }}</span>
-  <div class="hidden min-w-0 items-center gap-2 text-sm text-base-content/70 sm:flex">
-    {% if not r.relay %}
-    {% if r.logo %}<img src="{{ r.logo }}" alt="" class="h-5 w-5 shrink-0 object-contain" loading="lazy">{% endif %}
-    <a href="{{ school_href(r.school_id) }}" class="truncate transition hover:text-primary">{{ r.school }}</a>
-    {% endif %}
+  <div class="mr-mark">
+    <span class="mr-markline"><span class="mr-value{{ ' mr-invalid' if not r.valid }}">{{ r.mark }}</span>{% if e.standard %}<span class="mr-stan">{% if r.stan %}{{ stan_tag('Meets the state standard (' ~ e.standard ~ ')') }}{% endif %}</span>{% endif %}</span>
+    {% if pts(r, final) %}<span class="mr-ptsline{{ ' mr-ptsline--stan' if e.standard }}">{{ pts(r, final) }} pt{{ 's' if r.points != 1 }}</span>{% endif %}
   </div>
-  {# Mark, its STAN slot right after it; points beneath on phones. #}
-  <div class="flex flex-col items-end">
-    <span class="flex items-center gap-2">
-      <span class="text-base font-semibold tabular-nums {{ 'text-base-content' if r.valid else 'text-base-content/45' }}">{{ r.mark }}</span>
-      {% if e.standard %}<span class="w-12 text-left">{% if r.stan %}<span class="inline-block rounded bg-stan-wash px-1.5 text-[11px] font-bold leading-5 tracking-wide text-stan" title="Meets the state standard ({{ e.standard }})">STAN</span>{% endif %}</span>{% endif %}
-    </span>
-    {% if pts(r, final) %}<span class="mt-0.5 text-xs tabular-nums text-base-content/55 sm:hidden {{ 'mr-14' if e.standard }}">{{ pts(r, final) }} pt{{ 's' if r.points != 1 }}</span>{% endif %}
-  </div>
-  {# Points: their own column on wider screens. #}
-  <span class="hidden text-right text-sm tabular-nums sm:block {{ 'font-semibold text-base-content' if pts(r, final) else 'text-base-content/30' }}">{{ pts(r, final) or '–' }}</span>
+  <span class="mr-pts{{ ' mr-pts--none' if not pts(r, final) }}">{{ pts(r, final) or '–' }}</span>
 </li>
 {% endmacro %}
 
 {# Column headings over an event's results, on wider screens only. #}
 {% macro result_head(e) %}
-<div class="{{ RESULT_COLS }} hidden px-4 pb-1.5 pt-1 text-xs font-medium text-base-content/45 sm:grid sm:px-5" aria-hidden="true">
-  <span></span><span>{{ 'Team' if e.relay else 'Athlete' }}</span><span>{{ '' if e.relay else 'Yr' }}</span><span>{{ '' if e.relay else 'School' }}</span>
-  <span class="text-right {{ 'mr-14' if e.standard }}">Mark</span><span class="text-right">Pts</span>
+<div class="mr-row mr-head" aria-hidden="true">
+  <span></span><span class="mr-name">{{ 'Team' if e.relay else 'Athlete' }}</span>
+  <span class="mr-yr">{{ '' if e.relay else 'Yr' }}</span><span class="mr-school">{{ '' if e.relay else 'School' }}</span>
+  <span class="mr-mark"><span class="mr-markline">Mark{% if e.standard %}<span class="mr-stan"></span>{% endif %}</span></span><span class="mr-pts">Pts</span>
 </div>
 {% endmacro %}
 

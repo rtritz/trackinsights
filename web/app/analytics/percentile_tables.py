@@ -12,7 +12,9 @@ function to work at all. Handing the connection in keeps the direction of
 dependency one-way, and lets this run against any connection: the app's, a
 notebook's, or a test's.
 """
-import pandas as pd
+from common.lazy_import import lazy_module
+
+pd = lazy_module('pandas')   # loaded on first use (common/lazy_import.py)
 
 from common.const import CONST
 from common.db import ALL_ATHLETE_RESULTS_SQL, ALL_RELAY_RESULTS_SQL

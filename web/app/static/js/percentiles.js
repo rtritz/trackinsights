@@ -52,7 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Every column reads the same way: this mark puts you in the top X%.
   const COLUMN_LABELS = { 25: 'Top 75%', 50: 'Top 50%', 75: 'Top 25%', 95: 'Top 5%' };
   const band = name => `<tr class="bg-base-200/50">
-      <th scope="colgroup" class="!py-2 text-[11px] font-bold uppercase tracking-wider text-base-content/70 sm:!py-2.5 sm:text-xs">${name}</th>
+      <th scope="colgroup" class="!py-2 text-[11px] font-bold uppercase tracking-wider text-base-content/70 sm:!py-2.5 sm:text-xs">${TI.esc(name)}</th>
       ${PCTS.map(p => `<th scope="col" class="!py-2 whitespace-nowrap text-right text-[11px] font-medium text-base-content/60 sm:text-sm">${COLUMN_LABELS[p]}</th>`).join('')}
     </tr>`;
   const SHORT_HURDLES = { Boys: ['110 Hurdles', '110m Hurdles'], Girls: ['100 Hurdles', '100m Hurdles'] };
@@ -61,9 +61,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const PHONE_NAMES = {
     '110m Hurdles': '110m H', '100m Hurdles': '100m H', '300m Hurdles': '300m H',
   };
+  // Event names come from the API: escaped (TI.esc) before they go into HTML.
   const eventName = name => PHONE_NAMES[name]
-    ? `<span class="sm:hidden">${PHONE_NAMES[name]}</span><span class="hidden sm:inline">${name}</span>`
-    : name;
+    ? `<span class="sm:hidden">${TI.esc(PHONE_NAMES[name])}</span><span class="hidden sm:inline">${TI.esc(name)}</span>`
+    : TI.esc(name);
 
   const state = { ...DEFAULTS, years: '', controller: null, timer: null, exportRows: [] };
 
@@ -97,7 +98,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   Object.entries(OPTIONS).forEach(([key, options]) => {
     groups[key].innerHTML = options.map(([value, label]) =>
-      `<button type="button" data-value="${value}">${label}</button>`).join('');
+      `<button type="button" data-value="${TI.esc(value)}">${TI.esc(label)}</button>`).join('');
     groups[key].addEventListener('click', e => {
       const btn = e.target.closest('button');
       if (!btn || btn.dataset.value === state[key]) return;

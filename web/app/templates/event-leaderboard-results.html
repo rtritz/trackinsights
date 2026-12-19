@@ -1,9 +1,4 @@
-{% from 'components/_ui.html' import more_chevron %}
-{# A meet-level tag, readable at a glance: dark text on a light tint, graded
-   by level -- State crimson, Regional blush, Sectional gray. #}
-{% macro meet_tag(meet_type) -%}
-<span class="inline-block whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-semibold leading-4 {{ {'State': 'bg-primary/10 text-primary', 'Regional': 'bg-blush-200 text-base-content/80'}.get(meet_type, 'bg-base-200 text-base-content/65') }}">{{ meet_type }}</span>
-{%- endmacro %}
+{% from 'components/_ui.html' import more_chevron, meet_tag %}
 {# Ranks are competition ranks from the query (ties share one); marks are
    formatted there too (one style; a hand time keeps its "h").
    Lighter striping than the table's built-in zebra: every other row a faint gray.

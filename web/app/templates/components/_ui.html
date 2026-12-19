@@ -43,6 +43,21 @@
    class="shrink-0 whitespace-nowrap rounded-md px-3.5 py-1 text-sm no-underline transition focus-visible:outline-2 focus-visible:outline-primary {{ 'bg-white font-semibold text-primary shadow-sm' if on else 'font-medium text-base-content/60 hover:text-base-content' }} {{ extra }}">{{ label }}</a>
 {% endmacro %}
 
+{# A meet-level tag, the same on every page: dark text on a light tint,
+   graded by level -- State crimson, Regional blush, Sectional gray. #}
+{% macro meet_tag(meet_type) -%}
+<span class="inline-block whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-semibold leading-4 {{ {'State': 'bg-primary/10 text-primary', 'Regional': 'bg-blush-200 text-base-content/80'}.get(meet_type, 'bg-base-200 text-base-content/65') }}">{{ meet_type }}</span>
+{%- endmacro %}
+
+{# The state-standard tags: "STAN" beside a mark that meets it, and the
+   event's "State standard x" chip (the stan-* tokens). #}
+{% macro stan_tag(title='') -%}
+<span class="inline-block rounded bg-stan-wash px-1.5 text-[11px] font-bold leading-5 tracking-wide text-stan"{% if title %} title="{{ title }}"{% endif %}>STAN</span>
+{%- endmacro %}
+{% macro standard_chip(mark) -%}
+<span class="rounded-full border border-stan-line bg-stan-wash px-3 py-0.5 text-[13px] font-semibold text-stan">State standard {{ mark }}</span>
+{%- endmacro %}
+
 {# The "show more" chevron, for .ti-more controls (input.css): it nudges right on
    hover and turns down while what it opens is open. One copy for every page. #}
 {% macro more_chevron() %}<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.17 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z" clip-rule="evenodd"/></svg>{% endmacro %}

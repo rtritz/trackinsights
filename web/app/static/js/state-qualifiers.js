@@ -62,14 +62,11 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    statusLine.classList.remove('hidden');
-    if (tone === 'warning') {
-      statusLine.className = 'text-sm text-base-content/50 px-1';
-    } else if (tone === 'error') {
-      statusLine.className = 'text-sm text-red-700 bg-red-50 border border-red-200 rounded-full px-3 py-1 inline-flex items-center';
-    } else {
-      statusLine.className = 'text-sm text-base-content/60 px-1';
-    }
+    // The site's two message styles: a failure is a daisyUI alert-error, and
+    // anything else (pending, nothing yet) is a quiet .ti-note.
+    statusLine.className = tone === 'error' ? 'alert alert-error' : 'ti-note';
+    // The line sits in the results card, which clearResults() hides.
+    if (resultsOuter) resultsOuter.classList.remove('hidden');
     statusLine.textContent = text;
   }
 
@@ -138,83 +135,23 @@ document.addEventListener('DOMContentLoaded', () => {
         state.view === 'qualifiers'
       ) {
         const qualifiersHeader = document.createElement('h2');
-        qualifiersHeader.className = 'text-base sm:text-lg font-semibold text-primary mb-2 text-left';
+        qualifiersHeader.className = 'ti-card-title text-xl sm:text-2xl mb-2 text-left';
         qualifiersHeader.textContent = `${state.year} ${state.gender} Unofficial State Qualifiers`;
         detailContent.appendChild(qualifiersHeader);
       }
 
-      const section = document.createElement('section');
-      section.className = 'space-y-2';
-      const chipKey = `${eventSlug(eventBlock.event)}-${index}`;
-      section.id = `event-${chipKey}`;
-      section.dataset.chipKey = chipKey;
-
-      const headerWrap = document.createElement('div');
-      headerWrap.className = 'flex flex-wrap items-center gap-2 relative';
-
-      const header = document.createElement('h3');
-      header.className = 'text-base font-semibold text-base-content';
-      header.textContent = eventBlock.event;
-      headerWrap.appendChild(header);
-
-      if (eventBlock.standard_mark) {
-        const standard = document.createElement('span');
-        standard.className = 'badge badge-sm text-xs font-semibold border-emerald-600/40 bg-emerald-50 text-emerald-700';
-        standard.textContent = `Standard: ${eventBlock.standard_mark}`;
-        headerWrap.appendChild(standard);
-      }
-
-      // Up arrow button at top right of section header
-      const upArrowBtn = document.createElement('button');
-      upArrowBtn.type = 'button';
-      upArrowBtn.setAttribute('aria-label', 'Back to top');
-      upArrowBtn.setAttribute('title', 'Back to top');
-      upArrowBtn.className = 'up-arrow-btn absolute right-0 top-0 bg-white border border-base-300 rounded-full p-0.5 shadow-sm hover:border-primary hover:bg-primary/10 focus:bg-primary/20 focus:border-primary transition-colors outline-none cursor-pointer';
-      upArrowBtn.innerHTML = `
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-          <path fill-rule="evenodd" d="M10.707 3.293a1 1 0 00-1.414 0l-6 6a1 1 0 101.414 1.414L9 6.414V17a1 1 0 102 0V6.414l4.293 4.293a1 1 0 001.414-1.414l-6-6z" clip-rule="evenodd" />
-        </svg>
-      `;
-      upArrowBtn.addEventListener('click', () => {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
-      headerWrap.appendChild(upArrowBtn);
-
-      section.appendChild(headerWrap);
-
+      // The event's header and table are shared with the other qualifier
+      // lists (qualifiers-common.js).
+      const section = QualifierRows.eventSection(eventBlock, `${eventSlug(eventBlock.event)}-${index}`);
       const qualifiers = Array.isArray(eventBlock.qualifiers) ? eventBlock.qualifiers : [];
       if (!qualifiers.length) {
-        const empty = document.createElement('p');
-        empty.className = 'text-sm text-base-content/60';
-        empty.textContent = 'No qualifiers yet.';
-        section.appendChild(empty);
+        section.appendChild(QualifierRows.emptyLine('No qualifiers yet.'));
         detailContent.appendChild(section);
         return;
       }
 
-      const wrap = document.createElement('div');
-      wrap.className = 'overflow-x-auto border border-base-200 rounded-lg';
-      const isRelayEvent = String(eventBlock.event || '').startsWith('4 x ');
-      const nameHeader = isRelayEvent ? 'School' : 'Name';
-      const gradeHeader = isRelayEvent ? '' : 'Grade';
-      wrap.innerHTML = `
-        <table class="table table-xs sm:table-sm w-full bg-white">
-          <thead>
-            <tr class="ti-thead">
-              <th class="w-10"></th>
-              <th class="text-left pl-1">${nameHeader}</th>
-              <th>${gradeHeader}</th>
-              <th>School</th>
-              <th>Result</th>
-              <th>Place</th>
-              <th>Regional Host</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      `;
-
-      const tbody = wrap.querySelector('tbody');
+      const { wrap, tbody } = QualifierRows.eventTable(eventBlock, 'Regional Host',
+        'overflow-x-auto border border-base-200 rounded-lg');
       // Tied marks share a rank, as on the Regional page.
       const ranks = TI.tieRanks(qualifiers);
       qualifiers.forEach((row, index) => {
@@ -240,11 +177,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 500);
 
     try {
-      const response = await fetch(`${apiStatusUrl}?gender=${encodeURIComponent(state.gender)}&year=${state.year}`);
-      if (!response.ok) {
-        throw new Error(statusErrorMessage);
-      }
-      const payload = await response.json();
+      // Each step reports its own failure in the page's wording.
+      const payload = await TI.fetchJSON(`${apiStatusUrl}?gender=${encodeURIComponent(state.gender)}&year=${state.year}`)
+        .catch(() => { throw new Error(statusErrorMessage); });
       if (requestId !== statusRequestId) { clearTimeout(spinnerTimeout); return; }
       state.statusPayload = payload;
       state.regionalHosts = payload.regional_hosts || {};
@@ -269,17 +204,14 @@ document.addEventListener('DOMContentLoaded', () => {
           state.autoSwitchTried = true;
           const otherGender = state.gender === 'Boys' ? 'Girls' : 'Boys';
           try {
-            const otherResp = await fetch(`${apiStatusUrl}?gender=${encodeURIComponent(otherGender)}&year=${state.year}`);
-            if (otherResp.ok) {
-              const otherPayload = await otherResp.json();
-              if (otherPayload.status === 'ready') {
-                state.gender = otherGender;
-                renderGenderButtons();
-                clearTimeout(spinnerTimeout);
-                detailLoading.classList.add('hidden');
-                await fetchStatus();
-                return;
-              }
+            const otherPayload = await TI.fetchJSON(`${apiStatusUrl}?gender=${encodeURIComponent(otherGender)}&year=${state.year}`);
+            if (otherPayload.status === 'ready') {
+              state.gender = otherGender;
+              renderGenderButtons();
+              clearTimeout(spinnerTimeout);
+              detailLoading.classList.add('hidden');
+              await fetchStatus();
+              return;
             }
           } catch (_) { /* ignore probe failure, fall through to Pending */ }
         }
@@ -289,11 +221,8 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
-      const detailResponse = await fetch(`${apiDetailUrl}?gender=${encodeURIComponent(state.gender)}&year=${state.year}`);
-      if (!detailResponse.ok) {
-        throw new Error(loadErrorMessage);
-      }
-      const detailPayload = await detailResponse.json();
+      const detailPayload = await TI.fetchJSON(`${apiDetailUrl}?gender=${encodeURIComponent(state.gender)}&year=${state.year}`)
+        .catch(() => { throw new Error(loadErrorMessage); });
       if (requestId !== statusRequestId) { clearTimeout(spinnerTimeout); return; }
       clearTimeout(spinnerTimeout);
       detailLoading.classList.add('hidden');
@@ -315,42 +244,11 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---- Combined Regional Rankings (top list across all 8 regionals) ----
   const topListState = { requestId: 0 };
 
-  function buildTopListEventTable(eventBlock, rows, expanded) {
-  const wrap = document.createElement('div');
-    wrap.className = 'overflow-x-auto relative';
-  const isRelayEvent = String(eventBlock.event || '').startsWith('4 x ');
-  const nameHeader = isRelayEvent ? 'School' : 'Name';
-  const gradeHeader = isRelayEvent ? '' : 'Grade';
-    wrap.innerHTML = `
-      <table class="table table-xs sm:table-sm w-full bg-white">
-        <thead>
-          <tr class="ti-thead">
-            <th class="w-10"></th>
-            <th class="text-left pl-1">${nameHeader}</th>
-            <th>${gradeHeader}</th>
-            <th>School</th>
-            <th>Result</th>
-            <th>Place</th>
-            <th>Regional Host</th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    `;
-  const tbody = wrap.querySelector('tbody');
-
-    // Tie-aware ranks across the full list so they're consistent regardless of expansion.
-  // Tied marks share a rank (TI.tieRanks), across the full list.
-  const ranks = TI.tieRanks(rows);
-
-  const visibleRows = expanded ? rows : rows.slice(0, 10);
-    visibleRows.forEach((row, idx) => {
-      const regionalHost = (row.regional_num != null && state.regionalHosts)
-        ? (state.regionalHosts[row.regional_num] || state.regionalHosts[String(row.regional_num)] || '')
-        : '';
-      tbody.appendChild(QualifierRows.row(row, { rank: ranks[idx], host: regionalHost }));
-    });
-    return wrap;
+  // A row's meet column on the combined list: its regional's host.
+  function regionalHostOf(row) {
+    return (row.regional_num != null && state.regionalHosts)
+      ? (state.regionalHosts[row.regional_num] || state.regionalHosts[String(row.regional_num)] || '')
+      : '';
   }
 
   function renderTopList(payload) {
@@ -382,81 +280,16 @@ document.addEventListener('DOMContentLoaded', () => {
         state.view === 'combined'
       ) {
         const combinedHeader = document.createElement('h2');
-        combinedHeader.className = 'text-base sm:text-lg font-semibold text-primary mb-2 text-left';
+        combinedHeader.className = 'ti-card-title text-xl sm:text-2xl mb-2 text-left';
         combinedHeader.textContent = `${state.year} ${state.gender} Combined Regional Results`;
         detailContent.appendChild(combinedHeader);
       }
 
-      const section = document.createElement('section');
-      section.className = 'space-y-2';
-      const chipKey = `${eventSlug(eventBlock.event)}-${index}`;
-      section.id = `event-${chipKey}`;
-      section.dataset.chipKey = chipKey;
-
-      const headerWrap = document.createElement('div');
-      headerWrap.className = 'flex flex-wrap items-center gap-2 relative';
-
-      const header = document.createElement('h3');
-      header.className = 'text-base font-semibold text-base-content';
-      header.textContent = eventBlock.event;
-      headerWrap.appendChild(header);
-
-      if (eventBlock.standard_mark) {
-        const standard = document.createElement('span');
-        standard.className = 'badge badge-sm text-xs font-semibold border-emerald-600/40 bg-emerald-50 text-emerald-700';
-        standard.textContent = `Standard: ${eventBlock.standard_mark}`;
-        headerWrap.appendChild(standard);
-      }
-
-      const upArrowBtn = document.createElement('button');
-      upArrowBtn.type = 'button';
-      upArrowBtn.setAttribute('aria-label', 'Back to top');
-      upArrowBtn.setAttribute('title', 'Back to top');
-      upArrowBtn.className = 'up-arrow-btn absolute right-0 top-0 bg-white border border-base-300 rounded-full p-0.5 shadow-sm hover:border-primary hover:bg-primary/10 focus:bg-primary/20 focus:border-primary transition-colors outline-none cursor-pointer';
-      upArrowBtn.innerHTML = `
-        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-          <path fill-rule="evenodd" d="M10.707 3.293a1 1 0 00-1.414 0l-6 6a1 1 0 101.414 1.414L9 6.414V17a1 1 0 102 0V6.414l4.293 4.293a1 1 0 001.414-1.414l-6-6z" clip-rule="evenodd" />
-        </svg>
-      `;
-      upArrowBtn.addEventListener('click', () => {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
-      headerWrap.appendChild(upArrowBtn);
-
-      section.appendChild(headerWrap);
-
+      const section = QualifierRows.eventSection(eventBlock, `${eventSlug(eventBlock.event)}-${index}`);
       const rows = Array.isArray(eventBlock.qualifiers) ? eventBlock.qualifiers : [];
-      if (!rows.length) {
-        const empty = document.createElement('p');
-        empty.className = 'text-sm text-base-content/60';
-        empty.textContent = 'No entries yet.';
-        section.appendChild(empty);
-        detailContent.appendChild(section);
-        return;
-      }
-
-      let expanded = false;
-      const wrap = document.createElement('div');
-      wrap.className = 'overflow-x-auto border border-base-200 rounded-lg';
-      const tableHolder = document.createElement('div');
-      tableHolder.appendChild(buildTopListEventTable(eventBlock, rows, expanded));
-      wrap.appendChild(tableHolder);
-
-      if (rows.length > 10) {
-        const footer = document.createElement('div');
-        footer.className = 'flex justify-center border-t border-base-200 bg-base-100/40 px-2 py-2';
-        const showAllBtn = TI.moreButton(`Show all ${rows.length}`);
-        showAllBtn.addEventListener('click', () => {
-          expanded = !expanded;
-          tableHolder.innerHTML = '';
-          tableHolder.appendChild(buildTopListEventTable(eventBlock, rows, expanded));
-          TI.setMore(showAllBtn, expanded ? 'Show fewer' : `Show all ${rows.length}`, expanded);
-        });
-        footer.appendChild(showAllBtn);
-        wrap.appendChild(footer);
-      }
-
-      section.appendChild(wrap);
+      section.appendChild(rows.length
+        ? QualifierRows.topListBody(eventBlock, rows, 'Regional Host', regionalHostOf)
+        : QualifierRows.emptyLine('No entries yet.'));
       detailContent.appendChild(section);
     });
   }
@@ -479,16 +312,8 @@ document.addEventListener('DOMContentLoaded', () => {
       detailLoading.classList.remove('hidden');
     }, 500);
     try {
-      const response = await fetch(`/api/regional-qualifiers/top-list?gender=${encodeURIComponent(state.gender)}&year=${state.year}&source=results`);
-      if (requestId !== topListState.requestId) {
-        clearTimeout(spinnerTimeout);
-        detailLoading.classList.add('hidden');
-        return;
-      }
-      if (!response.ok) {
-        throw new Error('The combined Regional results didn\'t load. Try again.');
-      }
-      const payload = await response.json();
+      const payload = await TI.fetchJSON(`/api/regional-qualifiers/top-list?gender=${encodeURIComponent(state.gender)}&year=${state.year}&source=results`)
+        .catch(() => { throw new Error('The combined Regional results didn\'t load. Try again.'); });
       if (requestId !== topListState.requestId) {
         clearTimeout(spinnerTimeout);
         detailLoading.classList.add('hidden');

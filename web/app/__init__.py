@@ -110,6 +110,16 @@ def create_app(config_class=Config):
     #
     # A context processor rather than a per-route argument: a page that gains a
     # script should not also require its route to be edited.
+    # Browser caching for /static. Our CSS and JS are linked with ?v=<mtime>
+    # (asset_version), so a request carrying v can be cached for a year -- a
+    # new version gets a new URL. Everything else (logos, fonts, images) for a
+    # day. (Flask's default sent no-cache, so every page view re-checked every
+    # file -- on Vercel, a function call each.)
+    def _static_max_age(filename):
+        from flask import request
+        return 31536000 if request.args.get('v') else 86400
+    app.get_send_file_max_age = _static_max_age
+
     @app.context_processor
     def _asset_helpers():
         def asset_version(filename):

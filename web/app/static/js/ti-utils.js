@@ -105,5 +105,30 @@
     return button;
   }
 
-  window.TI = Object.freeze({ esc, ordinal, debounce, fetchJSON, tieRanks, formatMark, moreButton, setMore });
+  // A meet-level tag, the same as the meet_tag macro (components/_ui.html):
+  // dark text on a light tint -- State crimson, Regional blush, Sectional gray.
+  const MEET_TAG = {
+    State: 'bg-primary/10 text-primary',
+    Regional: 'bg-blush-200 text-base-content/80',
+  };
+  function meetTag(meetType) {
+    const tone = MEET_TAG[meetType] || 'bg-base-200 text-base-content/65';
+    return `<span class="inline-block whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-semibold leading-4 ${tone}">${esc(meetType)}</span>`;
+  }
+  // "STAN" beside a mark that meets the state standard, as the stan_tag macro.
+  function stanTag(title) {
+    return `<span class="inline-block rounded bg-stan-wash px-1.5 text-[11px] font-bold leading-5 tracking-wide text-stan"${title ? ` title="${esc(title)}"` : ''}>STAN</span>`;
+  }
+  // The event's "State standard x" chip, as the standard_chip macro.
+  function standardChip(mark) {
+    return `<span class="rounded-full border border-stan-line bg-stan-wash px-3 py-0.5 text-[13px] font-semibold text-stan">State standard ${esc(mark)}</span>`;
+  }
+  // A site color token's current value, for charts (canvas can't read CSS
+  // classes): TI.color('primary') -> the crimson, TI.color('meet-state') ...
+  function color(token) {
+    return getComputedStyle(document.documentElement).getPropertyValue(`--color-${token}`).trim();
+  }
+
+  window.TI = Object.freeze({ esc, ordinal, debounce, fetchJSON, tieRanks, formatMark, moreButton, setMore,
+    meetTag, stanTag, standardChip, color });
 })();

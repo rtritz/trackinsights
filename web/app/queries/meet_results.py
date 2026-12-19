@@ -26,6 +26,7 @@ from common.const import CONST
 
 from .formatting import _format_mark, _format_result_display, _ordinal
 from .shared import (
+    _get_event_types_map,
     _display_sectional_host,
     _is_valid_postseason_mark,
     _schools_with_logos,
@@ -118,31 +119,29 @@ def _team_scores(meets, participants, names) -> Dict[int, List[Dict[str, Any]]]:
     """{meet_id: [{school_id, name, points, rank, logo}, ...]} best first.
 
     Ties in the team standings share a rank (two teams on 52 are both 3rd)."""
+    # The one scoring rule (common/scoring.py), as the school page uses it:
+    # points per event from the recorded places (ties split the places they
+    # cover), totals ranked with equal totals sharing a place.
     types = {m['meet_id']: m['meet_type'] for m in meets}
-    by_event = defaultdict(lambda: defaultdict(list))   # (meet, event) -> place -> [school]
+    by_event = defaultdict(list)   # (meet, event) -> [(school, place)]
     for p in _placements(list(types)):
-        by_event[(p['meet_id'], p['event'])][p['place']].append(p['school_id'])
+        by_event[(p['meet_id'], p['event'])].append((p['school_id'], p['place']))
 
     points = defaultdict(lambda: defaultdict(float))
-    for (meet_id, _event), by_place in by_event.items():
-        table = scoring.points_table(types[meet_id])
-        for place, schools in by_place.items():
-            share = scoring.tied_points(table, place, len(schools))
-            for school_id in schools:
-                points[meet_id][school_id] += share
+    for (meet_id, _event), placements in by_event.items():
+        for school_id, value in scoring.points_by_place(scoring.points_table(types[meet_id]), placements).items():
+            points[meet_id][school_id] += value
 
     out = {}
     for m in meets:
         meet_id = m['meet_id']
-        teams = sorted(participants.get(meet_id, ()),
-                       key=lambda s: (-points[meet_id].get(s, 0), names.get(s, '')))
-        ranked, last, last_rank = [], None, 0
-        for i, school_id in enumerate(teams, start=1):
-            pts = round(points[meet_id].get(school_id, 0), 1)
-            rank = last_rank if pts == last else i
-            last, last_rank = pts, rank
-            ranked.append(dict(school_id=school_id, name=names.get(school_id, ''), points=pts,
-                               rank=rank, tied=False, logo=_logo(school_id)))
+        totals = {s: points[meet_id].get(s, 0) for s in participants.get(meet_id, ())}
+        ranks = scoring.competition_ranks(totals)
+        teams = sorted(totals, key=lambda s: (ranks[s], names.get(s, '')))
+        ranked = [dict(school_id=school_id, name=names.get(school_id, ''),
+                       points=round(totals[school_id], 1), rank=ranks[school_id],
+                       tied=False, logo=_logo(school_id))
+                  for school_id in teams]
         counts = Counter(t['rank'] for t in ranked)
         for t in ranked:
             t['tied'] = counts[t['rank']] > 1
@@ -233,7 +232,7 @@ def meet_detail(year: int, gender: str, meet_type: str, num: int) -> Optional[Di
     siblings = [m for m in meets if m['meet_type'] == meet_type]
 
     # ---- Event results ----
-    event_types = {r['event']: r['event_type'] for r in _rows("select event, event_type from event")}
+    event_types = _get_event_types_map()   # cached: one query per database
     individual = _rows(
         "select ar.athlete_id, a.first, a.last, ar.grade, a.school_id, s.school_name, ar.event, "
         "ar.result_type, ar.result, ar.result2, ar.place from athlete_result ar "

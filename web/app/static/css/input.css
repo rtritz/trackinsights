@@ -43,6 +43,13 @@
   --color-muted: #52617a;      /* secondary text */
 
   /* Podium and medals. */
+  /* The crimson's deeper hover shade (buttons, pills). */
+  --color-primary-deep: #6b0220;
+  /* Meet levels in charts (lines, toggles): State the brand crimson,
+     Regional rose, Sectional slate -- the order of importance at a glance. */
+  --color-meet-state: #8c0327;
+  --color-meet-regional: #d65a7a;
+  --color-meet-sectional: #7c8799;
   --color-rose: #d65a7a;        /* relays, beside crimson athletes (school page charts) */
   --color-gold-light: #f4dc8f;
   --color-gold: #e0b955;
@@ -126,7 +133,17 @@
   }
   /* Table header band. Put it on the <tr> (or <thead>). */
   .ti-thead, .ti-thead th {
-    background: var(--color-base-200);
+    background: color-mix(in oklab, var(--color-base-200) 55%, white);
+    color: var(--color-base-content);
+  }
+  /* A card or section title: dark Oswald italic (the Results pages' style;
+     crimson is kept for the page title and accents). Size it with a text-*
+     utility. */
+  .ti-card-title {
+    font-family: 'Oswald', 'Arial Narrow', 'Segoe UI', 'Arial', sans-serif;
+    font-style: italic;
+    font-weight: 700;
+    letter-spacing: .025em;
     color: var(--color-base-content);
   }
   /* A quiet note (replaces the yellow alert-warning on these pages). */
@@ -147,8 +164,10 @@
   }
   /* A name that goes to its page (athlete, school): red already says
      "link", so it is underlined only on hover. */
-  .ti-name { text-decoration-line: none; text-decoration-thickness: 1.5px; text-underline-offset: .2em; }
-  .ti-name:hover, .ti-name:focus-visible { text-decoration-line: underline; }
+  /* An athlete or school name link, everywhere: dark at rest, crimson and
+     underlined on hover. (Utilities still override it where a page needs.) */
+  .ti-name { color: var(--color-base-content); text-decoration-line: none; text-decoration-thickness: 1.5px; text-underline-offset: .2em; transition: color .15s; }
+  .ti-name:hover, .ti-name:focus-visible { color: var(--color-primary); text-decoration-line: underline; }
   /* "Show more" text: gray with a chevron, red on hover. The chevron turns
      down while the thing it opens is open. */
   .ti-more { display: inline-flex; align-items: center; gap: .125rem; cursor: pointer; font-weight: 500;

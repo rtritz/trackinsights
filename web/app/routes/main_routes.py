@@ -366,6 +366,11 @@ def _card_or_404(athlete_id, meet_id, event_name):
 
 
 def _card_image_response(theRender, theCard, theDesign, theDownloadName):
+    # Start-up already found that cards can't be painted here (a missing
+    # package, font or brand file): say so at once instead of repeating ~300ms
+    # of failing paint work on every request.
+    if current_app.config.get('CARDS_RENDER_PROBLEM'):
+        return Response('Card images are not available on this server yet.', status=503, mimetype='text/plain')
     try:
         theData = theRender(theCard, theDesign)
     except cards.CardRenderUnavailable as theError:
@@ -448,7 +453,11 @@ def card_share_page(athlete_id, meet_id, event_name):
 def card_page(athlete_id, meet_id, event_name):
     theDesign = _card_design()
     theCard = _card_or_404(athlete_id, meet_id, event_name)
-    return Response(cards.card_html(theCard, theDesign), mimetype='text/html')
+    theResponse = Response(cards.card_html(theCard, theDesign), mimetype='text/html')
+    # The athlete page shows a deck of these (one frame each): let the browser
+    # keep them for an hour rather than refetch every card on every visit.
+    theResponse.headers['Cache-Control'] = 'public, max-age=3600'
+    return theResponse
 
 
 @main_bp.route('/athlete-dashboard/<int:athlete_id>/result/<int:meet_id>/<path:event_name>')

@@ -46,6 +46,11 @@ from .shared import (
 )
 
 
+# Cached (cleared with the other query caches when Track.db changes): each
+# filter change re-ran a full read of the event's marks (86-150ms). The
+# entries are read-only to callers; their ORM rows are eagerly loaded, so they
+# stay readable after the request's session ends.
+@lru_cache(maxsize=256)
 def get_event_leaderboard(
     event_name, gender, meet_type=None, year=None, limit=50, include_duplicates=False
 ):
@@ -237,6 +242,9 @@ def _event_leaderboard_entries(
     )[:limit]
 
 
+# Cached: every event page and filter change read the whole event twice
+# (~70ms). Read-only to callers; cleared with the other query caches.
+@lru_cache(maxsize=64)
 def _get_event_result_records(event_name, gender):
     event_type = _get_event_types_map().get(event_name, "Track")
     if event_type == "Relay":
