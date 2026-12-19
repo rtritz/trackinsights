@@ -13,12 +13,10 @@
     <div class="relative space-y-6">
       {{ page_header(page_title) }}
 
-      <div class="ti-card p-4 sm:p-6 space-y-6">
-
     <section class="dashboard-analytics-grid" aria-label="Historical performance insights">
-      <article class="bg-white border border-base-200/80 rounded-2xl shadow-lg shadow-base-300/40 p-4 sm:p-5">
+      <article class="ti-card p-4 sm:p-5">
         <div class="distribution-header">
-          <h2 class="section-heading font-impact italic text-primary">Performance Distribution</h2>
+          <h2 class="section-heading ti-card-title">Performance Distribution</h2>
           <div id="distribution-controls" class="event-inline-controls" data-url="{{ url_for('api.api_event_distribution', event_slug=event_slug) }}" data-gender="{{ gender }}">
             <select id="distribution-meet-type" class="select select-bordered rounded-xl" aria-label="Distribution meet type">
               {% for option in ['All', 'Sectional', 'Regional', 'State'] %}
@@ -46,8 +44,8 @@
         <p id="distribution-empty" class="py-10 text-center text-sm text-base-content/55" {% if analytics.distribution.labels %}hidden{% endif %}>No results match the selected filters.</p>
       </article>
 
-      <article class="flex flex-col bg-white border border-base-200/80 rounded-2xl shadow-lg shadow-base-300/40 p-4 sm:p-5">
-        <h2 class="section-heading font-impact italic text-primary">Cutoffs</h2>
+      <article class="ti-card flex flex-col p-4 sm:p-5">
+        <h2 class="section-heading ti-card-title">Cutoffs</h2>
         <div class="flex flex-1 flex-col gap-3 mt-4">
           {% for target in ['Regional', 'State'] %}
           {% set cutoff = analytics.advancement_ranges.get(target) %}
@@ -67,20 +65,18 @@
         </div>
       </article>
 
-      <article class="dashboard-trend-card bg-white border border-base-200/80 rounded-2xl shadow-lg shadow-base-300/40 p-4 sm:p-5">
+      <article class="dashboard-trend-card ti-card p-4 sm:p-5">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 class="section-heading font-impact italic text-primary">Event Trends</h2>
+            <h2 class="section-heading ti-card-title">Event Trends</h2>
           </div>
         </div>
         <fieldset class="event-trend-controls mt-3" aria-label="Choose trend lines">
           <legend class="sr-only">Choose which meet-level trends to view</legend>
-          {% for level, color in [
-            ('Sectional', '#9f1239'),
-            ('Regional', '#c2410c'),
-            ('State', '#166534')
-          ] %}
-          <label class="event-trend-option" style="--trend-color: {{ color }}">
+          {# Each level in its meet token color; the chart's lines match
+             (event-dashboard.js reads the same tokens). #}
+          {% for level in ['Sectional', 'Regional', 'State'] %}
+          <label class="event-trend-option" style="--trend-color: var(--color-meet-{{ level|lower }})">
             <input type="checkbox" class="event-trend-toggle" data-trend="{{ level }}" checked>
             <span>{{ level }}</span>
           </label>
@@ -94,9 +90,9 @@
       </article>
     </section>
 
-    <section class="leaderboard-section bg-white border border-base-200/80 rounded-2xl shadow-xl shadow-base-300/30 overflow-hidden" aria-labelledby="leaderboard-heading">
+    <section class="leaderboard-section ti-card overflow-hidden" aria-labelledby="leaderboard-heading">
       <div class="flex flex-wrap items-center gap-3 px-4 sm:px-6 py-4 border-b border-base-200">
-        <h2 id="leaderboard-heading" class="section-heading font-impact italic text-primary">Event Leaderboard</h2>
+        <h2 id="leaderboard-heading" class="section-heading ti-card-title">Event Leaderboard</h2>
         <div id="leaderboard-controls" class="event-inline-controls" data-url="{{ url_for('api.api_event_leaderboard', event_slug=event_slug) }}" data-gender="{{ gender }}">
           <label class="label cursor-pointer gap-2 px-2 py-1 text-sm whitespace-nowrap">
             <input id="leaderboard-include-duplicates" type="checkbox" class="checkbox checkbox-sm checkbox-primary" {% if include_duplicates %}checked{% endif %}>
@@ -122,7 +118,6 @@
         {% include 'event-leaderboard-results.html' %}
       </div>
     </section>
-      </div>
     </div>
   </div>
 </div>

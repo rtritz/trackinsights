@@ -46,3 +46,52 @@ def convert_logo_to_webp(image_bytes: bytes, is_svg: bool = False) -> bytes:
     out = BytesIO()
     img.save(out, format="WEBP", quality=CONST.SCHOOL_LOGO_WEBP_QUALITY, method=6)
     return out.getvalue()
+
+
+# Small copies for lists. The canonical logo is up to 300px, but lists (meet
+# results, standings, the tournament page) show logos at 16-56px; a 300px
+# file there is ~14-38KB each, ~1.6MB on a State meet page. Thumbnails are
+# THUMBNAIL_SIZE on the longest side (~2.8KB; sharp at 48px on a 2x screen), kept in
+# THUMBNAIL_SUBDIR beside the full logos with the same name. Pages fall back
+# to the full logo when a thumbnail is missing (a newly added school), so
+# rebuilding them is a convenience, not a requirement:
+#     python -m common.logo     (from the repo root)
+THUMBNAIL_SIZE = 96
+THUMBNAIL_SUBDIR = "thumb"
+
+
+def logo_thumbnail(webp_bytes: bytes, size: int = THUMBNAIL_SIZE) -> bytes:
+    """A logo (any format Pillow reads) as a small RGBA WebP."""
+    img = Image.open(BytesIO(webp_bytes)).convert("RGBA")
+    img.thumbnail((size, size), Image.LANCZOS)
+    out = BytesIO()
+    img.save(out, format="WEBP", quality=CONST.SCHOOL_LOGO_WEBP_QUALITY, method=6)
+    return out.getvalue()
+
+
+def build_thumbnails(logo_dir: str) -> int:
+    """Write (or refresh) a thumbnail for every logo in logo_dir; returns how
+    many were written. Skips thumbnails already newer than their logo."""
+    import os
+    thumb_dir = os.path.join(logo_dir, THUMBNAIL_SUBDIR)
+    os.makedirs(thumb_dir, exist_ok=True)
+    written = 0
+    for name in os.listdir(logo_dir):
+        src = os.path.join(logo_dir, name)
+        if not (os.path.isfile(src) and name.endswith("." + CONST.SCHOOL_LOGO_EXT)):
+            continue
+        dst = os.path.join(thumb_dir, name)
+        if os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src):
+            continue
+        with open(src, "rb") as f:
+            data = logo_thumbnail(f.read())
+        with open(dst, "wb") as f:
+            f.write(data)
+        written += 1
+    return written
+
+
+if __name__ == "__main__":
+    import os
+    logo_dir = os.path.join(CONST.WEB_DIR, "app", "static", CONST.SCHOOL_LOGO_STATIC_SUBDIR)
+    print(f"{build_thumbnails(logo_dir)} thumbnails written to {os.path.join(logo_dir, THUMBNAIL_SUBDIR)}")

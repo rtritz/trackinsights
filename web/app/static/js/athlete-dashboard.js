@@ -62,8 +62,8 @@ const shareStatus = document.getElementById('share-dashboard-status');
             return;
         }
         shareStatus.textContent = message;
-        shareStatus.classList.remove('text-green-600', 'text-red-600', 'text-gray-600');
-        const toneClass = tone === 'success' ? 'text-green-600' : tone === 'error' ? 'text-red-600' : 'text-gray-600';
+        shareStatus.classList.remove('text-success', 'text-error', 'text-muted');
+        const toneClass = tone === 'success' ? 'text-success' : tone === 'error' ? 'text-error' : 'text-muted';
         shareStatus.classList.add('text-xs', toneClass);
     };
 
@@ -207,7 +207,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
             const meet = card.kind === 'pr'
                 ? `${card.event} · ${card.result}`
                 : `${card.year} ${card.meet_type} · ${card.event} · ${card.result}`;
-            return `<strong>${escapeHtml(card.acc1)}${escapeHtml(second)}</strong>${escapeHtml(meet)}`;
+            return `<strong>${TI.esc(card.acc1)}${TI.esc(second)}</strong>${TI.esc(meet)}`;
         }
 
         const usesPhoto = () => Boolean(photo) && design === PHOTO_DESIGN;
@@ -241,13 +241,8 @@ const shareStatus = document.getElementById('share-dashboard-status');
                 const face = document.createElement('span');
                 face.className = 'athlete-card-face';
                 face.setAttribute('aria-hidden', 'true');
-                const frame = document.createElement('iframe');
-                frame.src = card.html_url[design];
-                frame.title = cardLabel(card);
-                frame.loading = 'lazy';
-                frame.tabIndex = -1;
-                frame.setAttribute('scrolling', 'no');
-                face.appendChild(frame);
+                // The face's iframe is made later, by syncFrames(), only while
+                // this card is on top or next to it.
                 button.appendChild(face);
                 button.addEventListener('click', () => {
                     if (adjusting || Date.now() < suppressClickUntil) return;
@@ -356,8 +351,44 @@ const shareStatus = document.getElementById('share-dashboard-status');
             updatePhotoButton();
         }
 
+        // Each card face is a live iframe of the card's HTML, which is heavy, so
+        // only the top card and its two neighbours (the ones a step can bring
+        // up next) get one; the rest are made as the deck moves. A frame
+        // already made stays, unless the design changes while it is out of
+        // reach (dropFar), so stepping back and forth never reloads it.
+        function nearTop(index) {
+            if (cards.length < 2) return index === selectedCard;
+            const depth = (index - selectedCard + cards.length) % cards.length;
+            return depth <= 1 || depth === cards.length - 1;
+        }
+        function syncFrames(dropFar = false) {
+            cardButtons.forEach((button, index) => {
+                const face = button.querySelector('.athlete-card-face');
+                let frame = face.querySelector('iframe');
+                if (!nearTop(index)) {
+                    if (frame && dropFar) frame.remove();
+                    return;
+                }
+                const src = cards[index].html_url[design];
+                if (!frame) {
+                    frame = document.createElement('iframe');
+                    frame.title = cardLabel(cards[index]);
+                    frame.loading = 'lazy';
+                    frame.tabIndex = -1;
+                    frame.setAttribute('scrolling', 'no');
+                    // Under the photo preview canvas, if there is one.
+                    face.prepend(frame);
+                }
+                if (frame.dataset.design !== design) {
+                    frame.dataset.design = design;
+                    frame.src = src;
+                }
+            });
+        }
+
         function selectCard(index) {
             selectedCard = index;
+            syncFrames();
             cardButtons.forEach((button, cardIndex) => {
                 const depth = (cardIndex - index + cards.length) % cards.length;
                 // Only the top few cards fan out; the rest wait behind them so a
@@ -385,9 +416,9 @@ const shareStatus = document.getElementById('share-dashboard-status');
             designButtons.forEach(button => {
                 button.setAttribute('aria-pressed', String(button.dataset.design === design));
             });
-            cardButtons.forEach((button, index) => {
-                button.querySelector('iframe').src = cards[index].html_url[design];
-            });
+            // Reload only the frames near the top; the others go, and are
+            // made in the new design when the deck reaches them.
+            syncFrames(true);
             prepareCardImage(selectedCard).then(showPhotoPreview);
             showPhotoPreview();
             updatePhotoButton();
@@ -956,15 +987,11 @@ const shareStatus = document.getElementById('share-dashboard-status');
         state: {title: 'State'},
     };
 
-    // Shared helpers (static/js/ti-utils.js).
-    function escapeHtml(value) { return TI.esc(value); }
-    function ordinal(value) { return TI.ordinal(value); }
-
     function createMedalElement(entry) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'medal-button';
-        const label = entry.place_label || ordinal(entry.place);
+        const label = entry.place_label || TI.ordinal(entry.place);
         button.setAttribute('aria-label', `${entry.year || ''} ${entry.event || 'Event'}, ${label}, ${entry.result || 'Qualified'}`);
         const place = Number(entry.place);
         const tone = place === 1 ? 'gold' : place === 2 ? 'silver' : place === 3 ? 'bronze' : 'dark';
@@ -973,15 +1000,15 @@ const shareStatus = document.getElementById('share-dashboard-status');
                 <path d="M42 1h16a4 4 0 0 1 4 4v19L43 43h-1Z" fill="#df0027"/>
                 <path d="M22 1h20v42H22Z" fill="#ffc4c8"/>
                 <circle cx="32" cy="54" r="25" class="medal-outer"/>
-                <path d="M32 29a25 25 0 0 1 0 50Z" fill="#000" opacity=".06"/>
+                <path d="M32 29a25 25 0 0 1 0 50Z" fill="black" opacity=".06"/>
                 <circle cx="32" cy="54" r="17.5" class="medal-inner"/>
-                <text x="32" y="55" dominant-baseline="middle" text-anchor="middle" class="medal-label">${escapeHtml(label)}</text>
+                <text x="32" y="55" dominant-baseline="middle" text-anchor="middle" class="medal-label">${TI.esc(label)}</text>
             </svg>`;
         button.innerHTML = `<span class="medal-circle medal-${tone}">
             ${medalSvg}</span>
-            <span class="medal-details" role="tooltip"><strong>${escapeHtml(entry.event || 'Event')}</strong>
-            ${escapeHtml(entry.year || '')}${entry.is_relay ? ' &middot; Relay' : ''}<br>
-            Result: ${escapeHtml(entry.result || 'Qualified')}<br>Place: ${escapeHtml(label)}</span>`;
+            <span class="medal-details" role="tooltip"><strong>${TI.esc(entry.event || 'Event')}</strong>
+            ${TI.esc(entry.year || '')}${entry.is_relay ? ' &middot; Relay' : ''}<br>
+            Result: ${TI.esc(entry.result || 'Qualified')}<br>Place: ${TI.esc(label)}</span>`;
         button.addEventListener('mouseenter', () => button.style.zIndex = '40');
         button.addEventListener('mouseleave', () => button.style.zIndex = '');
         button.addEventListener('focus', () => button.style.zIndex = '40');
@@ -995,11 +1022,11 @@ const shareStatus = document.getElementById('share-dashboard-status');
         container.innerHTML = bests.map(best => {
             const relay = /^(.*?)\s+Relay$/i.exec(best.event);
             const label = relay
-                ? `<span class="personal-best-distance">${escapeHtml(relay[1])}</span> <span class="personal-best-relay">Relay</span>`
-                : escapeHtml(best.event);
+                ? `<span class="personal-best-distance">${TI.esc(relay[1])}</span> <span class="personal-best-relay">Relay</span>`
+                : TI.esc(best.event);
             return `<div class="personal-best">
             <span class="personal-best-label">${label}</span>
-            <span class="personal-best-value">${escapeHtml(best.result)}</span>
+            <span class="personal-best-value">${TI.esc(best.result)}</span>
         </div>`;
         }).join('') || '<p class="dashboard-empty">No playoff bests recorded yet.</p>';
     }
@@ -1036,14 +1063,16 @@ const shareStatus = document.getElementById('share-dashboard-status');
         // values drop their ".00".
         const format = value => TI.formatMark(value, fieldEvent);
         const tickLabel = value => format(value).replace(/\.00(?=$|")/, '');
-        return `<svg class="progression-chart" viewBox="0 0 420 220" role="img" aria-label="${escapeHtml(eventName)} yearly best playoff progression">
-            <title>${escapeHtml(eventName)} progression</title>
-            <desc>${escapeHtml(points.map(point => `${point.year}: ${format(point.result_value)}`).join('; '))}</desc>
-            ${ticks.map(value => `<line x1="60" x2="400" y1="${y(value)}" y2="${y(value)}" stroke="#e4e8ef"/><text x="53" y="${y(value) + 4}" text-anchor="end">${tickLabel(value)}</text>`).join('')}
+        // The brand crimson, read from its token (an SVG attribute can't use a class).
+        const accent = TI.color('primary');
+        return `<svg class="progression-chart" viewBox="0 0 420 220" role="img" aria-label="${TI.esc(eventName)} yearly best playoff progression">
+            <title>${TI.esc(eventName)} progression</title>
+            <desc>${TI.esc(points.map(point => `${point.year}: ${format(point.result_value)}`).join('; '))}</desc>
+            ${ticks.map(value => `<line x1="60" x2="400" y1="${y(value)}" y2="${y(value)}"/><text x="53" y="${y(value) + 4}" text-anchor="end">${tickLabel(value)}</text>`).join('')}
             <text transform="translate(13 105) rotate(-90)" text-anchor="middle">${fieldEvent ? 'Farther' : 'Faster'} \u2192</text>
-            <polyline points="${points.map(point => `${x(point.year)},${y(point.result_value)}`).join(' ')}" fill="none" stroke="#ad0a46" stroke-width="3" stroke-linejoin="round"/>
-            ${points.map((point, index) => `<circle cx="${x(point.year)}" cy="${y(point.result_value)}" r="4.5" fill="#ad0a46"><title>${escapeHtml(`${point.year}: ${format(point.result_value)}`)}</title></circle>
-            <text class="point-label" x="${x(point.year)}" y="${y(point.result_value) - (index % 2 ? 13 : 15)}" text-anchor="middle">${escapeHtml(format(point.result_value))}</text>`).join('')}
+            <polyline points="${points.map(point => `${x(point.year)},${y(point.result_value)}`).join(' ')}" fill="none" stroke="${accent}" stroke-width="3" stroke-linejoin="round"/>
+            ${points.map((point, index) => `<circle cx="${x(point.year)}" cy="${y(point.result_value)}" r="4.5" fill="${accent}"><title>${TI.esc(`${point.year}: ${format(point.result_value)}`)}</title></circle>
+            <text class="point-label" x="${x(point.year)}" y="${y(point.result_value) - (index % 2 ? 13 : 15)}" text-anchor="middle">${TI.esc(format(point.result_value))}</text>`).join('')}
             ${points.filter((point, index) => points.length <= 6 || index % Math.ceil(points.length / 6) === 0 || index === points.length - 1).map(point => `<text x="${x(point.year)}" y="194" text-anchor="middle">${point.year}</text>`).join('')}
         </svg>`;
     }
@@ -1093,11 +1122,11 @@ const shareStatus = document.getElementById('share-dashboard-status');
             // Class rank for individual events only: a relay team has no class year.
             const showClassRank = !/relay/i.test(name);
             panel.innerHTML = `<div class="event-columns${progression ? '' : ' event-columns-results-only'}">
-                <div class="event-results"><h3>${escapeHtml(name)} Results</h3>
+                <div class="event-results"><h3 class="ti-card-title">${TI.esc(name)} Results</h3>
                 ${rows.length ? `<div class="event-table-scroll"><table><thead><tr class="ti-thead"><th scope="col">Year</th><th scope="col">Meet</th><th scope="col">${type === 'Field' || /jump|vault|throw|shot|discus/i.test(name) ? 'Mark' : 'Time'}</th><th scope="col">Place</th><th scope="col" title="Statewide rank for this event, year, gender and meet round">State Rank</th>${showClassRank ? '<th scope="col" title="Statewide rank among athletes in the same grade for this event, year, gender and meet round">Class Rank</th>' : ''}</tr></thead><tbody>
-                ${rows.map(row => `<tr><td>${escapeHtml(row.year)}</td><td>${escapeHtml(row.meet_type)}${row.result_type === 'Prelim' ? ' <span class="prelim-marker" title="Prelim result only; no final recorded">(P)</span>' : ''}</td><td>${escapeHtml(row.result || '\u2014')}</td><td>${ordinal(row.place)}</td><td>${formatRank(row.state_rank)}</td>${showClassRank ? `<td title="${escapeHtml(row.class_rank?.grade || '')}">${formatRank(row.class_rank)}</td>` : ''}</tr>`).join('')}
+                ${rows.map(row => `<tr><td>${TI.esc(row.year)}</td><td>${TI.meetTag(row.meet_type)}${row.result_type === 'Prelim' ? ' <span class="prelim-marker" title="Prelim result only; no final recorded">(P)</span>' : ''}</td><td>${TI.esc(row.result || '\u2014')}</td><td>${TI.ordinal(row.place)}</td><td>${formatRank(row.state_rank)}</td>${showClassRank ? `<td title="${TI.esc(row.class_rank?.grade || '')}">${formatRank(row.class_rank)}</td>` : ''}</tr>`).join('')}
                 </tbody></table></div>` : '<p class="dashboard-empty">No playoff results recorded for this event.</p>'}</div>
-                ${progression ? `<div class="event-progression"><h3>${escapeHtml(name)} Progression</h3>${progression}</div>` : ''}
+                ${progression ? `<div class="event-progression"><h3 class="ti-card-title">${TI.esc(name)} Progression</h3>${progression}</div>` : ''}
             </div>`;
         };
         names.forEach((name, index) => {
@@ -1138,15 +1167,17 @@ const shareStatus = document.getElementById('share-dashboard-status');
         activate(0);
     }
 
+    // Both requests start now, side by side: the cards no longer wait for the
+    // dashboard to arrive and render. The cards' request settles on its own
+    // (a failure just means no cards), so a slow card query or a rendering
+    // problem never holds up or hides the rest of the page.
+    const cardsRequest = TI.fetchJSON(`/api/athletes/${athleteId}/cards`).catch(error => {
+        console.warn('Unable to load athlete cards:', error);
+        return null;
+    });
+
     try {
-        // Fetch athlete dashboard data from API
-        const response = await fetch(`/api/athletes/${athleteId}/dashboard`);
-
-        if (!response.ok) {
-            throw new Error('Athlete not found');
-        }
-
-        const data = await response.json();
+        const data = await TI.fetchJSON(`/api/athletes/${athleteId}/dashboard`);
 
         // Hide loading, show content
         loadingState.classList.add('hidden');
@@ -1185,11 +1216,11 @@ const shareStatus = document.getElementById('share-dashboard-status');
         const genderBadge = document.getElementById('athlete-gender');
         if (data.athlete.gender) {
             const genderText = data.athlete.gender === 'M' ? 'Boys' : data.athlete.gender === 'F' ? 'Girls' : data.athlete.gender;
-            const genderClass = genderText === 'Boys'
-                ? 'font-bold px-2 py-0.5 border-2 border-blue-500 text-blue-600 rounded-full'
-                : genderText === 'Girls'
-                    ? 'font-bold px-2 py-0.5 border-2 border-pink-500 text-pink-600 rounded-full'
-                    : 'font-bold px-2 py-0.5 border-2 border-gray-400 text-gray-600 rounded-full';
+            // The site's Boys / Girls colors (the boys / girls tokens).
+            const genderTone = genderText === 'Boys' ? 'border-boys text-boys'
+                : genderText === 'Girls' ? 'border-girls text-girls'
+                    : 'border-base-300 text-muted';
+            const genderClass = `font-bold px-2 py-0.5 border-2 rounded-full ${genderTone}`;
             genderBadge.textContent = genderText;
             genderBadge.className = genderClass;
         } else {
@@ -1220,7 +1251,7 @@ const shareStatus = document.getElementById('share-dashboard-status');
             badgeCard.innerHTML = `
                     <div class="flex flex-wrap items-center gap-3 justify-between">
                         <div>
-                            <h3>${config.title}</h3>
+                            <h3 class="ti-card-title">${config.title}</h3>
                         </div>
                     </div>
                     <div class="medal-grid" data-stage-medals="${stageKey}"></div>
@@ -1239,21 +1270,9 @@ const shareStatus = document.getElementById('share-dashboard-status');
         renderPersonalBests(data.personal_bests || []);
         renderEventFolders(data.playoff_history || [], data.personal_bests || []);
 
-        // The cards come last and from their own request, so a slow card query
-        // or a rendering problem never holds up or hides the rest of the page.
-        let athleteCards = [];
-        let cardProblem = null;
-        try {
-            const cardsResponse = await fetch(`/api/athletes/${athleteId}/cards`);
-            if (cardsResponse.ok) {
-                const cardsPayload = await cardsResponse.json();
-                athleteCards = cardsPayload.cards || [];
-                cardProblem = cardsPayload.problem || null;
-            }
-        } catch (error) {
-            console.warn('Unable to load athlete cards:', error);
-        }
-        initializeAthleteCard(data.athlete, athleteCards, cardProblem);
+        // The cards (requested above, alongside the dashboard) go in last.
+        const cardsPayload = await cardsRequest;
+        initializeAthleteCard(data.athlete, cardsPayload?.cards || [], cardsPayload?.problem || null);
 
     } catch (error) {
         console.error('Error loading athlete data:', error);

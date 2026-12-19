@@ -36,9 +36,9 @@
       nameHtml = `<a href="/school-dashboard/${encodeURIComponent(entry.school_id)}" class="${SCHOOL_LINK}">${esc(name)}</a>`;
     }
     if (entry.qualifier_type === 'fill' || entry.is_callback) {
-      nameHtml += ' <span class="text-blue-600 font-semibold">(callback)</span>';
+      nameHtml += ' <span class="text-muted font-semibold">(callback)</span>';
     }
-    if (entry.is_placeholder) tr.classList.add('text-orange-600', 'bg-orange-50');
+    if (entry.is_placeholder) tr.classList.add('text-warning', 'bg-warning/10');
     const school = entry.school || '';
     const schoolHtml = (!entry.is_placeholder && entry.school_id && school && school !== '-')
       ? `<a href="/school-dashboard/${encodeURIComponent(entry.school_id)}" class="${SCHOOL_LINK}">${esc(school)}</a>`

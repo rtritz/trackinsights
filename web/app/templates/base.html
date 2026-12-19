@@ -151,8 +151,6 @@
           <svg class="events-dropdown__chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
         </summary>
         <div class="events-dropdown__panel">
-          {# The Events index, as in the phone menu: every event on one page. #}
-          <a href="{{ url_for('main.events_page') }}" class="block border-b border-base-200 py-2.5 text-primary hover:underline">All events</a>
           {% for group in event_nav_groups %}
           <details class="events-dropdown__category">
             <summary>

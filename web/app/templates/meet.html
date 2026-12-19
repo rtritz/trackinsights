@@ -7,15 +7,18 @@
 {% block title %}{{ d.year }} {{ d.gender }} {{ name }} Results - Track Insights{% endblock %}
 {% block meta_description %}{{ d.year }} IHSAA {{ d.gender | lower }} {{ m.title }}{% if m.host %} at {{ m.host }}{% endif %}: team scores and results for every event.{% endblock %}
 
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='css/meet.css') }}?v={{ asset_version('css/meet.css') }}">{% endblock %}
+
 {% block content %}
 {% from '_meet-filters.html' import meet_header with context %}
 {% from '_meet-podium.html' import podium, slots with context %}
+{% from 'components/_ui.html' import more_chevron, stan_tag, standard_chip %}
 {# One meet, at the tournament page's width (~1,024px): header, podium and
    results alike. The header (_meet-filters.html):
    the meet's name ("2026 Girls Sectional 2"; the host is in the Change meet
    menu and the browser tab, not the title), a link back
    to the tournament and the Change meet menu. Then the team scores as the
-   headline -- the podium, with "See all N teams" opening the full standings
+   headline -- the podium, with "Show all N teams" opening the full standings
    beneath it -- and below that the results: an event picker (running
    events, relays and field events each in a segmented track; sticky on
    wider screens) and one event at a time. Each result is a row: the place
@@ -80,7 +83,7 @@
     <section class="ti-card mt-6 px-5 py-10 text-center text-base-content/55">Results for this meet aren't in yet.</section>
     {% else %}
     {# Team scores, the headline: the top three on the podium (the slots
-       stand in if fewer than three scored), and "See all N teams" opens the
+       stand in if fewer than three scored), and "Show all N teams" opens the
        full standings right beneath it. #}
     {% if d.teams %}
     <section class="ti-card mt-6 overflow-hidden" aria-labelledby="teams-title">
@@ -91,8 +94,8 @@
       {% if d.teams | length > 3 %}
       <details class="group/teams">
         <summary class="ti-more mx-auto mb-4 flex w-fit list-none text-sm">
-          <span class="group-open/teams:hidden">See all {{ d.teams | length }} teams</span>
-          <span class="hidden group-open/teams:inline">Show fewer</span><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.17 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z" clip-rule="evenodd"/></svg>
+          <span class="group-open/teams:hidden">Show all {{ d.teams | length }} teams</span>
+          <span class="hidden group-open/teams:inline">Show fewer</span>{{ more_chevron() }}
         </summary>
         <ol class="divide-y divide-base-200/70 border-t border-base-200 pb-2">
           {% for t in d.teams %}
@@ -150,7 +153,7 @@
         {# The event's name, its state standard right beside it. #}
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-1 pt-4 sm:px-5">
           <h3 class="text-lg font-bold text-base-content">{{ e.name }}</h3>
-          {% if e.standard %}<span class="rounded-full border border-stan-line bg-stan-wash px-3 py-0.5 text-[13px] font-semibold text-stan">State standard {{ e.standard }}</span>{% endif %}
+          {% if e.standard %}{{ standard_chip(e.standard) }}{% endif %}
         </div>
         {% if e.final %}
         {{ result_head(e) }}
@@ -163,7 +166,7 @@
         {% if e.prelim %}
         <details class="border-t border-base-200" {% if not e.final %}open{% endif %}>
           <summary class="ti-more list-none px-4 py-2.5 text-sm sm:px-5">
-            <span>Didn't make the final ({{ e.prelim | length }})</span><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.17 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z" clip-rule="evenodd"/></svg>
+            <span>Didn't make the final ({{ e.prelim | length }})</span>{{ more_chevron() }}
           </summary>
           <ol class="divide-y divide-base-200/70 pb-2">
             {% for r in e.prelim %}{{ result_row(r, e, false) }}{% endfor %}
@@ -179,52 +182,5 @@
   </div>
 </div>
 
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-  // One event at a time; the address keeps it (#100-meters).
-  const tracks = document.getElementById('event-tracks');
-  const setOn = (b, on) => {
-    (b.dataset.on || '').split(' ').filter(Boolean).forEach(c => b.classList.toggle(c, on));
-    (b.dataset.off || '').split(' ').filter(Boolean).forEach(c => b.classList.toggle(c, !on));
-  };
-  const results = document.getElementById('results');
-  const btns = [...document.querySelectorAll('.event-btn')];
-  const panels = [...document.querySelectorAll('.event-panel')];
-  const showEvent = (i, fromClick) => {
-    btns.forEach(b => {
-      const on = Number(b.dataset.event) === i;
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
-      b.tabIndex = on ? 0 : -1;
-      setOn(b, on);
-      // Keep the chosen pill in view inside the bar (sideways only, so the
-      // page itself doesn't jump).
-      const row = b.closest('.ti-seg');
-      if (on && row && row.scrollWidth > row.clientWidth) {
-        const left = b.offsetLeft - row.offsetLeft - row.clientWidth / 2 + b.offsetWidth / 2;
-        row.scrollTo({ left: Math.max(0, left), behavior: fromClick ? 'smooth' : 'auto' });
-      }
-    });
-    panels.forEach((p, j) => p.toggleAttribute('hidden', j !== i));
-    const slug = btns.find(b => Number(b.dataset.event) === i)?.dataset.slug;
-    if (fromClick && slug) history.replaceState(null, '', `#${slug}`);
-    // Scrolled down into a long event? Bring the new event's top into view.
-    if (fromClick && results) {
-      const top = results.getBoundingClientRect().top;
-      if (top < 0) window.scrollBy({ top: top - 8, behavior: 'smooth' });
-    }
-  };
-  btns.forEach(b => b.addEventListener('click', () => showEvent(Number(b.dataset.event), true)));
-  // Arrow keys move between the event tabs.
-  const evBtns = btns;
-  tracks?.addEventListener('keydown', ev => {
-    if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
-    const cur = evBtns.findIndex(b => b.getAttribute('aria-selected') === 'true');
-    const next = evBtns[(cur + (ev.key === 'ArrowRight' ? 1 : evBtns.length - 1)) % evBtns.length];
-    next.focus();
-    showEvent(Number(next.dataset.event), true);
-  });
-  const fromHash = btns.find(b => b.dataset.slug === location.hash.slice(1));
-  if (btns.length) showEvent(fromHash ? Number(fromHash.dataset.event) : 0, false);
-});
-</script>
+<script src="{{ url_for('static', filename='js/meet.js') }}?v={{ asset_version('js/meet.js') }}" defer></script>
 {% endblock %}

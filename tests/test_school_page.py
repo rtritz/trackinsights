@@ -103,7 +103,16 @@ def test_result_units_history_and_records(app):
     assert all_time['outlook']['roster']
 
 
+def _fixed_100m_standard(monkeypatch, value=11.23):
+    """Pin the Boys 100m standard these tests were written around, so they
+    test the cut-off logic, not the current values in common/standards.py."""
+    real = service.school_cutoffs.get_state_standard
+    monkeypatch.setattr(service.school_cutoffs, 'get_state_standard',
+                        lambda gender, event, *a, **k: value if event == '100 Meters' else real(gender, event, *a, **k))
+
+
 def test_event_distribution_ranks_and_actual_cutoffs(app, monkeypatch):
+    _fixed_100m_standard(monkeypatch)
     open_spots(monkeypatch, regional=1, state=0)
     payload = service.build_payload(1, 'Boys', 2024)
     sprint = event(payload, '100 Meters')
@@ -376,6 +385,7 @@ def test_result_gaps_use_chart_cutoffs_and_furthest_actual_stage(app, monkeypatc
     # With the 2024 standard (11.23) back, the 11.00 prelim beat the cut: it is
     # reported, but there is no "short by" for a mark that met it.
     monkeypatch.setattr(service.school_cutoffs, 'get_state_standard', standards)
+    _fixed_100m_standard(monkeypatch)
     rows = {r['athlete_id']: r for r in service.build_payload(1, 'Boys', 2024)['results']['rows']
             if r.get('athlete_id') in (901, 902)}
     assert rows[901]['cutoff_value'] == 11.23 and rows[901]['gap_value'] is None

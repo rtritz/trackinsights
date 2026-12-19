@@ -106,9 +106,9 @@
   }
 
   // A meet-level tag, the same as the meet_tag macro (components/_ui.html):
-  // dark text on a light tint -- State crimson, Regional blush, Sectional gray.
+  // State an outlined crimson tag, Regional a blush fill, Sectional gray.
   const MEET_TAG = {
-    State: 'bg-primary/10 text-primary',
+    State: 'bg-white text-primary inset-ring inset-ring-primary',
     Regional: 'bg-blush-200 text-base-content/80',
   };
   function meetTag(meetType) {

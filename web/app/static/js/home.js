@@ -104,3 +104,51 @@
     if (narrow.addEventListener) narrow.addEventListener('change', fitPlaceholder);
   }
 })();
+
+// The hero title is interactive on wide screens only: on phones (and phones
+// turned sideways) it is static and leaves the tab order. (Moved here from an
+// inline <script> in home.html.)
+document.addEventListener('DOMContentLoaded', function () {
+  const heroTitle = document.querySelector('.hero-title');
+
+  if (!heroTitle) {
+    return;
+  }
+
+  const landscapeQuery = window.matchMedia('(max-width: 900px) and (orientation: landscape)');
+  const mobileQuery = window.matchMedia('(max-width: 767px)');
+
+  const updateHeroInteractivity = () => {
+    const isLandscapeMobile = landscapeQuery.matches;
+    const isMobile = mobileQuery.matches;
+    const shouldDisable = isLandscapeMobile || isMobile;
+
+    if (shouldDisable) {
+      heroTitle.classList.add('hero-title--static');
+      heroTitle.removeAttribute('tabindex');
+    } else {
+      heroTitle.classList.remove('hero-title--static');
+      if (!heroTitle.hasAttribute('tabindex')) {
+        heroTitle.setAttribute('tabindex', '0');
+      }
+    }
+
+  };
+
+  updateHeroInteractivity();
+
+  if (landscapeQuery.addEventListener) {
+    landscapeQuery.addEventListener('change', updateHeroInteractivity);
+  } else if (landscapeQuery.addListener) {
+    landscapeQuery.addListener(updateHeroInteractivity);
+  }
+
+  if (mobileQuery.addEventListener) {
+    mobileQuery.addEventListener('change', updateHeroInteractivity);
+  } else if (mobileQuery.addListener) {
+    mobileQuery.addListener(updateHeroInteractivity);
+  }
+
+  window.addEventListener('orientationchange', updateHeroInteractivity);
+  window.addEventListener('resize', updateHeroInteractivity);
+});

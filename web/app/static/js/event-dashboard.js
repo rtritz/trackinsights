@@ -28,8 +28,28 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
   updateCutoffLayout();
-  window.addEventListener('resize', updateCutoffLayout);
+  window.addEventListener('resize', TI.debounce(updateCutoffLayout, 100));
   if (document.fonts?.ready) document.fonts.ready.then(updateCutoffLayout);
+
+  // Chart colors are the site's tokens (input.css), read once: crimson for
+  // the distribution, and the meet-level colors for the trend lines.
+  // Chart.js only understands plain rgb/hex (its hover shades parse the
+  // color), and some tokens are oklch, so each token is painted onto a 1x1
+  // canvas and read back as rgba.
+  const swatch = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const tokenRgba = (token, alpha = 1) => {
+    const value = TI.color(token);
+    if (!value || !swatch) return value;
+    swatch.clearRect(0, 0, 1, 1);
+    swatch.fillStyle = value;
+    swatch.fillRect(0, 0, 1, 1);
+    const [r, g, b] = swatch.getImageData(0, 0, 1, 1).data;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  };
+  const PRIMARY = tokenRgba('primary');
+  const primaryAlpha = (pct) => tokenRgba('primary', pct / 100);
+  const MUTED_80 = tokenRgba('muted', 0.8);
+  const meetColor = (level) => tokenRgba(`meet-${String(level).toLowerCase()}`);
 
   const distributionAxisTitle = (data) => isFieldEvent
     ? 'Distance'
@@ -148,9 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
       url.searchParams.set('year', season.value);
       url.searchParams.set('include_duplicates', includeDuplicates.checked ? 'true' : 'false');
       try {
-        const response = await fetch(url, {signal: controller.signal});
-        if (!response.ok) throw new Error(`Leaderboard request failed (${response.status}).`);
-        const data = await response.json();
+        const data = await TI.fetchJSON(url, {signal: controller.signal});
         if (!controller.signal.aborted) {
           results.innerHTML = data.html;
           count.textContent = data.countLabel;
@@ -211,7 +229,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const x = scales.x.getPixelForValue(coordinate);
           if (x < chartArea.left || x > chartArea.right) return;
           const isMedian = percentile.label === '50th';
-          const color = isMedian ? '#8c0327' : 'rgba(140, 3, 39, 0.75)';
+          const color = isMedian ? PRIMARY : primaryAlpha(75);
           ctx.strokeStyle = color;
           ctx.lineWidth = isMedian ? 2 : 1.5;
           ctx.setLineDash(isMedian ? [] : [5, 4]);
@@ -246,7 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
           ctx.strokeStyle = marker.color;
           ctx.lineWidth = 1;
           ctx.strokeRect(left, top, labelWidth, labelHeight);
-          ctx.fillStyle = '#8c0327';
+          ctx.fillStyle = PRIMARY;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(marker.label, left + labelWidth / 2, top + labelHeight / 2);
@@ -260,7 +278,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const {ctx, chartArea, scales} = chart;
         if (!chartArea || !scales.x) return;
         ctx.save();
-        ctx.strokeStyle = 'rgba(71, 85, 105, 0.8)';
+        ctx.strokeStyle = MUTED_80;
         ctx.lineWidth = 1;
         scales.x.ticks.forEach((tick) => {
           const x = scales.x.getPixelForValue(tick.value);
@@ -282,14 +300,14 @@ document.addEventListener('DOMContentLoaded', () => {
           label: 'Athletes',
           data: distributionPoints(currentData),
           parsing: false,
-          borderColor: '#8c0327',
+          borderColor: PRIMARY,
           borderWidth: 2.5,
-          backgroundColor: 'rgba(140, 3, 39, 0.14)',
+          backgroundColor: primaryAlpha(14),
           fill: true,
           tension: 0.45,
           pointRadius: 0,
           pointHoverRadius: 5,
-          pointHoverBackgroundColor: '#8c0327',
+          pointHoverBackgroundColor: PRIMARY,
         }],
       },
       plugins: [percentileMarkers, distributionAxisTickMarks],
@@ -446,9 +464,7 @@ document.addEventListener('DOMContentLoaded', () => {
         url.searchParams.set('meet_type', meetType.value);
         url.searchParams.set('year', season.value);
         try {
-          const response = await fetch(url, {signal: controller.signal});
-          if (!response.ok) throw new Error(`Distribution request failed (${response.status}).`);
-          const data = await response.json();
+          const data = await TI.fetchJSON(url, {signal: controller.signal});
           if (!controller.signal.aborted) updateDistribution(data);
         } catch (error) {
           if (error.name !== 'AbortError') {
@@ -475,6 +491,11 @@ document.addEventListener('DOMContentLoaded', () => {
         labels: chartData.trend.years,
         datasets: chartData.trend.datasets.map((dataset) => ({
           ...dataset,
+          // Each meet level in its token color (meet-state, ...), the same
+          // as its checkbox above the chart.
+          ...(meetColor(dataset.label)
+            ? { borderColor: meetColor(dataset.label), backgroundColor: meetColor(dataset.label) }
+            : {}),
           pointRadius: 4,
           pointHoverRadius: 6,
           borderWidth: 2,

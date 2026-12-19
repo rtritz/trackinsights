@@ -105,12 +105,8 @@
                       </table>
                       {% if regional.rows|length > 10 %}
                         <div class="flex justify-end px-2 pb-2">
-                          <button type="button" class="ti-more text-sm show-all-btn" aria-expanded="false" data-gender="girls" data-regional="{{ regional_num }}"><span data-label>Show all</span>{{ more_chevron() }}</button>
+                          <button type="button" class="ti-more text-sm show-all-btn" aria-expanded="false" data-tbody="girls-tbody-{{ regional_num }}" data-rows='{{ regional.rows|tojson }}'><span data-label>Show all</span>{{ more_chevron() }}</button>
                         </div>
-                        <script>
-                        window._regionalGirlsRows = window._regionalGirlsRows || {};
-                        window._regionalGirlsRows[{{ regional_num }}] = {{ regional.rows|tojson }};
-                        </script>
                       {% endif %}
                 {% else %}
                   <div class="px-5 py-6 text-sm text-base-content/50 italic font-serif">
@@ -142,7 +138,7 @@
             <div class="rp-regional-card overflow-hidden">
               <header class="px-5 py-3 flex items-baseline justify-between">
                 <div>
-                  <p class="rp-kicker text-[0.65rem] text-blue-700">Regional {{ regional_num }}</p>
+                  <p class="rp-kicker text-[0.65rem] text-boys">Regional {{ regional_num }}</p>
                   <p class="rp-section-title text-xl mt-0.5">
                     {% if regional and regional.host %}{{ regional.host }}{% else %}Regional {{ regional_num }}{% endif %}
                   </p>
@@ -173,12 +169,8 @@
                   </table>
                   {% if regional.rows|length > 10 %}
                     <div class="flex justify-end px-2 pb-2">
-                      <button type="button" class="ti-more text-sm show-all-btn" aria-expanded="false" data-gender="boys" data-regional="{{ regional_num }}"><span data-label>Show all</span>{{ more_chevron() }}</button>
+                      <button type="button" class="ti-more text-sm show-all-btn" aria-expanded="false" data-tbody="boys-tbody-{{ regional_num }}" data-rows='{{ regional.rows|tojson }}'><span data-label>Show all</span>{{ more_chevron() }}</button>
                     </div>
-                    <script>
-                    window._regionalBoysRows = window._regionalBoysRows || {};
-                    window._regionalBoysRows[{{ regional_num }}] = {{ regional.rows|tojson }};
-                    </script>
                   {% endif %}
                 {% else %}
                   <div class="px-5 py-6 text-sm text-base-content/50 italic font-serif">
@@ -195,40 +187,8 @@
         </div>
       {% endif %}
     </section>
-    {# Show All / Collapse for every regional table, girls and boys. One copy,
-       outside the loops: when it sat inside the boys loop it was added once
-       per regional, and eight copies toggling on each click left the table
-       unchanged. Cells are filled with textContent, so a team name is never
-       read as markup. #}
-    <script>
-    document.addEventListener('DOMContentLoaded', function () {
-      function renderRows(tbody, rows) {
-        tbody.innerHTML = '';
-        rows.forEach(function (row) {
-          var tr = document.createElement('tr');
-          [['rp-place', row.place], ['', row.team], ['rp-score', row.score]].forEach(function (cell) {
-            var td = document.createElement('td');
-            if (cell[0]) td.className = cell[0];
-            td.textContent = cell[1] == null ? '' : String(cell[1]);
-            tr.appendChild(td);
-          });
-          tbody.appendChild(tr);
-        });
-      }
-      document.querySelectorAll('.show-all-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var gender = btn.getAttribute('data-gender');
-          var regional = btn.getAttribute('data-regional');
-          var tbody = document.getElementById(gender + '-tbody-' + regional);
-          var key = gender === 'girls' ? '_regionalGirlsRows' : '_regionalBoysRows';
-          var allRows = (window[key] || {})[regional] || [];
-          var expand = btn.getAttribute('aria-expanded') !== 'true';
-          renderRows(tbody, expand ? allRows : allRows.slice(0, 10));
-          TI.setMore(btn, expand ? 'Show fewer' : 'Show all', expand);
-        });
-      });
-    });
-    </script>
+    {# "Show all" / "Show fewer" for every regional table: js/predictions.js. #}
+    <script src="{{ url_for('static', filename='js/predictions.js') }}?v={{ asset_version('js/predictions.js') }}" defer></script>
 
 
   </div>

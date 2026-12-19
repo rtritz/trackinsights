@@ -27,7 +27,7 @@
     svg.setAttribute('viewBox', '0 0 20 20');
     svg.setAttribute('fill', 'currentColor');
     svg.setAttribute('aria-hidden', 'true');
-    svg.classList.add('h-5', 'w-5', 'text-gray-500', 'transition-transform', 'duration-200');
+    svg.classList.add('h-5', 'w-5', 'text-base-content/50', 'transition-transform', 'duration-200');
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('fill-rule', 'evenodd');
     path.setAttribute('clip-rule', 'evenodd');
@@ -117,10 +117,11 @@
     rows.forEach((row) => {
       const own = options.highlightMeetId != null && Number(row.meet_id) === options.highlightMeetId;
       const tr = document.createElement('tr');
-      tr.className = 'transition-colors duration-150 hover:bg-primary/5' + (own ? ' bg-primary/10' : '');
+      // The meet the mark was set at: the site's highlighted-row blush.
+      tr.className = 'transition-colors duration-150 ' + (own ? 'bg-blush-200' : 'hover:bg-blush-50');
       const cell = (text) => {
         const td = document.createElement('td');
-        td.className = 'text-sm sm:text-base' + (own ? ' text-primary font-semibold' : '');
+        td.className = 'text-sm sm:text-base' + (own ? ' font-semibold' : '');
         td.textContent = text;
         tr.appendChild(td);
       };
@@ -172,11 +173,11 @@
         const tr = document.createElement('tr');
         if (entry._gap) {
           tr.className = 'border-t-2 border-dashed border-base-300';
-          tr.innerHTML = `<td colspan="${columns}" class="text-center text-xs text-gray-400 py-1">···</td>`;
+          tr.innerHTML = `<td colspan="${columns}" class="text-center text-xs text-base-content/40 py-1">···</td>`;
           tbody.appendChild(tr);
           return;
         }
-        tr.className = 'transition-colors duration-150 hover:bg-primary/5' + (entry.is_target ? ' bg-primary/10 text-primary font-semibold' : '');
+        tr.className = 'transition-colors duration-150 ' + (entry.is_target ? 'bg-blush-200 font-semibold' : 'hover:bg-blush-50');
         const cell = (text, extra = '') => {
           const td = document.createElement('td');
           td.className = `${extra} text-sm sm:text-base`.trim();
@@ -219,7 +220,7 @@
       const data = rankings[config.key];
       if (!include(config.key, data)) return;
       const card = document.createElement('div');
-      card.className = 'card bg-white border border-base-200 shadow-sm overflow-hidden';
+      card.className = 'ti-card overflow-hidden';
       const detailId = `ranking-panel-${config.key}-${index}`;
 
       const button = document.createElement('button');
@@ -228,14 +229,19 @@
       button.setAttribute('aria-controls', detailId);
       button.setAttribute('aria-expanded', 'false');
       const heading = document.createElement('h2');
-      heading.className = 'text-lg sm:text-xl font-semibold text-primary';
-      const prefix = context?.year && context?.meet_type ? `${context.year} ${context.meet_type} • ` : '';
-      heading.textContent = `${prefix}${config.title}`;
+      heading.className = 'ti-card-title text-xl sm:text-2xl';
+      heading.textContent = config.title;
+      // The round the ranking covers: its year and the site's meet-level tag.
       const left = document.createElement('div');
+      left.className = 'flex flex-wrap items-center gap-2';
+      if (context?.year && context?.meet_type) {
+        left.insertAdjacentHTML('beforeend',
+          `<span class="text-sm font-semibold tabular-nums text-muted">${TI.esc(context.year)}</span>${TI.meetTag(context.meet_type)}`);
+      }
       left.appendChild(heading);
       button.appendChild(left);
       const right = document.createElement('div');
-      right.className = 'flex items-center justify-between gap-2 sm:gap-3 text-sm font-medium text-gray-700 w-full sm:w-auto';
+      right.className = 'flex items-center justify-between gap-2 sm:gap-3 text-sm font-medium text-base-content/75 w-full sm:w-auto';
       const summary = document.createElement('span');
       summary.textContent = data ? `Rank ${data.rank} / ${data.total}` : 'No data yet';
       const chevron = buildChevronIcon();
@@ -247,18 +253,18 @@
       detail.className = 'card-body space-y-4 hidden';
       detail.id = detailId;
       const description = document.createElement('p');
-      description.className = 'text-sm text-gray-600';
+      description.className = 'text-sm text-muted';
       description.textContent = context?.year && context?.meet_type
         ? `${config.description} ${context.year} ${context.meet_type}s.` : config.description;
       detail.appendChild(description);
       if (!data) {
         const empty = document.createElement('p');
-        empty.className = 'text-sm text-gray-500 italic';
+        empty.className = 'text-sm text-base-content/55 italic';
         empty.textContent = 'Not enough data to generate this ranking.';
         detail.appendChild(empty);
       } else {
         const headline = document.createElement('p');
-        headline.className = 'text-lg sm:text-xl font-semibold text-gray-800';
+        headline.className = 'text-lg sm:text-xl font-semibold text-base-content';
         headline.textContent = `Ranked ${data.rank} of ${data.total}`;
         detail.appendChild(headline);
         if (data.criteria) {

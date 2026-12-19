@@ -46,7 +46,7 @@
 {% macro event_label(row) %}{{ relay_name(row.get('event')) if row.get('is_relay') else short_event(row.get('event') or 'Event') }}{% endmacro %}
 {% macro person(row, link=true) -%}
   {%- if row.get('is_relay') %}{{ relay_name(row.get('event')) }}
-  {%- elif row.get('athlete_id') and link %}<a class="ti-name font-semibold text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=row.get('athlete_id')) }}">{{ display_name(row.get('name')) or 'Athlete' }}</a>
+  {%- elif row.get('athlete_id') and link %}<a class="ti-name font-semibold" href="{{ url_for('main.athlete_dashboard', athlete_id=row.get('athlete_id')) }}">{{ display_name(row.get('name')) or 'Athlete' }}</a>
   {%- else %}{{ display_name(row.get('name')) or '—' }}{% endif -%}
 {%- endmacro %}
 {# The state's best mark is "#1 statewide", not "Top 1%". #}
@@ -84,7 +84,7 @@
 <dialog id="{{ id }}" class="modal" aria-labelledby="{{ id }}-title">
   <div class="modal-box max-w-2xl bg-white">
     <div class="flex items-start justify-between gap-4">
-      <h3 id="{{ id }}-title" class="text-lg font-bold text-primary">{{ title }}</h3>
+      <h3 id="{{ id }}-title" class="ti-card-title text-xl">{{ title }}</h3>
       <form method="dialog"><button class="btn btn-sm btn-ghost" aria-label="Close">✕</button></form>
     </div>
     <div class="mt-3 max-h-[60vh] overflow-auto">{{ caller() }}</div>
@@ -142,7 +142,7 @@
   {% set tied = t.get('tied') %}
   <tr class="{{ 'bg-primary/10 font-semibold' if own }}" {% if own %}data-own-row{% endif %}>
     <td class="whitespace-nowrap">{{ 'T-' if tied }}{{ t.get('rank') | ordinal }}</td>
-    <td>{% if own %}{{ t.get('name') }}{% else %}<a class="ti-name text-base-content hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=t.get('school_id'), gender=gender, season=season) }}">{{ t.get('name') }}</a>{% endif %}</td>
+    <td>{% if own %}{{ t.get('name') }}{% else %}<a class="ti-name" href="{{ url_for('main.school_dashboard', school_id=t.get('school_id'), gender=gender, season=season) }}">{{ t.get('name') }}</a>{% endif %}</td>
     <td class="text-right tabular-nums">{{ '{:g}'.format(t.get('points')) }}</td>
   </tr>
   {% endfor %}
@@ -169,7 +169,7 @@
 {% set pct = row.get('all_time_percentile') if at else row.get('percentile') %}
 {% set rank_data %}data-event="{{ row.get('event') }}" data-athlete="{{ row.get('athlete_id') or '' }}" data-rank="{{ r }}" data-name="{{ row.get('name') or '' }}" data-season="{{ 'all-time' if at else (row.get('year') or season) }}" aria-haspopup="dialog"{% endset %}
 <article class="{{ card_cls }} flex flex-col">
-  <p class="min-w-0 font-impact text-lg italic leading-tight text-primary">{{ person(row) }}</p>
+  <p class="ti-card-title min-w-0 text-lg leading-tight">{{ person(row) }}</p>
   <p class="mt-1 text-base font-bold text-base-content">{% if not row.get('is_relay') %}<span class="font-semibold text-base-content/60">{{ short_event(row.get('event')) }}</span> {% endif %}<span {% if row.get('mark_prelim') %}title="Set in the prelims"{% endif %}>{{ row.get('mark') or '—' }}</span></p>
   {% if r is not none and pct is not none %}
   {% set x = [2, [98, (100 * pct) | round(1)] | min] | max %}
@@ -190,7 +190,7 @@
   {%- elif row.get('rank') is not none %}{{ row.get('rank') | ordinal }}{% else %}—{% endif -%}
 {% endmacro %}
 {% set section_cls = 'ti-card space-y-4 p-5 sm:p-6' %}
-{% set h2_cls = 'font-impact text-2xl italic text-primary' %}
+{% set h2_cls = 'ti-card-title text-2xl' %}
 {% set eyebrow_cls = 'text-xs font-semibold uppercase tracking-wide text-base-content/60' %}
 {# The summary sentence: a short, large lede with the key numbers picked out. #}
 {% set lede_cls = 'text-base leading-relaxed text-base-content/90 sm:text-lg' %}
@@ -367,11 +367,11 @@
       {% set state_team = summary.get('state_team') or {} %}
       {% set s_any = s_pl or s_pl_r %}{% set r_any = r_q or r_q_r %}{% set st_any = st_q or st_q_r %}
       {# The write-up (services/school_story.py): the lede, then each athlete's
-         honors in one sentence apiece behind "Read more". #}
+         honors in one sentence apiece behind "Show all". #}
       <p class="{{ lede_cls }}">
         {{ (story or {}).get('lede') or '' }}
         {% if (story or {}).get('more') %}<span id="lede-more" hidden> {{ story.get('more') }}</span>
-        <button type="button" data-more-toggle aria-controls="lede-more" aria-expanded="false" class="ti-more ml-1 whitespace-nowrap font-sans text-sm focus-visible:outline-2 focus-visible:outline-primary"><span data-label>Read more</span>{{ more_icon }}</button>{% endif %}
+        <button type="button" data-more-toggle aria-controls="lede-more" aria-expanded="false" class="ti-more ml-1 whitespace-nowrap font-sans text-sm focus-visible:outline-2 focus-visible:outline-primary"><span data-label>Show all</span>{{ more_icon }}</button>{% endif %}
       </p>
       {# Always three boxes, Sectional, Regional and State, built the same way.
          The box itself is not a link. Two links inside it: the team's finish
@@ -813,7 +813,7 @@
         {% set cell = (row.get('stages') or {}).get(row.get('final_stage')) or {} %}
         <tr>
           <td data-sort="{{ display_name(row.get('name')) }}">{{ person(dict(row, is_relay=row.get('entry_type') == 'relay')) }}</td>
-          <td class="whitespace-nowrap" data-sort="{{ event_order.get(row.get('event'), 99) }}"><button type="button" data-jump-event="{{ event_order.get(row.get('event')) }}" class="ti-name font-semibold text-primary">{{ short_event(row.get('event')) }}</button></td>
+          <td class="whitespace-nowrap" data-sort="{{ event_order.get(row.get('event'), 99) }}"><button type="button" data-jump-event="{{ event_order.get(row.get('event')) }}" class="ti-name font-semibold">{{ short_event(row.get('event')) }}</button></td>
           <td class="whitespace-nowrap tabular-nums">{{ cell.get('mark_display') or row.get('mark_display') or '—' }}</td>
           <td class="whitespace-nowrap" data-sort="{{ row.get('gap_value') / row.get('cutoff_value') }}"><span class="font-semibold">{{ row.get('gap_display') }}</span> <span class="text-base-content/60">short of {{ row.get('gap_stage') ~ ('s' if row.get('gap_stage') != 'State' else '') }}{% if row.get('cutoff_display') %} ({{ row.get('cutoff_display') }}){% endif %}</span></td>
         </tr>
@@ -1070,7 +1070,7 @@
       {% set group_bests = [] %}{% for b in data.get('bests') or [] %}{% if group_of.get(b.get('event')) in groups %}{% set _ = group_bests.append(b) %}{% endif %}{% endfor %}
       {% if group_bests %}
       <div class="pt-3">
-        <h3 class="mb-3 flex items-center gap-3 font-impact text-xl italic text-primary">{{ label }}<span class="h-px flex-1 bg-primary/20"></span></h3>
+        <h3 class="ti-card-title mb-3 flex items-center gap-3 text-xl">{{ label }}<span class="h-px flex-1 bg-primary/20"></span></h3>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {% for b in group_bests %}{% set entries = b.get('entries') or [] %}
           {% set relay = art == 'baton' %}
@@ -1088,11 +1088,11 @@
           {# The event is the card's header: a shaded band with the ribbon. The
              athlete and the mark are the hero underneath. #}
           <article class="flex flex-col overflow-hidden rounded-xl border border-base-300 bg-white">
-            <h4 class="{{ head }} text-base-content/75"><svg class="h-4 w-4 shrink-0 text-gold" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.2 13.2 6.5 22 12 19.3 17.5 22l-1.7-8.8A7.9 7.9 0 0 1 12 14.4a7.9 7.9 0 0 1-3.8-1.2Z" opacity=".75"/><circle cx="12" cy="8.5" r="6.5"/><circle cx="12" cy="8.5" r="3.2" fill="#fff" opacity=".5"/></svg>{{ relay_name(b.get('event')) if relay else b.get('event') }}{% if people.rows | length > 1 %} <span class="font-semibold normal-case text-base-content/50">(tie)</span>{% endif %}</h4>
+            <h4 class="{{ head }} text-base-content/75"><svg class="h-4 w-4 shrink-0 text-gold" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.2 13.2 6.5 22 12 19.3 17.5 22l-1.7-8.8A7.9 7.9 0 0 1 12 14.4a7.9 7.9 0 0 1-3.8-1.2Z" opacity=".75"/><circle cx="12" cy="8.5" r="6.5"/><circle cx="12" cy="8.5" r="3.2" fill="white" opacity=".5"/></svg>{{ relay_name(b.get('event')) if relay else b.get('event') }}{% if people.rows | length > 1 %} <span class="font-semibold normal-case text-base-content/50">(tie)</span>{% endif %}</h4>
             <div class="flex flex-1 flex-col px-3.5 pb-3.5 pt-3">
               {% for row, matched in people.rows %}
               <div class="{{ 'mt-2' if not loop.first }}">
-                <p class="font-impact text-xl italic leading-tight text-primary">{% if relay %}{{ row.get('year') }} Team{% else %}{{ person(row) }}{% endif %}</p>
+                <p class="ti-card-title text-xl leading-tight">{% if relay %}{{ row.get('year') }} Team{% else %}{{ person(row) }}{% endif %}</p>
                 <p class="mt-0.5 text-[11px] text-base-content/60">{{ row.get('year') }}{% if row.get('grade') and not relay %}, {{ row.get('grade') }}{% endif %}{% if row.get('stage') %}, set at {{ row.get('stage') }}{% endif %}{% if matched %}, matched {{ matched | join(', ') }}{% endif %}</p>
               </div>
               {% endfor %}

@@ -15,10 +15,10 @@
 
     {% for group in event_nav_groups %}
     <div class="space-y-4">
-      <h2 class="font-impact text-2xl text-primary sm:text-3xl">{{ group.label }}</h2>
+      <h2 class="ti-card-title text-2xl sm:text-3xl">{{ group.label }}</h2>
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {% for row in group.events %}
-        <div class="flex flex-col gap-2 rounded-2xl border border-base-200 bg-white px-5 py-4 shadow-sm">
+        <div class="ti-card flex flex-col gap-2 px-5 py-4">
           {% for link in row.links %}
           <a href="{{ link.url }}" data-gender="{{ link.gender }}" class="event-link font-impact text-xl hover:underline">{{ link.label }} &rarr;</a>
           {% endfor %}

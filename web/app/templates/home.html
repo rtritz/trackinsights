@@ -64,52 +64,6 @@
 
 
 
-  <script>
-    document.addEventListener('DOMContentLoaded', function () {
-      const heroTitle = document.querySelector('.hero-title');
-
-      if (!heroTitle) {
-        return;
-      }
-
-      const landscapeQuery = window.matchMedia('(max-width: 900px) and (orientation: landscape)');
-      const mobileQuery = window.matchMedia('(max-width: 767px)');
-
-      const updateHeroInteractivity = () => {
-        const isLandscapeMobile = landscapeQuery.matches;
-        const isMobile = mobileQuery.matches;
-        const shouldDisable = isLandscapeMobile || isMobile;
-
-        if (shouldDisable) {
-          heroTitle.classList.add('hero-title--static');
-          heroTitle.removeAttribute('tabindex');
-        } else {
-          heroTitle.classList.remove('hero-title--static');
-          if (!heroTitle.hasAttribute('tabindex')) {
-            heroTitle.setAttribute('tabindex', '0');
-          }
-        }
-
-      };
-
-      updateHeroInteractivity();
-
-      if (landscapeQuery.addEventListener) {
-        landscapeQuery.addEventListener('change', updateHeroInteractivity);
-      } else if (landscapeQuery.addListener) {
-        landscapeQuery.addListener(updateHeroInteractivity);
-      }
-
-      if (mobileQuery.addEventListener) {
-        mobileQuery.addEventListener('change', updateHeroInteractivity);
-      } else if (mobileQuery.addListener) {
-        mobileQuery.addListener(updateHeroInteractivity);
-      }
-
-      window.addEventListener('orientationchange', updateHeroInteractivity);
-      window.addEventListener('resize', updateHeroInteractivity);
-    });
-  </script>
 
 </div>
 </div>
@@ -121,7 +75,7 @@
   <div class="about-wrap">
 
     <div class="about-intro">
-      <h2 class="font-impact italic text-primary">About Track Insights</h2>
+      <h2 class="ti-card-title">About Track Insights</h2>
       <p>
         <b>Track Insights</b> collects every IHSAA track and field playoff result since 2023, from Sectionals
         through State, so athletes, coaches and fans can see how their marks compare across Indiana.
@@ -143,7 +97,7 @@
     </div>
 
     <div class="about-history">
-      <div class="about-heading"><h3 class="font-impact italic text-primary">History</h3></div>
+      <div class="about-heading"><h3 class="ti-card-title">History</h3></div>
       <ol class="about-years">
         <li>
           <span class="font-impact text-primary">2023 &ndash; 2024</span>
@@ -166,7 +120,7 @@
 
     <div class="about-split">
       <div>
-        <div class="about-heading"><h3 class="font-impact italic text-primary">Key Features</h3></div>
+        <div class="about-heading"><h3 class="ti-card-title">Key Features</h3></div>
         <ol class="about-features">
           <li><span class="font-impact text-primary">01</span><p><b>Athlete Dashboards</b>: Every playoff mark and badge an athlete has earned, on one page.</p></li>
           <li><span class="font-impact text-primary">02</span><p><b>Athlete Cards</b>: Share any postseason result as a card in your school&rsquo;s colors, straight to Instagram or Snapchat.</p></li>
@@ -176,7 +130,7 @@
         </ol>
       </div>
       <div>
-        <div class="about-heading"><h3 class="font-impact italic text-primary">Stats</h3></div>
+        <div class="about-heading"><h3 class="ti-card-title">Stats</h3></div>
         <p class="about-stats-lead">Our app focuses on IHSAA playoff results (Sectional, Regional, and State) from 2023 to the present. Our database includes:</p>
         <ul class="about-stats">
           {# Counted from Track.db (routes/main_routes.py _site_stats), so they
@@ -190,7 +144,7 @@
     </div>
 
     <div class="about-team">
-      <div class="about-heading"><h3 class="font-impact italic text-primary">Development Team</h3></div>
+      <div class="about-heading"><h3 class="ti-card-title">Development Team</h3></div>
       <ul class="about-people">
         <li><img src="{{ url_for('static', filename='images/developer_portraits/derek.webp') }}" alt="Derek A." width="320" height="320" loading="lazy" /><span class="font-impact text-primary">Derek A.</span><small>Homepage &amp; Navigation</small></li>
         <li><img src="{{ url_for('static', filename='images/developer_portraits/navraj.webp') }}" alt="Navraj B." width="320" height="320" loading="lazy" /><span class="font-impact text-primary">Navraj B.</span><small>Insights &amp; Social</small></li>

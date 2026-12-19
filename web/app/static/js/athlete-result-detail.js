@@ -1,8 +1,7 @@
 /* Athlete Result Detail: one athlete's mark at one meet, ranked.
  *
  * Loads the rankings for the mark and fills in the summary; the projections
- * and ranking cards are drawn by result-detail-common.js (shared with the
- * the shared result-detail script), loaded first. Values come from data- attributes on
+ * and ranking cards are drawn by result-detail-common.js, loaded first. Values come from data- attributes on
  * #detail-root, not templated into the JavaScript.
  */
 document.addEventListener('DOMContentLoaded', async () => {
@@ -49,14 +48,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function renderSummary(data, isRelay) {
     const { context, target_result: target } = data;
-    document.getElementById('result-title').textContent = `${context.meet_type} ${context.event}`;
+    // The title is page_header's (the event); the year and the meet-level tag
+    // lead the line under it.
+    const title = detailContent.querySelector('header h1');
+    if (title && context.event) title.textContent = context.event;
     const placeText = target.place ? `, ${TI.ordinal(target.place)} place` : '';
-    document.getElementById('result-subtitle').textContent =
-      `${target.result} in the ${String(context.result_type || '').toLowerCase()}${placeText}`;
+    document.getElementById('result-subtitle').innerHTML =
+      `<span class="font-semibold tabular-nums">${TI.esc(context.year)}</span>${TI.meetTag(context.meet_type)}`
+      + `<span>${TI.esc(`${target.result} in the ${String(context.result_type || '').toLowerCase()}${placeText}`)}</span>`;
 
     const tags = document.getElementById('result-tags');
     tags.innerHTML = '';
-    tags.appendChild(buildTag(`Year: ${context.year}`));
     tags.appendChild(buildTag(`Gender: ${context.gender || 'N/A'}`));
     if (target.school_name) tags.appendChild(buildTag(`School: ${target.school_name}`));
     if (target.enrollment) tags.appendChild(buildTag(`Enrollment: ${target.enrollment}`));

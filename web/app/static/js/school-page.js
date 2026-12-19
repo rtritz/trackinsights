@@ -33,15 +33,15 @@
         update();
     });
 
-    // Season write-up: "Read more" reveals the honors list inline.
+    // Season write-up: "Show all" reveals the honors list inline ("Show
+    // fewer" hides it), in the site's .ti-more wording (TI.setMore).
     root.querySelectorAll('[data-more-toggle]').forEach(button => {
         const more = document.getElementById(button.getAttribute('aria-controls'));
         if (!more) return;
         button.addEventListener('click', () => {
             const open = more.hidden;
             more.hidden = !open;
-            button.setAttribute('aria-expanded', String(open));
-            (button.querySelector('[data-label]') || button).textContent = open ? 'Show less' : 'Read more';
+            TI.setMore(button, open ? 'Show fewer' : 'Show all', open);
         });
     });
 
@@ -207,7 +207,7 @@
                 : sectional
                     ? `${pt.year}: ${ordinal(pt.s_rank)} of ${pt.s_of} at Sectionals${pt.s_pts != null ? `, ${pt.s_pts} pts` : ''}`
                     : `${pt.year}: ${ordinal(pt.rank)} of ${pt.of} programs (${standingLabel(pt).toLowerCase()})`));
-            g.append(el('circle', { cx: pt.cx, cy: pt.cy, r: 4.5, fill: '#fff', stroke: 'var(--color-primary)', 'stroke-width': 2.5 }));
+            g.append(el('circle', { cx: pt.cx, cy: pt.cy, r: 4.5, fill: 'white', stroke: 'var(--color-primary)', 'stroke-width': 2.5 }));
             // The rank only; the shaded halves give the standing, the tooltip the
             // exact share. Below the point when it is near the top.
             const above = pt.cy - top > 20;

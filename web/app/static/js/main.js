@@ -29,7 +29,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     let abortController = null;
-    let searchTimeout = null;
     let currentResults = []; // Track current search results
 
     const navigateToResult = (item) => {
@@ -49,11 +48,6 @@ document.addEventListener('DOMContentLoaded', function () {
         abortController.abort();
       }
 
-      if (searchTimeout) {
-        clearTimeout(searchTimeout);
-        searchTimeout = null;
-      }
-
       if (!query) {
         resultsDiv.innerHTML = '';
         resultsDiv.classList.remove('open');
@@ -67,11 +61,9 @@ document.addEventListener('DOMContentLoaded', function () {
       abortController = new AbortController();
 
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, {
+        const data = await TI.fetchJSON(`/api/search?q=${encodeURIComponent(query)}`, {
           signal: abortController.signal,
         });
-        if (!res.ok) throw new Error('Search request failed');
-        const data = await res.json();
         const normalizedQuery = normalizeEventSearch(query);
         const knownUrls = new Set(data.filter(item => item.type === 'event').map(item => item.url));
         const matchingEvents = eventCatalog
@@ -83,7 +75,7 @@ document.addEventListener('DOMContentLoaded', function () {
         data.push(...matchingEvents);
         currentResults = data; // Store results for Enter key handling
         if (data.length === 0) {
-          resultsDiv.innerHTML = '<div class="no-results">No results found for "' + escapeHtml(query) + '"</div>';
+          resultsDiv.innerHTML = '<div class="no-results">No results found for "' + TI.esc(query) + '"</div>';
           resultsDiv.classList.add('open');
         } else {
           resultsDiv.innerHTML = '';
@@ -94,12 +86,12 @@ document.addEventListener('DOMContentLoaded', function () {
             const li = document.createElement('li');
             li.className = 'mb-2';
             const btn = document.createElement('button');
-            btn.className = 'btn btn-ghost p-2 px-4 bg-gray-100 rounded-full w-full text-left justify-between flex';
+            btn.className = 'btn btn-ghost p-2 px-4 bg-base-200 rounded-full w-full text-left justify-between flex';
 
             if (item.type === 'school') {
               btn.innerHTML = `
-                            <span class="result-text">${escapeHtml(item.name)}</span>
-                            <span class="result-badge font-bold border-2 border-green-500 text-green-600 rounded-full px-3 py-0.5 text-sm whitespace-nowrap" style="margin-right:4px;">School</span>
+                            <span class="result-text">${TI.esc(item.name)}</span>
+                            <span class="result-badge font-bold border-2 border-schools text-schools rounded-full px-3 py-0.5 text-sm whitespace-nowrap" style="margin-right:4px;">School</span>
                         `.trim();
               btn.addEventListener('click', () => {
                 window.location.href = `/school-dashboard/${item.id}`;
@@ -110,19 +102,19 @@ document.addEventListener('DOMContentLoaded', function () {
               let genderLabel = '';
 
               if (gender === 'b' || gender === 'boys') {
-                genderBadgeClass = 'border-blue-500 text-blue-600';
+                genderBadgeClass = 'border-boys text-boys';
                 genderLabel = 'Boys';
               } else if (gender === 'g' || gender === 'girls') {
-                genderBadgeClass = 'border-pink-500 text-pink-600';
+                genderBadgeClass = 'border-girls text-girls';
                 genderLabel = 'Girls';
               } else {
-                genderBadgeClass = 'border-gray-400 text-gray-600';
-                genderLabel = escapeHtml(item.gender || 'A');
+                genderBadgeClass = 'border-base-300 text-base-content/70';
+                genderLabel = TI.esc(item.gender || 'A');
               }
 
-              const classYear = item.graduation_year ? escapeHtml(item.graduation_year) : '00';
+              const classYear = item.graduation_year ? TI.esc(item.graduation_year) : '00';
         btn.innerHTML = `
-              <span class="result-text">${escapeHtml(item.name)}, Class of ${classYear} - ${escapeHtml(item.school || '')}</span>
+              <span class="result-text">${TI.esc(item.name)}, Class of ${classYear} - ${TI.esc(item.school || '')}</span>
               <span class="result-badge font-bold border-2 rounded-full px-1 ${genderBadgeClass}" style="margin-right:4px;">${genderLabel}</span>
             `.trim();
               btn.addEventListener('click', () => {
@@ -130,13 +122,13 @@ document.addEventListener('DOMContentLoaded', function () {
               });
             } else if (item.type === 'event') {
               btn.innerHTML = `
-                <span class="result-text">${escapeHtml(item.name)}</span>
+                <span class="result-text">${TI.esc(item.name)}</span>
                 <span class="result-badge font-bold border-2 border-primary text-primary rounded-full px-3 py-0.5 text-sm whitespace-nowrap" style="margin-right:4px;">Event</span>
               `.trim();
               btn.addEventListener('click', () => navigateToResult(item));
             } else if (item.type === 'page') {
               btn.innerHTML = `
-                <span class="result-text">${escapeHtml(item.name)}</span>
+                <span class="result-text">${TI.esc(item.name)}</span>
                 <span class="result-badge font-bold border-2 border-primary text-primary rounded-full px-3 py-0.5 text-sm whitespace-nowrap" style="margin-right:4px;">Insights</span>
               `.trim();
               btn.addEventListener('click', () => navigateToResult(item));
@@ -153,7 +145,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (error.name === 'AbortError') {
           return;
         }
-        resultsDiv.innerHTML = '<div class="no-results" style="color: #dc3545;">Error performing search. Please try again.</div>';
+        resultsDiv.innerHTML = '<div class="no-results text-error">Error performing search. Please try again.</div>';
         resultsDiv.classList.add('open');
       }
     };
@@ -167,22 +159,22 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     });
 
-    searchInput.addEventListener('input', function () {
-      const query = this.value.trim();
-      if (searchTimeout) {
-        clearTimeout(searchTimeout);
-      }
+    // Search once typing pauses. The debounced call reads the box when it
+    // fires, so clearing the box before then cancels it.
+    const searchSoon = TI.debounce(() => {
+      const query = searchInput.value.trim();
+      if (query) performSearch(query);
+    }, 500);
 
-      if (!query) {
+    searchInput.addEventListener('input', function () {
+      if (!this.value.trim()) {
+        if (abortController) abortController.abort();
         resultsDiv.innerHTML = '';
         resultsDiv.classList.remove('open');
         currentResults = [];
         return;
       }
-
-      searchTimeout = setTimeout(() => {
-        performSearch(query);
-      }, 500);
+      searchSoon();
     });
   };
 
@@ -222,5 +214,4 @@ document.addEventListener('DOMContentLoaded', function () {
 
   const pagePath = getNormalizedPath();
 
-  function escapeHtml(value) { return TI.esc(value); }
 });

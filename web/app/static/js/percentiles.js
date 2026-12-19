@@ -66,7 +66,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ? `<span class="sm:hidden">${TI.esc(PHONE_NAMES[name])}</span><span class="hidden sm:inline">${TI.esc(name)}</span>`
     : TI.esc(name);
 
-  const state = { ...DEFAULTS, years: '', controller: null, timer: null, exportRows: [] };
+  const state = { ...DEFAULTS, years: '', controller: null, exportRows: [] };
 
   // ---- URL in -------------------------------------------------------------
   const params = new URLSearchParams(location.search);
@@ -151,12 +151,13 @@ document.addEventListener('DOMContentLoaded', () => {
     scope.textContent = state.years ? `Postseason marks, ${state.years}` : 'Postseason marks';
   };
 
+  // Quick clicks through the tabs make one request, not one per click.
+  const loadSoon = TI.debounce(() => load(), 80);
   const refresh = () => {
     renderTitle();
     const q = shareQuery().toString();
     history.replaceState(null, '', q ? `${location.pathname}?${q}` : location.pathname);
-    clearTimeout(state.timer);
-    state.timer = setTimeout(load, 80);
+    loadSoon();
   };
 
   const load = async () => {
@@ -168,9 +169,8 @@ document.addEventListener('DOMContentLoaded', () => {
     resultsError.classList.add('hidden');
     table.classList.add('opacity-50');
     try {
-      const res = await fetch(`/api/percentiles?${q}`, { signal: state.controller.signal });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload.error || `Request failed (${res.status})`);
+      // A newer request aborts this one (AbortController above).
+      const payload = await TI.fetchJSON(`/api/percentiles?${q}`, { signal: state.controller.signal });
       render(payload.rows || []);
     } catch (err) {
       if (err.name === 'AbortError') return;

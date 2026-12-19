@@ -90,7 +90,7 @@ def test_tournament_page_has_school_playoff_path_data(client):
     assert 'id="school-find"' in html and 'id="school-view"' in html
     assert 'href="/meets/2024"' in html   # back to the season's Boys/Girls choice
     data = json.loads(re.search(r'id="meet-data">(.*?)</script>', html, re.S).group(1))
-    sec = [x for x in data['sectionals'] if x and 'Alpha High' in x['meet']['schools']][0]
+    sec = [x for x in data['sectionals'] if x and 'Alpha High' in x['meet']['standings']][0]
     assert sec['meet']['label'].startswith('Sectional 1')
     assert sec['meet']['standings']['Alpha High'][0] == 1          # won it
     assert any(r['id'] == sec['regional'] for r in data['regionals'])

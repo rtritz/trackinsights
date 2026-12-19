@@ -11,12 +11,12 @@
 
 
 <!-- Main Content -->
-<div class="athlete-dashboard-page min-h-screen bg-white pb-24 sm:pb-32 px-2 sm:px-4">
+<div class="ti-page athlete-dashboard-page pb-24 sm:pb-32">
 
     <!-- Loading State -->
     <div id="loading-state" class="flex flex-col items-center justify-center min-h-[60vh]">
         <div class="loading loading-spinner loading-lg text-primary"></div>
-        <p class="mt-4 text-lg text-gray-600">Loading athlete data...</p>
+        <p class="mt-4 text-lg text-muted">Loading athlete data...</p>
     </div>
 
     <!-- Error State -->
@@ -26,7 +26,7 @@
                 <h2 class="font-impact italic text-primary text-4xl md:text-5xl font-bold mb-4">
                     Athlete Not Found
                 </h2>
-                <p class="text-lg text-gray-600 mb-6">We couldn't find the athlete you're looking for.</p>
+                <p class="text-lg text-muted mb-6">We couldn't find the athlete you're looking for.</p>
                 <a href="/" class="btn btn-primary rounded-full">Return Home</a>
             </div>
         </div>
@@ -34,18 +34,17 @@
 
     <!-- Dashboard Content -->
     <div id="dashboard-content" class="hidden athlete-dashboard" data-athlete-id="{{ athlete_id }}">
-        <!-- Header Section -->
-        <div
-            class="athlete-header ti-header-card--filters">
+        <!-- Header: the pink (blush) header box, as on the filter pages -- kept here by request. -->
+        <header class="ti-header-card ti-header-card--filters athlete-header">
             <div class="athlete-header-inner">
                 <div class="athlete-header-info">
                     <h1 id="athlete-name"
-                        class="athlete-title font-impact">
+                        class="athlete-title font-impact text-4xl italic text-primary sm:text-5xl">
                         Loading...
                     </h1>
                     <div class="flex flex-wrap gap-2 sm:gap-3 items-center">
                         <a id="athlete-school" href="#"
-                            class="text-base sm:text-lg md:text-xl text-gray-700 font-semibold break-words underline decoration-solid underline-offset-2 hover:text-primary"></a>
+                            class="ti-name text-base sm:text-lg md:text-xl font-semibold break-words"></a>
                         <span id="athlete-gender"></span>
                         <span id="athlete-class" class="badge badge-md sm:badge-lg badge-outline"></span>
                     </div>
@@ -54,7 +53,7 @@
                             class="btn btn-outline btn-primary btn-xs sm:btn-sm px-3 w-auto self-start">
                             Copy share link
                         </button>
-                        <span id="share-dashboard-status" class="text-xs text-gray-600" aria-live="polite"></span>
+                        <span id="share-dashboard-status" class="text-xs text-muted" aria-live="polite"></span>
                     </div>
                 </div>
                 <!-- School Logo -->
@@ -65,15 +64,15 @@
                     </a>
                 </div>
             </div>
-        </div>
+        </header>
 
         <section class="athlete-section" aria-labelledby="personal-bests-title">
-            <h2 id="personal-bests-title" class="athlete-section-title font-impact">Playoff Bests</h2>
+            <h2 id="personal-bests-title" class="athlete-section-title ti-card-title text-3xl">Playoff Bests</h2>
             <div id="personal-bests-container" class="personal-bests-grid"></div>
         </section>
 
         <section class="athlete-section" aria-labelledby="achievements-title">
-            <h2 id="achievements-title" class="athlete-section-title font-impact">Medals</h2>
+            <h2 id="achievements-title" class="athlete-section-title ti-card-title text-3xl">Medals</h2>
             <div id="badges-container" class="achievement-grid"></div>
         </section>
 
@@ -87,7 +86,7 @@
             {% for video in athlete_videos %}
             <article class="athlete-interview-panel" aria-labelledby="athlete-interview-title-{{ loop.index }}">
                 <div class="athlete-interview-copy">
-                    <h2 id="athlete-interview-title-{{ loop.index }}" class="athlete-interview-title font-impact">Interview</h2>
+                    <h2 id="athlete-interview-title-{{ loop.index }}" class="athlete-interview-title ti-card-title">Interview</h2>
                     <p class="athlete-interview-caption">{{ video.description or video.title }}</p>
                 </div>
                 <div class="athlete-interview-player">
@@ -140,7 +139,7 @@
                 <p id="athlete-card-photo-note" class="athlete-card-photo-note" hidden></p>
             </div>
             <div class="athlete-card-share-info">
-                <h2 id="athlete-card-share-title" class="athlete-card-share-title font-impact">Share Athlete Cards</h2>
+                <h2 id="athlete-card-share-title" class="athlete-card-share-title ti-card-title">Share Athlete Cards</h2>
                 <p id="athlete-card-caption" class="athlete-card-caption">Share this athlete's cards.</p>
                 <div class="athlete-card-share-tools">
                     <div class="athlete-card-actions" aria-label="Share athlete card">
@@ -188,7 +187,7 @@
 <dialog id="athlete-card-handoff" class="athlete-card-handoff" aria-labelledby="athlete-card-handoff-title">
     <form method="dialog" class="athlete-card-handoff-inner">
         <button type="submit" class="athlete-card-handoff-close" aria-label="Close">&times;</button>
-        <h3 id="athlete-card-handoff-title" class="font-impact">Post it from your phone</h3>
+        <h3 id="athlete-card-handoff-title" class="ti-card-title">Post it from your phone</h3>
         <p id="athlete-card-handoff-text">Stories can only be posted from the app. Scan this with your phone's camera, then tap once to share the card.</p>
         <div id="athlete-card-handoff-qr" class="athlete-card-handoff-qr" aria-label="QR code to this card's share page"></div>
         <a id="athlete-card-handoff-link" class="athlete-card-handoff-link" href="#" target="_blank" rel="noopener">Open the share page</a>

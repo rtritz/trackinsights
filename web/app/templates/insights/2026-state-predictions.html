@@ -2,7 +2,7 @@
 {% from 'components/_ui.html' import more_chevron %}
 
 {% block title %}2026 State Predictions - Track Insights{% endblock %}
-{% block meta_description %}Projected 2026 Indiana State Finals team scores, built from the eight Regional finals.{% endblock %}
+{% block meta_description %}Projected 2026 Indiana State Meet team scores, built from the eight Regional finals.{% endblock %}
 
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/predictions.css') }}?v={{ asset_version('css/predictions.css') }}">
@@ -68,7 +68,7 @@
         <div class="rp-regional-card overflow-hidden mb-10">
           <header class="px-5 py-3 flex items-baseline justify-between">
             <div>
-              <p class="rp-kicker text-[0.65rem] text-primary">State Finals</p>
+              <p class="rp-kicker text-[0.65rem] text-primary">State Meet</p>
               <p class="rp-section-title text-xl mt-0.5">{{ year }} Girls Projected</p>
             </div>
             <p class="rp-byline text-[0.65rem] text-base-content/40 hidden sm:block">
@@ -95,11 +95,8 @@
           </table>
           {% if girls.rows|length > 10 %}
             <div class="flex justify-end px-2 pb-2">
-              <button type="button" class="ti-more text-sm show-all-btn" aria-expanded="false" data-gender="girls"><span data-label>Show all</span>{{ more_chevron() }}</button>
+              <button type="button" class="ti-more text-sm show-all-btn" aria-expanded="false" data-tbody="girls-tbody" data-rows='{{ girls.rows|tojson }}'><span data-label>Show all</span>{{ more_chevron() }}</button>
             </div>
-            <script>
-              window._stateGirlsRows = {{ girls.rows|tojson }};
-            </script>
           {% endif %}
         </div>
       {% endif %}
@@ -121,7 +118,7 @@
         <div class="rp-regional-card overflow-hidden mb-10">
           <header class="px-5 py-3 flex items-baseline justify-between">
             <div>
-              <p class="rp-kicker text-[0.65rem] text-blue-700">State Finals</p>
+              <p class="rp-kicker text-[0.65rem] text-boys">State Meet</p>
               <p class="rp-section-title text-xl mt-0.5">{{ year }} Boys Projected</p>
             </div>
             <p class="rp-byline text-[0.65rem] text-base-content/40 hidden sm:block">
@@ -148,11 +145,8 @@
           </table>
           {% if boys.rows|length > 10 %}
             <div class="flex justify-end px-2 pb-2">
-              <button type="button" class="ti-more text-sm show-all-btn" aria-expanded="false" data-gender="boys"><span data-label>Show all</span>{{ more_chevron() }}</button>
+              <button type="button" class="ti-more text-sm show-all-btn" aria-expanded="false" data-tbody="boys-tbody" data-rows='{{ boys.rows|tojson }}'><span data-label>Show all</span>{{ more_chevron() }}</button>
             </div>
-            <script>
-              window._stateBoysRows = {{ boys.rows|tojson }};
-            </script>
           {% endif %}
         </div>
       {% endif %}
@@ -161,33 +155,6 @@
   </div>
 </div>
 
-<script>
-  document.addEventListener('DOMContentLoaded', function () {
-    function renderRows(tbody, rows) {
-      tbody.innerHTML = '';
-      // textContent, so a team name is never read as markup.
-      rows.forEach(function (row) {
-        var tr = document.createElement('tr');
-        [['rp-place', row.place], ['', row.team], ['rp-score', row.score]].forEach(function (cell) {
-          var td = document.createElement('td');
-          if (cell[0]) td.className = cell[0];
-          td.textContent = cell[1] == null ? '' : String(cell[1]);
-          tr.appendChild(td);
-        });
-        tbody.appendChild(tr);
-      });
-    }
-    document.querySelectorAll('.show-all-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var gender = btn.getAttribute('data-gender');
-        var tbody = document.getElementById(gender + '-tbody');
-        var allRows = gender === 'girls' ? window._stateGirlsRows : window._stateBoysRows;
-        if (!allRows) return;
-        var expand = btn.getAttribute('aria-expanded') !== 'true';
-        renderRows(tbody, expand ? allRows : allRows.slice(0, 10));
-        TI.setMore(btn, expand ? 'Show fewer' : 'Show all', expand);
-      });
-    });
-  });
-</script>
+{# "Show all" / "Show fewer" for both tables: js/predictions.js. #}
+<script src="{{ url_for('static', filename='js/predictions.js') }}?v={{ asset_version('js/predictions.js') }}" defer></script>
 {% endblock %}

@@ -44,7 +44,7 @@ trackinsights/
 │       │   ├── scorecard.py          one school's entries, round by round
 │       │   ├── outlook.py            class years (who returns next season)
 │       │   ├── athletes.py           athlete dashboard: badges, playoff history, PBs
-│       │   ├── athlete_rankings.py   a mark's ranks (result detail, hypothetical, dashboard stage ranks)
+│       │   ├── athlete_rankings.py   a mark's ranks (result detail, dashboard stage ranks)
 │       │   ├── athlete_relays.py     which relays an athlete ran on
 │       │   ├── meets.py              per-meet team scores, relays, stage rows
 │       │   ├── meet_results.py       the Meets index and one meet's results page
@@ -52,7 +52,6 @@ trackinsights/
 │       │   ├── qualifiers.py         regional/state qualifier lists (rule: common/advancement.py)
 │       │   ├── cards.py              which results earn an athlete card
 │       │   ├── percentiles.py        percentile tables
-│       │   ├── insights.py           sectional trends, hypothetical rankings
 │       │   ├── search.py, search_scoring.py   site-wide search
 │       │   ├── formatting.py         marks, places and gaps as display strings
 │       │   └── cache.py              Track.db fingerprint; clears query caches when it changes
@@ -106,16 +105,16 @@ The full list is `app.url_map` (all GET). The main ones:
 - `/` home · `/search` · `/insights` (index of the insight pages and reports) · `/interviews`
 - `/athlete-dashboard/<athlete_id>` and `.../result/<meet_id>/<event_name>` -- an athlete and one result
 - `/school-dashboard/<school_id>[/<gender>/<season>]` -- the school page (`season` is a year or `all-time`)
-- `/meets` and `/meets/<year>/<gender>/<meet_type>/<num>` -- the Meets index and one meet ("Results" in the nav)
+- `/meets` (and `/meets/<year>`) -- Results: pick Boys or Girls; `/meets/<year>/<gender>` -- that season's tournament (State, Regionals, Sectionals; "Find your school" shows a school's playoff path); `/meets/<year>/<gender>/<meet_type>/<num>` -- one meet ("Results" in the nav)
 - `/events` and `/events/<gender>/<slug>` -- event pages; `/100m`, `/long-jump`, ... are short aliases (canonical: `/events/...`)
-- `/insights/percentiles`, `/insights/sectional-trends`, `/insights/hypothetical`, `/insights/regional-qualifiers`, `/insights/state-qualifiers`
+- `/insights/percentiles`, `/insights/regional-qualifiers`, `/insights/state-qualifiers`
 - `/insights/reports/...` -- prediction and summary reports
 - `/card/<athlete_id>/<meet_id>/<event>` (+ `.png`, `/share`, `/sticker.png`) -- athlete cards
 - Redirects: `/about` -> `/#about`, `/results` -> `/meets`
 
 ### API (JSON, prefix `/api`)
 - `/search?q=` · `/athletes/<id>/dashboard` · `/athletes/<id>/result-rankings` · `/athletes/<id>/cards`
-- `/percentiles`, `/percentiles/options` · `/sectional-trends`, `/sectional-trends/options` · `/hypothetical-rank`, `/hypothetical-rank/options`
+- `/percentiles`, `/percentiles/options`
 - `/regional-qualifiers[/status|/top-list]` · `/state-qualifiers[/status]` · `/rankings/<gender>/<season>`
 - `/events/<slug>/leaderboard`, `/events/<slug>/distribution`
 
@@ -151,7 +150,8 @@ return jsonify({'error': 'message'}), 400
 ### Frontend Styling
 One page style everywhere: a **white page with the red title straight on it** (subtitle and filters underneath, no colored header block), and **white content cards** with a soft shadow. Don't hand-build page shells or hard-code colors; use these:
 - **Page shell:** `<div class="ti-page">`, then `{{ page_header(title, subtitle) }}` from `templates/components/_ui.html` (call it with a block to add a filter row). Segmented tabs: `.ti-seg` holding `seg_tab(...)` links.
-- **Cards and tables:** `.ti-card` for content cards, `.ti-thead` on a table's header row, `.ti-note` for a notice.
+- **Cards and tables:** `.ti-card` for content cards, `.ti-card-title` for a card/section title (dark Oswald italic; the page title in `page_header` stays crimson), `.ti-thead` on a table's header row (light gray), `.ti-note` for a notice, `.ti-name` on athlete/school name links (dark, crimson + underline on hover).
+- **Shared tags:** `meet_tag(meet_type)`, `stan_tag()`, `standard_chip(mark)` in `components/_ui.html` (and `TI.meetTag` / `TI.stanTag` / `TI.standardChip` in JS) -- one look for State/Regional/Sectional and the state standard everywhere.
 - **Colors are tokens** in `static/css/input.css` (`@theme`): one crimson (`primary`, daisyUI autumn), `blush-50..300`, `ink`, `muted`, `gold`/`silver`/`bronze`, `boys`/`girls`/`schools`. Use them as Tailwind classes (`bg-blush-100`, `text-muted`) or `var(--color-...)` in CSS. Never a raw hex.
 - **Fonts:** Oswald (`font-impact` for titles), Staatliches on the prediction reports.
 - Use **DaisyUI** components (btn, badge, modal, ...). Theme: `data-theme="autumn"`.
@@ -159,7 +159,7 @@ One page style everywhere: a **white page with the red title straight on it** (s
 
 ### JavaScript
 - Vanilla JS (no framework, no bundler); one file per page in `static/js/`.
-- Shared helpers are `window.TI` (`static/js/ti-utils.js`, loaded first by base.html): `TI.esc` (escape any data put into innerHTML -- always), `TI.ordinal`, `TI.tieRanks`, `TI.debounce`, `TI.fetchJSON`. Add a helper there rather than a private copy.
+- Shared helpers are `window.TI` (`static/js/ti-utils.js`, loaded first by base.html): `TI.esc` (escape any data put into innerHTML -- always), `TI.ordinal`, `TI.tieRanks`, `TI.debounce`, `TI.fetchJSON`, `TI.meetTag`/`stanTag`/`standardChip`, `TI.color(token)` (a color token's value, for charts). Add a helper there rather than a private copy.
 - DOM ready: `document.addEventListener('DOMContentLoaded', function() { ... })`
 - Use `AbortController` for cancellable requests
 

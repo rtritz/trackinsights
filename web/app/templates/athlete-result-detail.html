@@ -5,6 +5,7 @@
 {% block og_title %}{% if athlete_name %}{{ athlete_name }} - {% endif %}{{ event_name }} Result - Track Insights{% endblock %}
 
 {% block content %}
+{% from 'components/_ui.html' import page_header %}
 <div class="ti-page pb-24 sm:pb-32">
   <div class="max-w-5xl mx-auto">
     <div id="detail-root" class="hidden" data-athlete-id="{{ athlete_id }}" data-meet-id="{{ meet_id }}"
@@ -12,7 +13,7 @@
 
     <div id="loading-state" class="flex flex-col items-center justify-center min-h-[50vh]">
       <div class="loading loading-spinner loading-lg text-primary"></div>
-      <p class="mt-4 text-lg text-gray-600">Crunching the numbers...</p>
+      <p class="mt-4 text-lg text-muted">Crunching the numbers...</p>
     </div>
 
     <div id="error-state" class="hidden">
@@ -20,30 +21,34 @@
         <h2 class="font-impact italic text-primary text-4xl md:text-5xl font-bold mb-4">
           Result Not Available
         </h2>
-        <p class="text-lg text-gray-600 mb-6">We couldn't generate rankings for this performance.</p>
+        <p class="text-lg text-muted mb-6">We couldn't generate rankings for this performance.</p>
         <a href="{{ url_for('main.athlete_dashboard', athlete_id=athlete_id) }}"
           class="btn btn-primary rounded-full">Return to Dashboard</a>
       </div>
     </div>
 
     <div id="detail-content" class="hidden space-y-8">
-      <div class="bg-gradient-to-r from-primary/10 to-secondary/10 rounded-2xl sm:rounded-3xl p-6 sm:p-8 shadow-lg">
-        <h1 id="result-title" class="font-impact italic text-primary text-3xl sm:text-4xl font-bold mb-2"></h1>
-        <p id="result-subtitle" class="text-lg sm:text-xl text-gray-700 mb-3"></p>
-        <div class="flex flex-wrap gap-2 text-sm sm:text-base text-gray-600" id="result-tags"></div>
+      {# The plain white page header (no filters, so no blush box); the meet
+         level, the mark and its tags fill in under the title from the data. #}
+      {% set subtitle = athlete_name ~ (' · ' ~ school_name if school_name else '') if athlete_name else None %}
+      {% call page_header(event_name, subtitle, tint=false, rule=false) %}
+      <div class="flex w-full flex-col items-center gap-3 text-center">
+        <p id="result-subtitle" class="flex flex-wrap items-center justify-center gap-2 text-base sm:text-lg text-base-content/80"></p>
+        <div class="flex flex-wrap justify-center gap-2 text-sm text-muted" id="result-tags"></div>
       </div>
+      {% endcall %}
 
-      <div id="where-rank-card" class="card bg-white border border-base-200 shadow-sm overflow-hidden">
+      <div id="where-rank-card" class="ti-card overflow-hidden">
         <button id="where-rank-toggle" type="button"
           class="flex w-full flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 px-5 py-4 text-left bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary border-b border-base-200 cursor-pointer"
           aria-controls="where-rank-panel" aria-expanded="false">
           <div>
-            <h2 class="text-lg sm:text-xl font-semibold text-primary">Sectional Projections</h2>
+            <h2 class="ti-card-title text-xl sm:text-2xl">Sectional Projections</h2>
           </div>
-          <div class="flex items-center justify-between gap-2 sm:gap-3 text-sm font-medium text-gray-700 w-full sm:w-auto">
+          <div class="flex items-center justify-between gap-2 sm:gap-3 text-sm font-medium text-base-content/75 w-full sm:w-auto">
             <span id="where-rank-summary">No data yet</span>
             <svg id="where-rank-chevron" xmlns="http://www.w3.org/2000/svg"
-              class="h-5 w-5 text-gray-500 transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
+              class="h-5 w-5 text-base-content/50 transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
               <path fill-rule="evenodd"
                 d="M5.23 7.21a.75.75 0 011.06.02L10 11l3.71-3.77a.75.75 0 111.08 1.04l-4.25 4.32a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z"
                 clip-rule="evenodd" />
@@ -51,7 +56,7 @@
           </div>
         </button>
         <div id="where-rank-panel" class="card-body space-y-4 hidden">
-          <p class="text-sm text-gray-600" id="where-rank-description">See how this performance would place at every
+          <p class="text-sm text-muted" id="where-rank-description">See how this performance would place at every
             sectional statewide.</p>
           <div class="overflow-x-auto">
             <table class="table w-full text-sm sm:text-base" id="where-rank-table">

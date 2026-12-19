@@ -14,6 +14,7 @@ one pass, because the index needs every meet's winner at once.
 """
 
 from collections import Counter, defaultdict
+import os
 from functools import lru_cache
 from typing import Any, Dict, List, Optional
 
@@ -23,6 +24,7 @@ from .. import db
 from common import advancement, scoring
 from common.standards import get_state_standard_display, meets_state_standard
 from common.const import CONST
+from common.logo import THUMBNAIL_SUBDIR
 
 from .formatting import _format_mark, _format_result_display, _ordinal
 from .shared import (
@@ -66,9 +68,25 @@ def meet_slug(meet) -> Dict[str, Any]:
 
 
 def _logo(school_id) -> Optional[str]:
-    if school_id in _schools_with_logos():
-        return f"/static/{CONST.SCHOOL_LOGO_STATIC_SUBDIR}/{school_id}.{CONST.SCHOOL_LOGO_EXT}"
-    return None
+    """The school's logo for lists: its small thumbnail (common/logo.py,
+    ~2.8KB) when one exists, else the full logo. The meet and tournament
+    pages show 100+ logos at 16-56px, so the full 300px files (~10KB each)
+    were most of the page weight."""
+    if school_id not in _schools_with_logos():
+        return None
+    name = f"{school_id}.{CONST.SCHOOL_LOGO_EXT}"
+    if name in _thumbnails_on_disk():
+        return f"/static/{CONST.SCHOOL_LOGO_STATIC_SUBDIR}/{THUMBNAIL_SUBDIR}/{name}"
+    return f"/static/{CONST.SCHOOL_LOGO_STATIC_SUBDIR}/{name}"
+
+
+_THUMB_DIR = os.path.join(CONST.WEB_DIR, "app", "static", CONST.SCHOOL_LOGO_STATIC_SUBDIR, THUMBNAIL_SUBDIR)
+
+
+@lru_cache(maxsize=1)
+def _thumbnails_on_disk() -> frozenset:
+    """Thumbnail file names, read once (cleared with the other query caches)."""
+    return frozenset(os.listdir(_THUMB_DIR)) if os.path.isdir(_THUMB_DIR) else frozenset()
 
 
 def _rows(sql, **params):

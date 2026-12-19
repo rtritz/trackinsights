@@ -581,10 +581,12 @@ def get_event_dashboard_analytics(event_name, gender, meet_type=None, year=None)
     )
     trend_levels = ("Sectional", "Regional", "State")
     trend_datasets = []
+    # The meet-level tokens (--color-meet-* in static/css/input.css); the
+    # page reads the live token values through TI.color, these are fallbacks.
     colors = {
-        "Sectional": "#9f1239",
-        "Regional": "#c2410c",
-        "State": "#166534",
+        "Sectional": "#7c8799",
+        "Regional": "#d65a7a",
+        "State": "#8c0327",
     }
     for level in trend_levels:
         medians = []
