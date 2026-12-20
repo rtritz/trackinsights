@@ -86,7 +86,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const li = document.createElement('li');
             li.className = 'mb-2';
             const btn = document.createElement('button');
-            btn.className = 'btn btn-ghost p-2 px-4 bg-base-200 rounded-full w-full text-left justify-between flex';
+            btn.className = 'btn btn-ghost p-2 px-4 bg-base-200/45 hover:bg-base-200 rounded-full w-full text-left justify-between flex';
 
             if (item.type === 'school') {
               btn.innerHTML = `

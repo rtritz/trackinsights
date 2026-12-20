@@ -10,35 +10,64 @@
 
 {% macro meet_label(x) %}{{ x.title }}{% if x.host %} at {{ x.host }}{% endif %}{% endmacro %}
 
-{% macro meet_option(x, current) %}
-<option value="{{ url_for('main.meet_page', **x.slug) }}" {% if x.meet_id == current %}selected{% endif %}>{{ meet_label(x) | trim }}</option>
+{# One line of the Change meet menu. head: State or a Regional (bold);
+   otherwise a Sectional, indented under its Regional. #}
+{% macro meet_item(x, current, head=false) %}
+<a href="{{ url_for('main.meet_page', **x.slug) }}"
+   class="block truncate px-3 py-1.5 text-sm transition hover:bg-base-200/70 focus-visible:bg-base-200/70 focus-visible:outline-none {{ 'font-semibold text-base-content' if head else 'pl-7 text-base-content/75' }}{{ ' bg-blush-100 text-primary' if x.meet_id == current }}"
+   {% if x.meet_id == current %}aria-current="page"{% endif %}>{{ meet_label(x) | trim }}</a>
 {% endmacro %}
 
+{# Change meet: a small menu rather than a native select, so a Regional is
+   one bold line you can pick (a select's group headings can't be chosen,
+   which made each Regional appear twice) with its Sectionals beneath. #}
 {% macro meet_menu(index, current) %}
-<label class="flex w-full items-center gap-2 sm:w-auto">
+{% set ns = namespace(label='Choose a meet') %}
+{% if index and index.state %}
+  {% for x in [index.state] + index.regionals %}{% if x.meet_id == current %}{% set ns.label = meet_label(x) | trim %}{% endif %}
+    {% for s in x.sectionals or [] %}{% if s.meet_id == current %}{% set ns.label = meet_label(s) | trim %}{% endif %}{% endfor %}
+  {% endfor %}
+  {% for s in index.unplaced or [] %}{% if s.meet_id == current %}{% set ns.label = meet_label(s) | trim %}{% endif %}{% endfor %}
+{% endif %}
+<div class="flex w-full items-center gap-2 sm:w-auto">
   <span class="shrink-0 text-sm font-medium text-base-content/60">Change meet</span>
-  <select id="meet-select" autocomplete="off"
-          class="h-[34px] min-w-0 flex-1 cursor-pointer rounded-lg border ti-header-rule bg-white/70 pl-3 pr-8 text-sm font-medium text-base-content transition focus-visible:outline-2 focus-visible:outline-primary sm:w-72 sm:flex-none">
+  <details id="meet-menu" class="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
+    <summary class="flex h-[34px] cursor-pointer list-none items-center justify-between gap-2 rounded-lg border ti-header-rule bg-white/70 pl-3 pr-2 text-sm font-medium text-base-content transition hover:bg-white focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+      <span class="truncate">{{ ns.label }}</span>
+      <svg class="h-4 w-4 shrink-0 text-base-content/50" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.2 7.2a.75.75 0 0 1 1.06.04L10 11.2l3.74-3.96a.75.75 0 1 1 1.1 1.02l-4.3 4.5a.75.75 0 0 1-1.1 0l-4.3-4.5a.75.75 0 0 1 .06-1.06Z" clip-rule="evenodd"/></svg>
+    </summary>
     {% if index and index.state %}
-    {{ meet_option(index.state, current) }}
-    {% for r in index.regionals %}
-    <optgroup label="{{ meet_label(r) | trim }}">
-      {{ meet_option(r, current) }}
-      {% for s in r.sectionals %}{{ meet_option(s, current) }}{% endfor %}
-    </optgroup>
-    {% endfor %}
-    {% if index.unplaced %}
-    <optgroup label="Other Sectionals">
-      {% for s in index.unplaced %}{{ meet_option(s, current) }}{% endfor %}
-    </optgroup>
+    <nav aria-label="Meets this season" class="absolute right-0 z-50 mt-1 max-h-[70vh] w-full overflow-y-auto rounded-lg border border-base-200 bg-white py-1 shadow-lg sm:w-80">
+      {{ meet_item(index.state, current, head=true) }}
+      {% for r in index.regionals %}
+      <div class="mt-1 border-t border-base-200 pt-1">
+        {{ meet_item(r, current, head=true) }}
+        {% for s in r.sectionals %}{{ meet_item(s, current) }}{% endfor %}
+      </div>
+      {% endfor %}
+      {% if index.unplaced %}
+      <div class="mt-1 border-t border-base-200 pt-1">
+        <p class="px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-base-content/50">Other Sectionals</p>
+        {% for s in index.unplaced %}{{ meet_item(s, current) }}{% endfor %}
+      </div>
+      {% endif %}
+    </nav>
     {% endif %}
-    {% endif %}
-  </select>
-</label>
+  </details>
+</div>
 <script>
-document.getElementById('meet-select')?.addEventListener('change', e => {
-  if (e.target.value) location.href = e.target.value;
-});
+(function () {
+  const menu = document.getElementById('meet-menu');
+  if (!menu) return;
+  // Close on a click outside or Escape; open with the current meet in view.
+  document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); }
+  });
+  menu.addEventListener('toggle', () => {
+    if (menu.open) menu.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  });
+})();
 </script>
 {% endmacro %}
 

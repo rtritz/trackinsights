@@ -106,14 +106,16 @@
   }
 
   // A meet-level tag, the same as the meet_tag macro (components/_ui.html):
-  // State an outlined crimson tag, Regional a blush fill, Sectional gray.
+  // A small pill (a label, not a button): Sectional a gray outline, Regional
+  // a red outline, State a rose fill (no outline); one width for all
+  // three so the text beside them lines up.
   const MEET_TAG = {
-    State: 'bg-white text-primary inset-ring inset-ring-primary',
-    Regional: 'bg-blush-200 text-base-content/80',
+    State: 'bg-blush-200 text-primary-deep',
+    Regional: 'bg-white text-primary/70 inset-ring inset-ring-primary/30',
   };
   function meetTag(meetType) {
-    const tone = MEET_TAG[meetType] || 'bg-base-200 text-base-content/65';
-    return `<span class="inline-block whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-semibold leading-4 ${tone}">${esc(meetType)}</span>`;
+    const tone = MEET_TAG[meetType] || 'bg-white text-base-content/60 inset-ring inset-ring-base-300';
+    return `<span class="inline-block min-w-16 whitespace-nowrap rounded-full px-2 py-px text-center text-[11px] font-medium leading-4 ${tone}">${esc(meetType)}</span>`;
   }
   // "STAN" beside a mark that meets the state standard, as the stan_tag macro.
   function stanTag(title) {

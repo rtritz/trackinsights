@@ -5,6 +5,21 @@
    One crimson accent per row -- the mark: ranks are gray, names dark
    (crimson on hover), so the times read straight down their column. #}
 {% set STRIPES = '[&_tbody_tr:nth-child(even)]:bg-base-200/35' %}
+{# Fixed column widths, shared by the top-10 table and the "Show all" table:
+   switching the meet level (All / Sectional / Regional / State) changes the
+   rows but never moves a column, and the two tables line up. Text that
+   doesn't fit ends in an ellipsis instead of widening its column. #}
+{% set FIXED = 'table-fixed min-w-[46rem]' %}
+{% macro cols() %}
+<colgroup>
+  <col class="w-14">
+  <col class="{{ 'w-[22%]' if is_relay else 'w-[24%]' }}">
+  <col class="{{ 'w-[30%]' if is_relay else 'w-[24%]' }}">
+  <col class="w-28">
+  <col>
+  <col class="w-20">
+</colgroup>
+{% endmacro %}
       {% if results %}
       <ol class="leaderboard-mobile divide-y divide-gray-300/70" aria-label="{{ event_name }} leaderboard">
         {% for entry in results[:10] %}
@@ -34,16 +49,17 @@
           <div class="shrink-0 text-right">
             <p class="font-impact italic text-primary text-lg leading-tight">{{ entry.mark }}</p>
             {{ meet_tag(result.meet.meet_type) }}
-            {% if not is_relay and result.result_type == 'Prelim' %}<span class="badge badge-ghost badge-xs">Prelim</span>{% endif %}
+            {% if not is_relay and result.result_type == 'Prelim' %}<span class="inline-block rounded-full px-1.5 text-[10px] font-medium leading-4 text-base-content/55 inset-ring inset-ring-base-300">Prelim</span>{% endif %}
           </div>
         </li>
         {% endfor %}
       </ol>
       <div class="leaderboard-desktop overflow-x-auto">
-        <table class="table table-sm text-sm {{ STRIPES }}">
+        <table class="table table-sm text-sm {{ FIXED }} {{ STRIPES }}">
+          {{ cols() }}
           <thead>
             <tr class="ti-thead">
-              <th scope="col" class="w-12 px-3 py-2">Rank</th>
+              <th scope="col" class="px-3 py-2">Rank</th>
               <th scope="col" class="px-3 py-2">{{ 'School' if is_relay else 'Athlete' }}</th>
               <th scope="col" class="px-3 py-2">{{ 'Relay members' if is_relay else 'School' }}</th>
               <th scope="col" class="px-3 py-2">{{ 'Mark' if results[0].is_field else 'Time' }}</th>
@@ -57,29 +73,29 @@
             <tr class="leading-tight">
               <th class="px-3 py-2 font-impact italic text-base-content/45">{{ entry.rank }}</th>
             {% if is_relay %}
-            <td class="px-3 py-2 font-semibold whitespace-nowrap">
+            <td class="px-3 py-2 font-semibold truncate">
               <a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">{{ result.school.school_name }}</a>
             </td>
             <td class="px-3 py-2">{{ result.athlete_names|relay_names or 'Relay lineup unavailable' }}</td>
             {% else %}
-            <td class="px-3 py-2 font-semibold whitespace-nowrap">
+            <td class="px-3 py-2 font-semibold truncate">
               <a class="ti-name text-base-content hover:text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">
                 {{ result.athlete.first|title }} {{ result.athlete.last|title }}
                 </a>
                 {% if not is_relay and result.result_type == 'Prelim' %}
-                <span class="badge badge-ghost badge-xs ml-1">Prelim</span>
+                <span class="ml-1 inline-block rounded-full px-1.5 text-[10px] font-medium leading-4 text-base-content/55 inset-ring inset-ring-base-300">Prelim</span>
                 {% endif %}
               </td>
-              <td class="px-3 py-2 whitespace-nowrap">
+              <td class="px-3 py-2 truncate">
                 {% if result.athlete.school %}<a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %}
               </td>
               {% endif %}
               <td class="px-3 py-2 font-impact italic text-primary text-lg whitespace-nowrap">{{ entry.mark }}</td>
-              <td class="px-3 py-2 whitespace-nowrap">
+              <td class="px-3 py-2 truncate">
                 {{ meet_tag(result.meet.meet_type) }}
                 {% if result.meet.host %}<span class="text-xs text-base-content/55 ml-1">{{ result.meet.host }}</span>{% endif %}
               </td>
-              <td class="px-3 py-2 whitespace-nowrap">{{ result.meet.year }}</td>
+              <td class="px-3 py-2 truncate">{{ result.meet.year }}</td>
             </tr>
             {% endfor %}
           </tbody>
@@ -113,24 +129,25 @@
       <details class="leaderboard-desktop mx-4 mb-3 border-t border-base-200 pt-2">
         <summary class="ti-more list-none text-sm"><span>Show all {{ results|length }}</span>{{ more_chevron() }}</summary>
         <div class="overflow-x-auto">
-          <table class="table table-sm text-sm {{ STRIPES }}">
+          <table class="table table-sm text-sm {{ FIXED }} {{ STRIPES }}">
+            {{ cols() }}
             <tbody>
               {% for entry in results[10:] %}
               {% set result = entry.result %}
               <tr>
                 <th class="px-3 py-2 font-impact italic text-base-content/45">{{ entry.rank }}</th>
                 {% if is_relay %}
-                <td class="px-3 py-2 font-semibold whitespace-nowrap"><a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">{{ result.school.school_name }}</a></td>
+                <td class="px-3 py-2 font-semibold truncate"><a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.school.school_id) }}">{{ result.school.school_name }}</a></td>
                 <td class="px-3 py-2">{{ result.athlete_names|relay_names or 'Relay lineup unavailable' }}</td>
                 {% else %}
-                <td class="px-3 py-2 font-semibold whitespace-nowrap"><a class="ti-name text-base-content hover:text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">{{ result.athlete.first|title }} {{ result.athlete.last|title }}</a></td>
-                <td class="px-3 py-2 whitespace-nowrap">
+                <td class="px-3 py-2 font-semibold truncate"><a class="ti-name text-base-content hover:text-primary" href="{{ url_for('main.athlete_dashboard', athlete_id=result.athlete.athlete_id) }}">{{ result.athlete.first|title }} {{ result.athlete.last|title }}</a></td>
+                <td class="px-3 py-2 truncate">
                   {% if result.athlete.school %}<a class="ti-name hover:text-primary" href="{{ url_for('main.school_dashboard', school_id=result.athlete.school.school_id) }}">{{ result.athlete.school.school_name }}</a>{% else %}—{% endif %}
                 </td>
                 {% endif %}
                 <td class="px-3 py-2 font-impact italic text-primary text-lg whitespace-nowrap">{{ entry.mark }}</td>
-                <td class="px-3 py-2 whitespace-nowrap">{{ meet_tag(result.meet.meet_type) }}{% if result.meet.host %}<span class="ml-1 text-xs text-base-content/55">{{ result.meet.host }}</span>{% endif %}</td>
-                <td class="px-3 py-2 whitespace-nowrap">{{ result.meet.year }}</td>
+                <td class="px-3 py-2 truncate">{{ meet_tag(result.meet.meet_type) }}{% if result.meet.host %}<span class="ml-1 text-xs text-base-content/55">{{ result.meet.host }}</span>{% endif %}</td>
+                <td class="px-3 py-2 truncate">{{ result.meet.year }}</td>
               </tr>
               {% endfor %}
             </tbody>

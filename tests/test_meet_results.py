@@ -76,8 +76,12 @@ def test_old_results_addresses_redirect(client):
 
 def test_meet_page_shares_the_header_with_its_meet_chosen(client):
     page = client.get('/meets/2024/girls/sectional/1').data
-    assert b'id="meet-select"' in page
-    assert b'value="/meets/2024/girls/sectional/1" selected' in page
+    assert b'id="meet-menu"' in page
+    # The meet on screen is marked in the menu; each Regional is listed once.
+    import re
+    menu = page.split(b'aria-label="Meets this season"', 1)[1].split(b'</nav>', 1)[0]
+    assert re.search(rb'href="/meets/2024/girls/sectional/1"\s+class="[^"]*"\s+aria-current="page"', menu)
+    assert menu.count(b'href="/meets/2024/girls/regional/1"') == 1
     assert b'href="/meets/2024/girls"' in page   # back to the season
     assert b'aria-label="Season"' not in page
 
