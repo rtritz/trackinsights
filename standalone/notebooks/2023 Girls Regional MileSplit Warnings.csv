@@ -1,0 +1,10 @@
+warning,id,desc
+Athlete created,MADDY SPIRES,school_id=277 grad=2025
+Athlete created,KATIE BUCHANAN,school_id=270 grad=2023 | POSSIBLE DUPLICATE of athlete_id=293534 (KATIE BUCHANNAN) -- review before trusting as a new athlete
+Grad year updated,LAUREN MAJORS,school_id=357 old=2026 new=2023
+Athlete created,MADDY SCHEPMAN,school_id=35 grad=2023
+Athlete created,BELLA SCOTT,school_id=324 grad=2025
+Athlete created,KATHERINE BARADA,school_id=24 grad=2024
+Athlete created,JACKIE MCCOY,school_id=50 grad=2023
+Athlete created,ELIZA BURNETT,school_id=218 grad=2026 | POSSIBLE DUPLICATE of athlete_id=294047 (ELIZA BURNETTE) -- review before trusting as a new athlete
+Athlete created,ALEXIS DEATON,school_id=50 grad=2024 | POSSIBLE DUPLICATE of athlete_id=294051 (LEXI DEATON) -- review before trusting as a new athlete

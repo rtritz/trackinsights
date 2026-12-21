@@ -1,0 +1,2 @@
+label,source,anchor_text,meet_url,raw_url,raw_option_found,parser_format,parsed_rows,athlete_rows_inserted,relay_rows_inserted,status,note
+2023 Girls Regional 7,MileSplit,IHSAA Girls Regional 7 - Bloomington North,https://in.milesplit.com/meets/545337-ihsaa-girls-regional-7-bloomington-north-2023/results,https://in.milesplit.com/api/v1/meets/545337/performances,1,formatted_api,268,221,47,ok,
