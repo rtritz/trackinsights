@@ -16,12 +16,13 @@ Use the one that fits; don't add a fifth:
   _db_fingerprint() (here)          size + 100-byte SQLite header of the app's
                                     database. Cheap enough for every request;
                                     clears the query caches and stamps cards.
-  cache_db.source_hash()            SHA-256 of all of Track.db. What the
+  cache_db.source_hash()            SHA-256 of all of Track.db plus the
+                                    advancement standards. What the
                                     precomputed cache was built from; slow, so
                                     only at build time and in --check.
-  jobs.artifacts.season_fingerprint per-season hash of the rows a report reads,
-                                    so loading 2027 doesn't mark 2024's reports
-                                    stale.
+  jobs.artifacts.season_fingerprint per-season hash of the rows a report reads
+                                    and that season's standards, so loading
+                                    2027 doesn't mark 2024's reports stale.
   services.school_page_memo._data_version
                                     file times of Track.db and the cache: keys
                                     the school page's in-memory memo.

@@ -203,3 +203,62 @@ def test_different_seasons_and_genders_hash_differently():
     seen = {(year, gender): season_fingerprint(year, gender)
             for year in (2025, 2026) for gender in ('Boys', 'Girls')}
     assert len(set(seen.values())) == len(seen), seen
+
+
+# ------------------------------------------- the advancement standards count too
+
+@pytest.fixture()
+def corrected_2023_boys_standard(monkeypatch):
+    """Correct one 2023 Boys standard for the length of a test, as a real fix would."""
+    import copy
+
+    from app.jobs.artifacts import _SCOPE_CACHE
+    from common import standards
+
+    values = copy.deepcopy(standards._STATE_STANDARD_VALUES)
+    values[2023]['Boys']['100 Meters'] = '10.50'
+
+    def reset():
+        standards.standards_fingerprint.cache_clear()
+        _SCOPE_CACHE.clear()
+
+    reset()
+    before = {
+        'whole': cache_db.source_hash(),
+        'seasons': {(y, g): artifacts_module.season_fingerprint(y, g)
+                    for y in (2023, 2026) for g in ('Boys', 'Girls')},
+    }
+    monkeypatch.setattr(standards, '_STATE_STANDARD_VALUES', values)
+    reset()
+    yield before
+    monkeypatch.undo()
+    reset()
+
+
+def test_a_standards_correction_makes_the_whole_cache_stale(corrected_2023_boys_standard):
+    """The rankings, school pages and cards: their cuts use the standards."""
+    assert cache_db.source_hash() != corrected_2023_boys_standard['whole']
+
+
+def test_a_standards_correction_flags_only_that_seasons_reports(corrected_2023_boys_standard):
+    before = corrected_2023_boys_standard['seasons']
+    after = {key: artifacts_module.season_fingerprint(*key) for key in before}
+    assert after[(2023, 'Boys')] != before[(2023, 'Boys')]
+    for key in ((2023, 'Girls'), (2026, 'Boys'), (2026, 'Girls')):
+        assert after[key] == before[key], key
+
+
+def test_the_standards_fingerprint_reads_values_not_formatting():
+    """Same values, written in another order, are the same standards."""
+    from common import standards
+
+    standards.standards_fingerprint.cache_clear()
+    try:
+        original = standards.standards_fingerprint()
+        reordered = dict(reversed(list(standards._STATE_STANDARD_VALUES.items())))
+        standards._STATE_STANDARD_VALUES, saved = reordered, standards._STATE_STANDARD_VALUES
+        standards.standards_fingerprint.cache_clear()
+        assert standards.standards_fingerprint() == original
+    finally:
+        standards._STATE_STANDARD_VALUES = saved
+        standards.standards_fingerprint.cache_clear()

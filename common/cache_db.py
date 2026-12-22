@@ -233,8 +233,16 @@ def _hash_for(stat_key):
 
 
 def source_hash():
-    """Content fingerprint of the results database."""
-    return _hash_for(_stat_key())
+    """Content fingerprint of what the cache is built from: all of Track.db plus
+    the advancement standards (common/standards.py), which the cuts, qualifier
+    lists and cards depend on as much as on the results."""
+    from common.standards import standards_fingerprint
+
+    db_hash = _hash_for(_stat_key())
+    if not db_hash:
+        return ''
+    combined = '%s|standards:%s' % (db_hash, standards_fingerprint())
+    return hashlib.sha256(combined.encode('utf-8')).hexdigest()
 
 
 def stamp(conn):

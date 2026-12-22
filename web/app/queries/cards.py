@@ -16,7 +16,7 @@ from ..models import Athlete, AthleteResult, Event, Meet
 
 from common import advancement
 from common.const import CONST
-from common.standards import get_state_standard
+from common.standards import get_state_standard, standards_fingerprint
 
 from .cache import _db_fingerprint
 from .shared import (
@@ -491,7 +491,9 @@ def cards_status():
             theConnection.close()
     except sqlite3.Error:
         return {"built": False, "stale": True, "path": thePath, "generated_at": None, "count": 0}
-    theStale = theMeta.get("db_fingerprint") != _db_fingerprint() or theMeta.get("card_version") != theCardsVersion
+    theStale = (theMeta.get("db_fingerprint") != _db_fingerprint()
+                or theMeta.get("card_version") != theCardsVersion
+                or theMeta.get("standards") != standards_fingerprint())
     return {
         "built": True,
         "stale": theStale,

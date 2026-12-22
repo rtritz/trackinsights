@@ -23,6 +23,8 @@ import sys
 import time
 from datetime import datetime, timezone
 
+from common.standards import standards_fingerprint
+
 from app import create_app, db
 from app.queries.cache import _db_fingerprint
 from app.queries.cards import (
@@ -98,6 +100,8 @@ def build_cards_db(path):
         ("season_cards", str(theSeason)),
         ("pr_cards", str(theRecords)),
         ("card_version", theCardsVersion),
+        # Qualifier accolades use the advancement standards (cards_status compares it).
+        ("standards", standards_fingerprint()),
     ]
 
     # Replace only the card tables; the file may be the whole dashboard cache.

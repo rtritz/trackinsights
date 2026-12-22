@@ -589,6 +589,14 @@ mid-postseason will usually want `build_all` run first.
 The tournament hosts are exempt entirely: they come from ihsaa.org, not from
 Track.db.
 
+**The advancement standards count as data too.** The cuts, qualifier lists and
+cards are computed from `common/standards.py` as well as from Track.db, so every
+fingerprint includes the standards' values (not the file: editing a comment
+changes nothing). Correct a season's standards and `--check` reports that
+season's reports, the rankings and school pages, and the cards as stale. Rebuild
+with `build_all --all` -- a plain `build_all` refreshes only the current
+season's school pages, and a standards fix is usually for an older season.
+
 ### When you need to deploy anyway
 
 `--check --warn-only` prints the same report and exits 0. For shipping a

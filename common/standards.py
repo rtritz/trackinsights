@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import json
+from functools import lru_cache
+
 from .conversion import Conversion
 
 
@@ -163,6 +167,28 @@ _STATE_STANDARD_VALUES = {
 }
 
 DEFAULT_STATE_STANDARD_YEAR = 2026
+
+
+@lru_cache(maxsize=None)
+def standards_fingerprint(year: int | None = None, gender: str | None = None) -> str:
+    """SHA-256 of the standards the precomputed data was built with.
+
+    The cuts, qualifier lists and cards in dashboard_cache.db depend on these
+    values as much as on Track.db, so the cache's fingerprints fold this in: a
+    corrected standard marks the cache stale just as a corrected mark does.
+
+    No arguments: every season's table plus the default year (the whole-cache
+    stamp). With a year and gender: just that season's values (the per-season
+    report stamps), so correcting 2023's standards does not flag 2026's reports.
+    Hashes the values, not the file, so editing a comment changes nothing.
+    """
+    if year is None:
+        scope = {"default_year": DEFAULT_STATE_STANDARD_YEAR, "values": _STATE_STANDARD_VALUES}
+    else:
+        clean_gender = (gender or "").strip().title()
+        scope = _STATE_STANDARD_VALUES.get(_resolve_standard_year(year), {}).get(clean_gender)
+    canonical = json.dumps(scope, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _is_field_event(event_name: str) -> bool:

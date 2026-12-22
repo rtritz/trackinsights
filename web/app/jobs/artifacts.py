@@ -22,7 +22,8 @@ whole-file hash would flag every past season on every new result, and a check
 that always says "stale" teaches everyone to ignore it.
 
 The scope covers everything an artifact reads: that season's meets, results and
-relays, the athletes and schools appearing in them, and that year's enrollments.
+relays, the athletes and schools appearing in them, that year's enrollments, and
+that season's advancement standards (common/standards.py).
 
 The rankings and school pages are NOT scoped this way: a school page shows every
 season at once, so the cache's whole-file stamp (cache_db.cache_status) is right
@@ -34,6 +35,7 @@ import sqlite3
 
 from common import cache_db
 from common.const import CONST
+from common.standards import standards_fingerprint
 
 # Not derived from Track.db, so a Track.db hash says nothing about them: the
 # tournament hosts come from ihsaa.org (app/jobs/precompute_tournament_hosts.py).
@@ -116,6 +118,9 @@ def season_fingerprint(year, gender, db_path=None):
         return ''
     finally:
         conn.close()
+    # The season's advancement standards: its cuts and qualifier lists use them.
+    digest.update(b'|standards|')
+    digest.update(standards_fingerprint(year, gender).encode('utf-8'))
 
     _SCOPE_CACHE[key] = digest.hexdigest()
     return _SCOPE_CACHE[key]
