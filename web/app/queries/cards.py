@@ -60,7 +60,7 @@ theCardColumns = (
     "gender", "name", "first", "last", "school_id", "school_name", "acc1", "acc2", "cardId", "kind",
 )
 
-theFeetInches = re.compile(r"^\s*(\d+)'\s*([\d.]+)\"?\s*$")
+theFeetInches = re.compile(r"^\s*(\d+)\s*(?:'|-)\s*([\d.]+)\"?\s*$")
 
 
 def ordinal(num):

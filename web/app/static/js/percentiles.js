@@ -79,10 +79,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ---- Helpers ------------------------------------------------------------
   const esc = TI.esc;
-  // Field marks arrive as text (5' 6.66"); print them in the site's one mark
-  // format (TI.formatMark: 5'6.66"). Times pass through.
+  // Field marks arrive as text (5-6.66, or 5' 6.66" from an older cache);
+  // print them in the site's one mark format (TI.formatMark: 5-6.66). Times
+  // pass through.
   const formatMark = text => {
-    const m = /^(\d+)'\s*(\d+(?:\.\d+)?)"$/.exec(String(text || '').trim());
+    const m = /^(\d+)(?:'\s*|-)(\d+(?:\.\d+)?)"?$/.exec(String(text || '').trim());
     if (!m) return text || '—';
     return TI.formatMark(Number(m[1]) * 12 + Number(m[2]), true);
   };

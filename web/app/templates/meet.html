@@ -149,7 +149,7 @@
       </div>
 
       {% for e in d.events %}
-      <div id="event-{{ loop.index0 }}" class="event-panel" role="tabpanel" {% if not loop.first %}hidden{% endif %}>
+      <div id="event-{{ loop.index0 }}" class="event-panel{{ ' mr-field' if e.field }}" role="tabpanel" {% if not loop.first %}hidden{% endif %}>
         {# The event's name, its state standard right beside it. #}
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-1 pt-4 sm:px-5">
           <h3 class="text-lg font-bold text-base-content">{{ e.name }}</h3>

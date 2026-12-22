@@ -33,6 +33,12 @@
 .mr-ptsline--stan { margin-right: 3.5rem; }
 .mr-pts { display: none; }
 .mr-head { display: none; }
+/* Field events: marks left-justified (47-3 over 112-10.5 reads cleaner from
+   the left; times stay right-aligned, where their decimals line up). The
+   mark keeps a fixed minimum width so the STAN tags still form a column. */
+.mr-field .mr-mark { align-items: flex-start; }
+.mr-field .mr-value { display: inline-block; min-width: 9ch; }
+.mr-field .mr-ptsline--stan { margin-right: 0; }
 @media (min-width: 640px) {
   .mr-row {
     column-gap: 1rem; padding: .5rem 1.25rem;
@@ -52,4 +58,5 @@
   .mr-head .mr-name, .mr-head .mr-pts { font-weight: 500; font-size: .75rem; color: inherit; }
   .mr-head .mr-school { color: inherit; font-size: .75rem; }
   .mr-head .mr-markline { justify-content: flex-end; }
+  .mr-field .mr-head .mr-markline { justify-content: flex-start; }
 }

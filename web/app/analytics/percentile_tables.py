@@ -22,12 +22,12 @@ from common.db import ALL_ATHLETE_RESULTS_SQL, ALL_RELAY_RESULTS_SQL
 
 def convert_back(event_type, event_result):
     # Round to the hundredth before splitting off feet or minutes, so a
-    # percentile of 287.999" is 24' 0" (not 23' 12") and 119.996s is 2:00.00
+    # percentile of 287.999 inches is 24-0 (not 23-12) and 119.996s is 2:00.00
     # (not 1:60.00).
     hundredths = int(round(float(event_result) * 100))
     if event_type == CONST.EVENT_TYPE.FIELD:
         feet, rest = divmod(hundredths, 1200)
-        return str(feet) + "'" + " " + '{:g}'.format(rest / 100) + "\""
+        return str(feet) + "-" + '{:g}'.format(rest / 100)
     minutes, rest = divmod(hundredths, 6000)
     seconds = "{:.2f}".format(rest / 100)
     if minutes == 0:

@@ -46,7 +46,7 @@
             {{ result.meet.year }}{% if result.meet.host %} · {{ result.meet.host }}{% endif %}
           </p>
           </div>
-          <div class="shrink-0 text-right">
+          <div class="shrink-0 {{ 'w-24 text-left' if entry.is_field else 'text-right' }}">
             <p class="font-impact italic text-primary text-lg leading-tight">{{ entry.mark }}</p>
             {{ meet_tag(result.meet.meet_type) }}
             {% if not is_relay and result.result_type == 'Prelim' %}<span class="inline-block rounded-full px-1.5 text-[10px] font-medium leading-4 text-base-content/55 inset-ring inset-ring-base-300">Prelim</span>{% endif %}

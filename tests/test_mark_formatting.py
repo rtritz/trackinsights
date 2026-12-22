@@ -16,8 +16,8 @@ def test_times_round_before_the_minutes_split():
 
 
 def test_distances_round_before_the_feet_split():
-    assert _format_result_display(287.999, "Field") == "24'0\""
-    assert _format_sectional_result(287.999, "Field") == "24'0\""
-    assert _format_result_display(276.5, "Field") == "23'0.5\""
-    assert convert_back("Field", 287.999) == "24' 0\""
-    assert convert_back("Field", 71.25) == "5' 11.25\""
+    assert _format_result_display(287.999, "Field") == "24-0"
+    assert _format_sectional_result(287.999, "Field") == "24-0"
+    assert _format_result_display(276.5, "Field") == "23-0.5"
+    assert convert_back("Field", 287.999) == "24-0"
+    assert convert_back("Field", 71.25) == "5-11.25"

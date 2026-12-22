@@ -74,7 +74,8 @@ class Conversion:
 
     @staticmethod
     def inches_to_distance(total_inches):
-        """Format a total-inches Decimal as a "F' I\"" distance string.
+        """Format a total-inches Decimal as a "F-I" distance string (47-3.25),
+        the site's mark format.
 
         Only used against Decimal values returned by
         Database.get_state_standard() (see standalone/notebooks/Qualifier
@@ -84,11 +85,11 @@ class Conversion:
         inches = total_inches % 12
 
         if inches == inches.to_integral_value():
-            inches_str = f"{int(inches)}\""
+            inches_str = f"{int(inches)}"
         else:
-            inches_str = f"{inches:.2f}\"".rstrip('0').rstrip('.')
+            inches_str = f"{inches:.2f}".rstrip('0').rstrip('.')
 
-        return f"{int(feet)}' {inches_str}"
+        return f"{int(feet)}-{inches_str}"
 
     @staticmethod
     def seconds_to_time(total_seconds):

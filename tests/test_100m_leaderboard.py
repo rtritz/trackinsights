@@ -361,6 +361,6 @@ def test_field_event_leaderboard_ranks_larger_marks_first(client, app):
     assert [entry['result'].athlete_id for entry in results[:2]] == [901, 113]
     assert analytics['event_type'] == 'Field'
     assert analytics['lower_is_better'] is False
-    assert analytics['percentiles'][1]['display'] == '34\'7"'
+    assert analytics['percentiles'][1]['display'] == '34-7'
     # The slowest mark that qualified for a Regional (a top-3 finisher).
-    assert analytics['advancement_ranges']['Regional']['low_display'] == "34'2\""
+    assert analytics['advancement_ranges']['Regional']['low_display'] == "34-2"

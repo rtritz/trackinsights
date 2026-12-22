@@ -30,7 +30,7 @@
         if (unit === 'inches') {
             const feet = Math.floor(value / 12 + 1e-9);
             const inches = Math.round((value - feet * 12) * 100) / 100;
-            return inches ? `${feet}' ${number(inches)}"` : `${feet}'`;
+            return `${feet}-${number(inches)}`;
         }
         if (unit === 'seconds') {
             const digits = step < 0.1 ? 2 : step < 1 ? 1 : 0;

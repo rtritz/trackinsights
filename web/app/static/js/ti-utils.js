@@ -66,8 +66,8 @@
   /**
    * A mark as the site prints it -- the same rules as the server's
    * _format_result_display (web/app/queries/formatting.py), so a mark reads
-   * the same on every page: times 10.85 / 1:52.34, distances 23'0.5" /
-   * 5'11.25" (feet and inches, no trailing zeros). Rounds to the hundredth
+   * the same on every page: times 10.85 / 1:52.34, distances 23-0.5 /
+   * 5-11.25 (feet-inches with a dash, no trailing zeros). Rounds to the hundredth
    * before splitting off minutes or feet, so 119.996 is 2:00.00, never 1:60.00.
    * `field` is true for jumps and throws (value in inches).
    */
@@ -78,7 +78,7 @@
     if (field) {
       const feet = Math.floor(hundredths / 1200);
       const inches = (hundredths - feet * 1200) / 100;
-      return `${feet}'${String(Number(inches.toFixed(2)))}"`;
+      return `${feet}-${String(Number(inches.toFixed(2)))}`;
     }
     if (hundredths >= 6000) {
       const minutes = Math.floor(hundredths / 6000);

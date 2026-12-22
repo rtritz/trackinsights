@@ -325,7 +325,8 @@ def meet_detail(year: int, gender: str, meet_type: str, num: int) -> Optional[Di
         for i, e in enumerate(groups['final']):
             e['points'] = earned.get(i) or None
         ordered.append(dict(name=event, label=EVENT_LABELS.get(event, event),
-                            relay='Relay' in event, final=groups['final'], prelim=groups['prelim'],
+                            relay='Relay' in event, field=event_types.get(event) == 'Field',
+                            final=groups['final'], prelim=groups['prelim'],
                             standard=get_state_standard_display(gender, event, year)))
 
     return dict(

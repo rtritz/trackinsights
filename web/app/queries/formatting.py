@@ -71,23 +71,25 @@ def _format_result_display(raw_value, event_type):
     if raw_value is None:
         return "—"
     if event_type == "Field":
-        # Quarter inches at most, no trailing zeros: 20'0.5", 23'1", 44'4.25".
+        # Feet-inches with a dash, quarter inches at most, no trailing zeros:
+        # 20-0.5, 23-1, 44-4.25 (the stored result text uses the same format).
         total_inches = round(raw_value, 2)
         feet = int(total_inches // 12)
         inches = round(total_inches - 12 * feet, 2)
         if inches >= 12:
             feet, inches = feet + 1, inches - 12
         text = f"{inches:.2f}".rstrip('0').rstrip('.')
-        return f"{feet}'{text}\""
+        return f"{feet}-{text}"
     return _clock(raw_value)
 
 
 def _format_gap_display(raw_value, event_type):
     """Format a *difference* between two marks.
 
-    A field gap under a foot comes back from _format_result_display as 0'4",
-    which reads badly for a delta -- inches alone are what a coach thinks in at
-    that range.
+    A field gap under a foot is inches alone ("4.5\"") -- what a coach thinks in
+    at that range. A foot or more is feet and inches with the unit marks
+    ("2' 5.25\""), not the dash format of a mark: "1-3" short of a cut reads as
+    a score, and "-1-3" as nothing at all.
     """
     if raw_value is None:
         return None
@@ -95,13 +97,14 @@ def _format_gap_display(raw_value, event_type):
         if raw_value == int(raw_value):
             return f'{int(raw_value)}"'
         return f'{raw_value:.2f}"'.replace('.00"', '"')
+    if event_type == CONST.EVENT_TYPE.FIELD:
+        feet, inches = _format_result_display(raw_value, event_type).split('-')
+        return f"{feet}' {inches}\""
     display = _format_result_display(raw_value, event_type)
     # A running gap is a number of seconds and has to say so -- "0.29" on its own
     # reads as a placing or a wind reading. A gap long enough to be formatted with
-    # a colon is already minutes and seconds, so it carries its own units; so does
-    # a field gap of a foot or more, which comes back as 2'5.25" and must not be
-    # handed a trailing s.
-    if display and event_type != CONST.EVENT_TYPE.FIELD and ":" not in display:
+    # a colon is already minutes and seconds, so it carries its own units.
+    if display and ":" not in display:
         return f"{display}s"
     return display
 

@@ -234,7 +234,13 @@ def get_state_standard_display(gender: str, event_name: str, year: int | None = 
     year_values = _STATE_STANDARD_VALUES.get(resolved_year, {})
     if clean_gender not in year_values:
         return None
-    return year_values[clean_gender].get(event_name)
+    text = year_values[clean_gender].get(event_name)
+    if text is None or "'" not in text:
+        return text
+    # Written here as IHSAA publishes them (55' 0.25"); shown in the site's
+    # mark format (55-0.25).
+    feet, inches = text.replace('"', '').split("'")
+    return f"{feet.strip()}-{inches.strip()}"
 
 
 def meets_state_standard(result2: float, gender: str, event_name: str, event_type: str, year: int | None = None) -> bool:

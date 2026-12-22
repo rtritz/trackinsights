@@ -119,7 +119,7 @@ def test_hand_times_keep_their_h():
     assert _format_mark(23.5, 'Track', '23.5h') == '23.5h'
     assert _format_mark(23.5, 'Track', '23.5 H') == '23.5h'
     assert _format_mark(23.5, 'Track', '23.50') == '23.50'
-    assert _format_mark(70.0, 'Field', "5' 10\"") == "5'10\""
+    assert _format_mark(70.0, 'Field', "5' 10\"") == "5-10"
 
 
 def test_leaderboard_ties_share_a_rank_unless_the_same_final_split_them():
@@ -137,7 +137,7 @@ def test_leaderboard_ties_share_a_rank_unless_the_same_final_split_them():
     # Same final, same height: the one placed 3rd (more misses) ranks behind.
     out = _rank_leaderboard([e(80.0, 7, 3), e(80.0, 7, 2), e(80.0, 9, 1)], 'Field')
     assert [(x['result'].place, x['rank']) for x in out] == [(2, 1), (1, 1), (3, 2)]
-    assert out[0]['mark'] == "6'8\"" and out[0]['is_field']
+    assert out[0]['mark'] == "6-8" and out[0]['is_field']
 
 
 def test_event_cutoffs_follow_the_advancement_rule(app):

@@ -372,8 +372,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (isFieldEvent) {
                   const totalInches = Math.round(Number(value));
                   const feet = Math.floor(totalInches / 12);
-                  const inches = String(totalInches - feet * 12).padStart(2, '0');
-                  return `${feet}'${inches}"`;
+                  return `${feet}-${totalInches - feet * 12}`;
                 }
                 if (!isFieldEvent && currentData.distributionUsesMinutes) {
                   const totalSeconds = Math.round(Math.abs(value) * 60);
