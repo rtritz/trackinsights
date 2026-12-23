@@ -63,16 +63,32 @@ def check_cache(tmp_path, monkeypatch):
     spec.loader.exec_module(module)
     track = tmp_path / 'Track.db'
     track.write_bytes(b'results v1')
-    monkeypatch.setattr(module, 'TRACK_DB', str(track))
+    monkeypatch.setattr(cache_db.CONST, 'DB_PATH', str(track))
+    cache_db._hash_for.cache_clear()
     monkeypatch.setattr(module, 'CACHE_DB', str(tmp_path / 'dashboard_cache.db'))
     monkeypatch.delenv('ALLOW_STALE_CACHE', raising=False)
     return module, track
 
 
 def test_vercel_check_passes_a_cache_built_from_this_track_db(check_cache):
-    module, track = check_cache
-    _make_db(module.CACHE_DB, ['meta'], {'source_hash': hashlib.sha256(track.read_bytes()).hexdigest()})
+    # Stamped exactly as build_all stamps it (cache_db.stamp): the Vercel gate
+    # and the app must agree on the fingerprint. (They once didn't -- the stamp
+    # gained the standards and every Vercel build failed as "stale".)
+    module, _track = check_cache
+    _make_db(module.CACHE_DB, ['meta'])
+    conn = sqlite3.connect(module.CACHE_DB)
+    cache_db.stamp(conn)
+    conn.commit()
+    conn.close()
     assert module.main() == 0
+
+
+def test_vercel_check_catches_a_changed_track_db(check_cache):
+    module, track = check_cache
+    _make_db(module.CACHE_DB, ['meta'], {'source_hash': cache_db.source_hash()})
+    track.write_bytes(b'results v2 -- a corrected mark')
+    cache_db._hash_for.cache_clear()
+    assert module.main() == 1
 
 
 def test_vercel_check_stops_a_stale_cache_unless_allowed(check_cache, monkeypatch):
