@@ -50,11 +50,11 @@
         return steps.find(step => step >= raw) || steps[steps.length - 1];
     }
 
-    // The axis label for a Regional cut: "Regional #5 cut", shortened to
-    // "Reg. #5 cut" where the chart is narrow; "Reg. cut" if the number is unknown.
+    // The axis label for the school's own Regional cut: "Your Regional cut",
+    // shortened to "Your Reg. cut" where the chart is narrow. (Which Regional
+    // -- "#5" -- is in the screen-reader summary; on the axis it meant little.)
     function regionalCutLabel(number, width) {
-        if (!number) return 'Reg. cut';
-        return width < 480 ? `Reg. #${number} cut` : `Regional #${number} cut`;
+        return width < 480 ? 'Your Reg. cut' : 'Your Regional cut';
     }
 
     function render(container, config) {
@@ -76,9 +76,8 @@
             { item: config.regionalCutoff, name: 'Regional', color: 'var(--color-secondary)' },
             { item: config.stateCutoff, name: 'State', color: 'var(--color-accent)' },
         ].filter(entry => entry.item && typeof entry.item.value === 'number' && Number.isFinite(entry.item.value));
-        // "Regional #5" when the cut's Regional is known, for the zone names and
-        // the screen-reader summary.
-        const cutName = entry => (entry.name === 'Regional' && entry.item.regional ? `Regional #${entry.item.regional}` : entry.name);
+        // "Your Regional" for the zone names; the summary adds which one (#5).
+        const cutName = entry => (entry.name === 'Regional' ? 'Your Regional' : entry.name);
         const sorted = samples.slice().sort((a, b) => a - b);
         const quantile = p => {
             if (sorted.length === 1) return sorted[0];
@@ -194,7 +193,7 @@
         const countLabel = config.countLabel || 'athletes';
         const binDescription = `Each bin spans approximately ${number(binSize)} ${unit}; the curve connects bin counts.`;
         const details = [`${samples.length} statewide ${countLabel}. Better results are toward the right.`, binDescription, 'A few very slow or short marks fall off the low end of the chart.'];
-        cutoffs.forEach(entry => details.push(`${cutName(entry)} cut: ${entry.item.mark ?? entry.item.value}.`));
+        cutoffs.forEach(entry => details.push(`${cutName(entry)}${entry.name === 'Regional' && entry.item.regional ? ` (#${entry.item.regional})` : ''} cut: ${entry.item.mark ?? entry.item.value}.`));
         details.push(`State best: ${formatMark(best, config.unit)}.`);
         markers.forEach(item => details.push(`${item.fullName || item.name || 'Marker'}${item.year ? ` (${item.year})` : ''}: ${item.mark ?? item.value}.`));
 

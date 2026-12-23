@@ -651,9 +651,9 @@
       <details class="group mt-2" data-areas>
         <summary class="ti-more list-none text-sm"><span class="group-open:hidden">See event group rankings</span><span class="hidden group-open:inline">Hide event group rankings</span>{{ more_icon }}</summary>
         {# One card per area, best statewide rank first, reading left to right.
-           A band across the top marks the best two ("Best Statewide Rank",
-           "2nd Best Statewide Rank" -- worded so nobody reads it as most
-           points; the rest plain gray). Each card: icon and name, the
+           A band across the top marks the best two ("Highest-Ranked Event
+           Group", "2nd Highest-Ranked Event Group" -- this school's own best
+           groups, by statewide rank, not most points; the rest plain gray). Each card: icon and name, the
            Overall scale in miniature ("66th of 350" and Top Z% under the
            area's mark), and a bordered table, one event per row: rank, then
            points by round under a "Points" header (Sect / Reg / State), with a
@@ -664,7 +664,7 @@
           {% for area in areas %}
           {% set area_i = loop.index %}
           {% set ranked = area.get('entered') and area.get('rank') %}
-          {% set band = ('Best Statewide Rank' if loop.index == 1 else ('2nd Best Statewide Rank' if loop.index == 2 else '')) if ranked and areas | length > 1 else '' %}
+          {% set band = ('Highest-Ranked Event Group' if loop.index == 1 else ('2nd Highest-Ranked Event Group' if loop.index == 2 else '')) if ranked and areas | length > 1 else '' %}
           <li class="flex flex-col overflow-hidden rounded-xl border border-base-300 bg-white">
             <div class="flex h-6 shrink-0 items-center gap-1.5 px-3.5 text-[11px] font-bold uppercase tracking-wider {{ 'bg-base-200' if not band else ('bg-primary text-primary-content' if loop.index == 1 else 'bg-base-content/70 text-white') }}" {{ 'aria-hidden="true"' | safe if not band }}>
               {% if band %}<svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.3l-5.8 3.1 1.1-6.5L2.6 9.3l6.5-.9L12 2.5z"/></svg>{{ band }}{% endif %}
