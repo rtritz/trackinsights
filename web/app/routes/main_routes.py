@@ -240,58 +240,52 @@ def state_qualifiers_page():
 
 
 @main_bp.route('/meets')
-@main_bp.route('/meets/<int:year>')
-def meets_page(year=None):
-    """Results: the visitor chooses. A season (the latest unless one is in the
-    address) with its Boys and Girls State Meets side by side; picking one
-    opens that bracket (meets_bracket). Nothing is loaded on a guess.
-    The old ?season=&gender= addresses redirect to the new ones."""
-    from ..queries.meet_results import GENDER_SLUGS, meet_seasons, meets_index
+def meets_page():
+    """Results: one page, one meet at a time, driven by its header --
+    ?year= &gender= &meet= (state, regional-2, sectional-14) &event= &school=
+    (a school whose rows are highlighted). With no meet it shows the
+    season's champions (the landing); an unposted meet falls back to the
+    latest posted one (meet_results.meets_view). templates/meets.html; static/js/meets.js reloads the
+    content from /api/meets/view as the choices change.
+    The old ?season= address redirects here."""
+    from ..queries.meet_results import GENDER_SLUGS, meets_menu, meets_view
 
-    seasons = meet_seasons()
-    old_season = request.args.get('season', type=int)
-    old_gender = (request.args.get('gender') or '').lower()
-    if old_season or old_gender:
-        y = old_season if old_season in seasons else (year or (seasons[0] if seasons else None))
-        if y and old_gender in GENDER_SLUGS:
-            return redirect(url_for('main.meets_bracket', year=y, gender=old_gender), code=301)
-        return redirect(url_for('main.meets_page', year=y), code=301)
-    if year is None:
-        year = seasons[0] if seasons else None
-    elif year not in seasons:
-        abort(404)
-    choices = [dict(gender=g, slug=g.lower(), index=meets_index(year, g)) for g in ('Boys', 'Girls')] if year else []
-    return render_template('meets-choose.html', seasons=seasons, season=year, choices=choices)
+    if request.args.get('season', type=int):
+        return redirect(_meets_url(request.args.get('season', type=int), request.args.get('gender')), code=301)
+    view = meets_view(request.args.get('year', type=int),
+                      GENDER_SLUGS.get((request.args.get('gender') or '').lower()),
+                      request.args.get('meet'))
+    return render_template('meets.html', v=view, menu=meets_menu(view['year']) if view['year'] else None)
+
+
+def _meets_url(year=None, gender=None, meet=None):
+    """The Results page for a year/gender/meet; unset parts left out."""
+    args = {k: v for k, v in (('year', year), ('gender', (gender or '').lower() or None), ('meet', meet)) if v}
+    return url_for('main.meets_page', **args)
+
+
+# The Results pages before they became one page: each redirects to its place
+# on it (an event's #anchor rides along: browsers keep it across a redirect).
+@main_bp.route('/meets/<int:year>')
+def meets_season_redirect(year):
+    return redirect(_meets_url(year), code=301)
 
 
 @main_bp.route('/meets/<int:year>/<gender>')
-def meets_bracket(year, gender):
-    """One season's tournament for one gender, as a bracket: State, then each
-    Regional with the Sectionals that feed it."""
-    from ..queries.meet_results import GENDER_SLUGS, meet_seasons, meets_index
-
-    seasons = meet_seasons()
-    gender_name = GENDER_SLUGS.get(gender.lower())
-    if not gender_name or year not in seasons:
+def meets_bracket_redirect(year, gender):
+    from ..queries.meet_results import GENDER_SLUGS
+    if gender.lower() not in GENDER_SLUGS:
         abort(404)
-    return render_template('meets.html', index=meets_index(year, gender_name), seasons=seasons,
-                           season=year, gender=gender_name)
+    return redirect(_meets_url(year, gender), code=301)
 
 
 @main_bp.route('/meets/<int:year>/<gender>/<meet_type>/<int:num>')
-def meet_page(year, gender, meet_type, num):
-    """One meet: team scores, then results event by event."""
-    from ..queries.meet_results import GENDER_SLUGS, TYPE_SLUGS, meet_detail, meets_index
-
-    gender_name = GENDER_SLUGS.get(gender.lower())
-    type_name = TYPE_SLUGS.get(meet_type.lower())
-    if not gender_name or not type_name:
+def meet_page_redirect(year, gender, meet_type, num):
+    from ..queries.meet_results import GENDER_SLUGS, TYPE_SLUGS
+    level = TYPE_SLUGS.get(meet_type.lower())
+    if gender.lower() not in GENDER_SLUGS or not level:
         abort(404)
-    detail = meet_detail(year, gender_name, type_name, num)
-    if detail is None:
-        abort(404)
-    # The season's bracket fills the header's Change meet menu (_meet-filters.html).
-    return render_template('meet.html', d=detail, index=meets_index(year, gender_name))
+    return redirect(_meets_url(year, gender, 'state' if level == 'State' else f'{level.lower()}-{num}'), code=301)
 
 
 @main_bp.route('/school-dashboard/<int:school_id>')
@@ -529,11 +523,11 @@ def _sitemap_xml(_root, _fingerprint):
         pages.append(url_for('main.school_dashboard', school_id=sid, _external=True))
 
     xml_entries = []
-    # Each season's Boys and Girls bracket (the Results pages).
+    # Each season's Boys and Girls State Meet (the Results page).
     from ..queries.meet_results import meet_seasons
     for year in meet_seasons():
         for g in ('boys', 'girls'):
-            pages.append(url_for('main.meets_bracket', year=year, gender=g, _external=True))
+            pages.append(url_for('main.meets_page', year=year, gender=g, meet='state', _external=True))
     for loc in pages:
         xml_entries.append(f'  <url><loc>{loc}</loc></url>')
 

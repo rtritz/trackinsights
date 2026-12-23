@@ -105,15 +105,15 @@ The full list is `app.url_map` (all GET). The main ones:
 - `/` home · `/search` · `/insights` (index of the insight pages and reports) · `/interviews`
 - `/athlete-dashboard/<athlete_id>` and `.../result/<meet_id>/<event_name>` -- an athlete and one result
 - `/school-dashboard/<school_id>[/<gender>/<season>]` -- the school page (`season` is a year or `all-time`)
-- `/meets` (and `/meets/<year>`) -- Results: pick Boys or Girls; `/meets/<year>/<gender>` -- that season's tournament (State, Regionals, Sectionals; "Find your school" shows a school's playoff path); `/meets/<year>/<gender>/<meet_type>/<num>` -- one meet ("Results" in the nav)
+- `/meets?year=&gender=&meet=&event=&school=` -- Results: one page, one meet at a time (`meet` is `state`, `regional-2`, `sectional-14`; with no meet the page shows the season's champions -- State podiums, Regional and Sectional champions -- and gender may be unset; an unposted meet falls back to the latest posted one). Header: YEAR, GENDER and one MEET / SCHOOL search box (browse the season, or a school's playoff path). Regional/State results show each athlete's feeder meet. Content reloads from `/api/meets/view`; the old `/meets/<year>[/<gender>[/<meet_type>/<num>]]` addresses redirect to it ("Results" in the nav)
 - `/events` and `/events/<gender>/<slug>` -- event pages; `/100m`, `/long-jump`, ... are short aliases (canonical: `/events/...`)
 - `/insights/percentiles`, `/insights/regional-qualifiers`, `/insights/state-qualifiers`
 - `/insights/reports/...` -- prediction and summary reports
 - `/card/<athlete_id>/<meet_id>/<event>` (+ `.png`, `/share`, `/sticker.png`) -- athlete cards
-- Redirects: `/about` -> `/#about`, `/results` -> `/meets`
+- Redirects: `/about` -> `/#about`, `/results` -> `/meets`, the old `/meets/...` paths -> `/meets?...`
 
 ### API (JSON, prefix `/api`)
-- `/search?q=` · `/athletes/<id>/dashboard` · `/athletes/<id>/result-rankings` · `/athletes/<id>/cards`
+- `/meets/view`, `/meets/<year>/menu` (the Results page) · `/search?q=` · `/athletes/<id>/dashboard` · `/athletes/<id>/result-rankings` · `/athletes/<id>/cards`
 - `/percentiles`, `/percentiles/options`
 - `/regional-qualifiers[/status|/top-list]` · `/state-qualifiers[/status]` · `/rankings/<gender>/<season>`
 - `/events/<slug>/leaderboard`, `/events/<slug>/distribution`

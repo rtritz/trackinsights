@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ v.title }} - Track Insights{% endblock %}
+{% block meta_description %}{% if v.mode == 'meet' %}{{ v.title }}: IHSAA track and field team standings and results for every event.{% else %}IHSAA track and field Sectional, Regional and State meet results, boys and girls: team standings and every event.{% endif %}{% endblock %}
+
+{% block head_extra %}<link rel="stylesheet" href="{{ url_for('static', filename='css/meet.css') }}?v={{ asset_version('css/meet.css') }}">{% endblock %}
+
+{% block content %}
+{% from 'components/_ui.html' import page_header %}
+{# Results: one page, one meet at a time (/meets?year=&gender=&meet=&event=&school=).
+   The header card has two rows: the title (it resets to the latest posted
+   meet), then two labeled controls -- YEAR and MEET. The Meet box opens a
+   popover: a Boys | Girls switch and Find your school on top, then the season (State, then
+   each Regional with its Sectionals; gray = not posted yet) or, as you
+   type, each matching school's playoff path. Everything under the header is
+   _meets-view.html; static/js/meets.js swaps it in place (/api/meets/view)
+   and keeps the address in step. #}
+{% set title_link %}<a href="{{ url_for('main.meets_page') }}" id="meets-home" class="no-underline transition hover:opacity-80">Meet Results</a>{% endset %}
+{% set LABEL = 'mb-1 block text-[11px] font-semibold uppercase tracking-wider text-base-content/65' %}
+{% set SEG_ON = 'bg-white font-semibold text-primary shadow-sm' %}
+{% set SEG_OFF = 'font-medium text-base-content/60 hover:text-base-content' %}
+{% set SEG_BTN = 'shrink-0 whitespace-nowrap rounded-md px-3 py-1 text-sm transition focus-visible:outline-2 focus-visible:outline-primary' %}
+
+<div class="ti-page">
+  <div class="mx-auto max-w-5xl" id="meets-app" data-year="{{ v.year or '' }}" data-gender="{{ v.gender or '' }}" data-meet="{{ v.key or '' }}"
+       data-seg-on="{{ SEG_ON }}" data-seg-off="{{ SEG_OFF }}">
+    {% call page_header(title_link) %}
+      <div class="relative w-full" id="meets-controls">
+        <div class="flex flex-wrap items-end justify-center gap-x-6 gap-y-3">
+          <div class="flex items-end gap-x-5">
+            {# YEAR: pills, or a dropdown once there are more than six seasons. #}
+            <div>
+              <span class="{{ LABEL }}" id="year-label">Year</span>
+              {% if v.seasons | length > 6 %}
+              <select id="year-select" aria-labelledby="year-label" class="h-[34px] cursor-pointer rounded-lg border ti-header-rule bg-white/70 pl-3 pr-8 text-sm font-medium text-base-content focus-visible:outline-2 focus-visible:outline-primary">
+                {% for y in v.seasons | sort(reverse=true) %}<option value="{{ y }}"{% if y == v.year %} selected{% endif %}>{{ y }}</option>{% endfor %}
+              </select>
+              {% else %}
+              <div class="ti-seg" role="radiogroup" aria-labelledby="year-label" id="year-seg">
+                {% for y in v.seasons | sort(reverse=true) %}
+                <button type="button" role="radio" data-year="{{ y }}" aria-checked="{{ 'true' if y == v.year else 'false' }}" class="{{ SEG_BTN }} {{ SEG_ON if y == v.year else SEG_OFF }}">{{ y }}</button>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          {# MEET: a box like Year, showing the gender and meet on screen
+             ("Boys · Sectional: 10 - Elkhart"); it opens the popover, where
+             the gender is chosen too (there is no separate Gender control).
+             Stepping to the previous / next meet is the < > on the shortcut
+             line under the meet's title (_meets-view.html). #}
+          <div class="w-full sm:w-72">
+            <span class="{{ LABEL }}" id="meet-label">Meet</span>
+            <button type="button" id="meet-button" aria-haspopup="dialog" aria-expanded="false" aria-controls="meet-popover" aria-labelledby="meet-label meet-button-text"
+                    class="flex h-[34px] w-full cursor-pointer items-center justify-between gap-2 rounded-lg border ti-header-rule bg-white/70 pl-3 pr-2 text-left text-sm font-semibold text-base-content transition hover:bg-white focus-visible:outline-2 focus-visible:outline-primary">
+              <span id="meet-button-text" class="truncate">{{ v.meet_label or 'Choose a meet' }}</span>
+              <svg class="h-4 w-4 shrink-0 text-base-content/50" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.2 7.2a.75.75 0 0 1 1.06.04L10 11.2l3.74-3.96a.75.75 0 1 1 1.1 1.02l-4.3 4.5a.75.75 0 0 1-1.1 0l-4.3-4.5a.75.75 0 0 1 .06-1.06Z" clip-rule="evenodd"/></svg>
+            </button>
+          </div>
+        </div>
+
+        {# The popover: floats over the results, the header's full width.
+           Find your school on top; under it meets.js draws the season (State,
+           then each Regional with its Sectionals) or, as you type, each
+           matching school's playoff path. #}
+        <div id="meet-popover" role="dialog" aria-label="Choose a meet" hidden class="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-base-200 bg-white text-left shadow-xl">
+          <div class="flex items-center gap-2 border-b border-base-200 p-2">
+            {# Boys | Girls: which season's meets the popover shows. #}
+            <div class="ti-seg shrink-0" role="radiogroup" aria-label="Gender" id="pop-gender">
+              {% for g in ('Boys', 'Girls') %}<button type="button" role="radio" data-pop-gender="{{ g }}" aria-checked="false" class="{{ SEG_BTN }} {{ SEG_OFF }}">{{ g }}</button>{% endfor %}
+            </div>
+            <div class="relative min-w-0 flex-1">
+              <svg class="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-base-content/40" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 1 0 3.47 9.77l3.13 3.13a.75.75 0 1 0 1.06-1.06l-3.13-3.13A5.5 5.5 0 0 0 9 3.5ZM5 9a4 4 0 1 1 8 0 4 4 0 0 1-8 0Z" clip-rule="evenodd"/></svg>
+              <input id="meet-search" type="search" role="combobox" autocomplete="off" spellcheck="false" aria-controls="meet-pop-body" aria-expanded="true" aria-autocomplete="list"
+                     placeholder="Find your school..." aria-label="Find your school, or a meet by number or host"
+                     class="h-9 w-full rounded-lg border border-base-300 bg-white pl-8 pr-3 text-sm placeholder:text-base-content/45 focus:border-primary/60 focus:outline-none">
+            </div>
+            <button type="button" id="meet-pop-close" aria-label="Close" title="Close"
+                    class="grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-lg text-base-content/60 transition hover:bg-base-200/70 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary">
+              <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15"/></svg>
+            </button>
+          </div>
+          <div id="meet-pop-body" role="listbox" aria-label="Meets" class="max-h-[65vh] overflow-y-auto p-2"></div>
+          <p id="meet-pop-foot" hidden class="border-t border-base-200 px-3 py-1.5 text-xs text-base-content/55">Gray meets have not been posted yet.</p>
+        </div>
+      </div>
+    {% endcall %}
+
+    <div id="meets-view" aria-live="polite">{% include '_meets-view.html' %}</div>
+  </div>
+</div>
+
+<script type="application/json" id="meets-menu-data">{{ menu | tojson }}</script>
+<script src="{{ url_for('static', filename='js/meets.js') }}?v={{ asset_version('js/meets.js') }}" defer></script>
+{% endblock %}

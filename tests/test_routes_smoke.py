@@ -58,6 +58,10 @@ EXPECTED = {
     '/about': (301,),
     # The nav's Results link now opens the meets pages; the old address sends people there.
     '/results': (301,),
+    # The Results pages before they became one page (/meets?year=&gender=&meet=).
+    '/meets/<int:year>': (301,),
+    '/meets/<int:year>/<gender>': (301,),
+    '/meets/<int:year>/<gender>/<meet_type>/<int:num>': (301,),
     # The 2025 accuracy-check report is switched off on the public site
     # (SHOW_2025_REGIONAL_PREDICTIONS) and answers 404 until switched on.
     '/insights/reports/2025-regional-predictions': (200, 404),

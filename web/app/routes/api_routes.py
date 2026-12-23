@@ -181,6 +181,29 @@ def api_event_leaderboard(event_slug):
     })
 
 
+@api_bp.route('/meets/view')
+def api_meets_view():
+    """The Results page's content for ?year=&gender=&meet= (what the page
+    renders under its header), for static/js/meets.js to swap in. Returns
+    the year, gender and meet actually shown: an unposted choice falls back
+    to the latest posted meet."""
+    from ..queries.meet_results import GENDER_SLUGS, meets_view
+    view = meets_view(request.args.get('year', type=int),
+                      GENDER_SLUGS.get((request.args.get('gender') or '').lower()),
+                      request.args.get('meet'))
+    return jsonify({'html': render_template('_meets-view.html', v=view), 'title': view['title'],
+                    'mode': view['mode'], 'year': view['year'], 'gender': view['gender'], 'meet': view['key']})
+
+
+@api_bp.route('/meets/<int:year>/menu')
+def api_meets_menu(year):
+    """A season's meets for the Results page's Meet menu (meet_results.meets_menu)."""
+    from ..queries.meet_results import meet_seasons, meets_menu
+    if year not in meet_seasons():
+        return jsonify({'error': 'season not found'}), 404
+    return jsonify(meets_menu(year))
+
+
 @api_bp.route('/athletes/<int:aid>/dashboard')
 def api_get_athlete_dashboard(aid):
     data = get_athlete_dashboard_data(aid)

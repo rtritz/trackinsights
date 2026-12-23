@@ -969,27 +969,3 @@
 .school-dist-link { cursor: pointer; }
 .school-dist-link:hover rect, .school-dist-link:focus-visible rect { fill: var(--color-blush-50); }
 .school-dist-link:hover text, .school-dist-link:focus-visible text { text-decoration: underline; }
-
-
-/* Results (meets.html): on phones each Regional's Sectionals fold behind its
-   "Show N Sectionals" button (.is-open on the card opens them); wider screens
-   always show them, and the button is hidden there (sm:hidden). */
-@media (max-width: 639px) {
-  [data-regional]:not(.is-open) > .sect-toggle ~ .sect-list { display: none; }
-}
-
-/* Results (meets.html): the State Meet card's header -- white, a thin line
-   beneath; the card leads by size and its own section (meets.html). */
-.ti-band { background-color: white; border-bottom: 1px solid var(--color-base-200); }
-
-/* Results (meets.html): the meets "Find your school" points to -- a crimson
-   bar down the left edge (drawn on ::before, over any inner backgrounds, so
-   on the State card it runs the card's full height); a Sectional row
-   (normally white) also takes a blush fill. The cards' own colors are left
-   alone. */
-[data-meet-id][data-found]::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
-  background: var(--color-primary); z-index: 5; pointer-events: none;
-}
-li[data-sectional][data-found] { background-color: var(--color-blush-50); }
-

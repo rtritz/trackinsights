@@ -1,0 +1,349 @@
+{# The Results page's content, under its header (meets.html): rendered into
+   the page on first load and alone by /api/meets/view when a choice changes
+   (static/js/meets.js swaps it in). v: meet_results.meets_view.
+
+   mode 'meet' -- one meet:
+     1. The meet card: its heading, centered ("2026 Boys Regional 3 –
+        Lafayette Jefferson", the shortcut line beneath), then the team
+        standings -- the podium and "Show all N teams"; a faint chevron in
+        the corner hides or shows them. < > on the current meet's box in
+        the path step to the previous / next meet of the same level.
+        A school picked from the search only marks its rows (meets.js).
+     2. Events and results: one line of event names (wraps on phones),
+        then one event at a time -- place circle, athlete (grade and
+        school), at a Regional or State the Feeder pill (the Sectional or
+        Regional they came from; it opens that meet), the mark with a STAN
+        tag when it meets the state standard, points. Prelims fold into
+        "Didn't make the final".
+   mode 'season' -- no meet chosen (the landing): the season's champions.
+   mode 'empty' -- nothing posted for that season and gender yet. #}
+{% from '_meet-podium.html' import podium, slots with context %}
+{% from 'components/_ui.html' import more_chevron, stan_tag, standard_chip %}
+{% set d = v.d %}
+{% set MEDAL = {1: 'bg-gold-wash text-gold-ink', 2: 'bg-silver-wash text-silver-ink', 3: 'bg-bronze-wash text-bronze-ink'} %}
+{% macro school_href(id) %}{{ url_for('main.school_dashboard', school_id=id, gender=d.gender, season=d.year) }}{% endmacro %}
+
+{# The place circle: a medal tint for 1st-3rd, plain gray after; a dash for
+   no place (prelims, DNF). #}
+{% macro place_chip(place) %}
+<span class="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular-nums {{ MEDAL[place] if place in MEDAL else 'bg-base-200/70 text-base-content/60' }}"{% if place %} aria-label="{{ place | ordinal }} place"{% endif %}>{{ place or '–' }}</span>
+{% endmacro %}
+
+{# The Feeder cell: the pill ("West Lafayette" -- the host; "Sectional 10 -
+   West Lafayette" on hover) that opens the meet the athlete or relay came
+   from, or a quiet dash when there's no match. #}
+{% macro feeder(r, e) %}
+<span class="mr-feed">{% if r.feeder %}<button type="button" class="mr-feed-pill" data-feeder="{{ r.feeder.key }}"
+  title="{{ r.feeder.title }}" aria-label="Open {{ r.feeder.title }}">{{ r.feeder.label }}</button>{% else %}<span class="mr-feed-none" aria-label="No feeder meet">—</span>{% endif %}</span>
+{% endmacro %}
+
+{# One result row. final=false: a prelim (muted, no points). The layout is
+   meet.css (.mr-row): on phones the school and year (and the feeder pill)
+   sit under the name; wider screens give each its column. data-school and
+   data-athlete let the script tint a school's rows and flash a row. #}
+{% macro pts(r, final) %}{% if final and r.points %}{{ '{:g}'.format(r.points | round(2)) }}{% endif %}{% endmacro %}
+{% macro result_row(r, e, final=true) %}
+<li class="mr-row{{ ' mr-prelim' if not final }}" data-school="{{ r.school_id }}"{% if not r.relay %} data-athlete="{{ r.athlete_id }}"{% endif %}>
+  {{ place_chip(r.place if final else None) }}
+  <div class="mr-who">
+    {% if r.relay %}
+    <a href="{{ school_href(r.school_id) }}" class="mr-name mr-team ti-name">{% if r.logo %}<img src="{{ r.logo }}" alt="" loading="lazy">{% endif %}<span>{{ r.school }}</span></a>
+    {% else %}
+    <a href="{{ url_for('main.athlete_dashboard', athlete_id=r.athlete_id) }}" class="mr-name ti-name">{{ r.name }}</a>
+    <span class="mr-sub">
+      <a href="{{ school_href(r.school_id) }}" class="mr-school ti-name">{% if r.logo %}<img src="{{ r.logo }}" alt="" loading="lazy">{% endif %}<span>{{ r.school }}</span></a>
+      {% if r.grade %}<span class="mr-dot" aria-hidden="true">·</span><span class="mr-yr">{{ r.grade }}</span>{% endif %}
+    </span>
+    {% endif %}
+    {% if e.feeder_type %}{{ feeder(r, e) }}{% endif %}
+  </div>
+  <div class="mr-mark">
+    <span class="mr-markline"><span class="mr-value{{ ' mr-invalid' if not r.valid }}">{{ r.mark }}</span>{% if e.standard %}<span class="mr-stan">{% if r.stan %}{{ stan_tag('Meets the state standard (' ~ e.standard ~ ')') }}{% endif %}</span>{% endif %}</span>
+    {% if pts(r, final) %}<span class="mr-ptsline{{ ' mr-ptsline--stan' if e.standard }}">{{ pts(r, final) }} pt{{ 's' if r.points != 1 }}</span>{% endif %}
+  </div>
+  <span class="mr-pts{{ ' mr-pts--none' if not pts(r, final) }}">{{ pts(r, final) or '–' }}</span>
+</li>
+{% endmacro %}
+
+{# Column headings over an event's results, on wider screens only. #}
+{% macro result_head(e) %}
+<div class="mr-row mr-head" aria-hidden="true">
+  <span>Pl</span><span class="mr-name">{{ 'Team' if e.relay else 'Athlete' }}</span>
+  <span class="mr-yr">{{ '' if e.relay else 'Yr' }}</span><span class="mr-school">{{ '' if e.relay else 'School' }}</span>
+  {% if e.feeder_type %}<span class="mr-feed">Feeder {{ e.feeder_type }}</span>{% endif %}
+  <span class="mr-mark"><span class="mr-markline">Mark{% if e.standard %}<span class="mr-stan"></span>{% endif %}</span></span><span class="mr-pts">Pts</span>
+</div>
+{% endmacro %}
+
+{% if v.mode == 'empty' %}
+<section class="ti-card mt-6 px-5 py-12 text-center">
+  <p class="text-base-content/60">{{ v.message }}</p>
+</section>
+
+{% elif v.mode == 'season' %}
+{# The landing view (no meet chosen): the season's champions, to celebrate
+   the season. A card with both State podiums side by side; each opens its
+   gender's Regional and Sectional champions in a pop-up,
+   grouped as the tournament runs: each Regional's champion with its
+   Sectionals' champions beneath. Every meet name opens that meet's results
+   (data-open-meet: meets.js sets the gender and meet). Full results are
+   always one choice away in the MEET box. #}
+{% macro meet_href(g, key) %}{{ url_for('main.meets_page', year=v.year, gender=g | lower, meet=key) }}{% endmacro %}
+{% macro winner_names(m) %}{{ m.winners | map(attribute='name') | join(' & ') }}{% endmacro %}
+<section class="ti-card mt-6 overflow-hidden" aria-labelledby="meet-heading">
+  <div class="px-4 pb-4 pt-5 text-center sm:px-6">
+    <h2 id="meet-heading" class="font-impact text-2xl italic tracking-wide text-primary sm:text-3xl">{{ v.heading }}</h2>
+  </div>
+  <div class="grid border-t border-base-200 {{ 'md:grid-cols-2 md:divide-x' if v.season | length > 1 }} divide-base-200">
+    {% for c in v.season %}
+    {# A column: the label on top, the podium pushed to the bottom, so the
+       two podiums share one floor whatever their names' line count. #}
+    <div class="flex flex-col px-3 pb-4 pt-4 sm:px-6{{ ' border-t border-base-200 md:border-t-0' if not loop.first }}">
+      <div class="mb-3 flex items-baseline justify-center gap-3">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-base-content/70">{{ c.gender }} State</h3>
+        {% if c.state and c.state.posted %}<a href="{{ meet_href(c.gender, 'state') }}" data-open-meet="state" data-gender="{{ c.gender }}" class="ti-more text-xs">Full results{{ more_chevron() }}</a>{% endif %}
+      </div>
+      {% if c.state and c.state.posted and c.state.top %}
+      <div class="mt-auto">{% if c.state.top | length >= 3 %}{{ podium(c.state.top, c.gender, v.year) }}{% else %}{{ slots(c.state.top, c.gender, v.year) }}{% endif %}</div>
+      {% else %}
+      <p class="py-8 text-center text-sm text-base-content/55">State results not posted yet.</p>
+      {% endif %}
+      {% if c.regionals or c.other %}
+      <div class="mt-4 flex justify-center">
+        <button type="button" data-open-champs="champs-{{ c.gender | lower }}" aria-haspopup="dialog"
+                class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-base-200 px-3 py-1.5 text-sm font-medium text-base-content/80 transition hover:border-base-content/30 hover:bg-base-200/50 hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary">
+          <svg class="h-4 w-4 text-base-content/55" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h6v4a3 3 0 0 1-6 0v-4ZM7 5H4.5v.75A2.75 2.75 0 0 0 7.3 8.5M13 5h2.5v.75a2.75 2.75 0 0 1-2.8 2.75M10 10.5v3.5M7 16.5h6M8.5 14h3"/></svg>
+          Regional &amp; sectional champions
+        </button>
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+{# Each gender's Regional & Sectional champions, in a pop-up opened from its
+   State card ("Regional & sectional champions"): the page stays two
+   podiums. Each Regional's champion with its Sectionals' champions
+   beneath; every name opens that meet's results. #}
+{% for c in v.season %}
+{% if c.regionals or c.other %}
+<dialog id="champs-{{ c.gender | lower }}" class="modal" aria-labelledby="champs-{{ c.gender | lower }}-title">
+  <div class="modal-box max-w-5xl bg-white p-4 sm:p-6">
+    <div class="mb-3 flex items-start justify-between gap-4">
+      <h3 id="champs-{{ c.gender | lower }}-title" class="ti-card-title text-xl">{{ v.year }} {{ c.gender }} Regional &amp; Sectional Champions</h3>
+      <form method="dialog"><button class="btn btn-sm btn-ghost" aria-label="Close">✕</button></form>
+    </div>
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {% if not (c.regionals or c.other) %}<p class="col-span-full py-6 text-center text-sm text-base-content/55">No {{ c.gender | lower }} results posted yet.</p>{% endif %}
+      {% for r in c.regionals %}
+      <div class="overflow-hidden rounded-lg border border-base-200">
+        {% if r.posted %}
+        <a href="{{ meet_href(c.gender, r.key) }}" data-open-meet="{{ r.key }}" data-gender="{{ c.gender }}" title="Regional {{ r.num }}{{ ' - ' ~ r.host if r.host }}: full results"
+           class="block border-b border-base-200 bg-base-200/60 px-2.5 py-1.5 no-underline transition hover:bg-base-300/70">
+          <span class="flex items-baseline gap-1.5 text-[13px]"><span class="font-semibold text-base-content">Regional {{ r.num }}</span><span class="truncate text-xs text-base-content/60">{{ r.host }}</span></span>
+          <span class="mt-1 flex min-w-0 items-center gap-2">
+            {% if r.winners and r.winners[0].logo %}<img src="{{ r.winners[0].logo }}" alt="" class="h-6 w-6 shrink-0 object-contain mix-blend-multiply" loading="lazy">{% endif %}
+            <span class="truncate text-sm font-bold text-base-content">{{ winner_names(r) or '—' }}</span>
+          </span>
+        </a>
+        {% else %}
+        <div class="border-b border-base-200 bg-base-200/40 px-2.5 py-1.5 text-[13px] text-base-content/45" title="Not posted yet">
+          <span class="font-semibold">Regional {{ r.num }}</span> <span class="text-xs">{{ r.host }}</span>
+          <span class="mt-1 block text-xs">Not posted yet</span>
+        </div>
+        {% endif %}
+        <ul class="p-1">
+          {% for x in r.sectionals %}
+          <li>
+            {% if x.posted %}
+            <a href="{{ meet_href(c.gender, x.key) }}" data-open-meet="{{ x.key }}" data-gender="{{ c.gender }}" title="Sectional {{ x.num }}{{ ' - ' ~ x.host if x.host }}: full results"
+               class="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-[13px] no-underline transition hover:bg-base-200/70">
+              <span class="w-7 shrink-0 text-[11px] font-semibold tabular-nums text-base-content/55">S{{ x.num }}</span>
+              {% if x.winners and x.winners[0].logo %}<img src="{{ x.winners[0].logo }}" alt="" class="h-4 w-4 shrink-0 object-contain" loading="lazy">{% endif %}
+              <span class="truncate text-base-content/90">{{ winner_names(x) or '—' }}</span>
+            </a>
+            {% else %}
+            <span class="flex items-center gap-1.5 px-1.5 py-1 text-[13px] text-base-content/40" title="Not posted yet">
+              <span class="w-7 shrink-0 text-[11px] font-semibold tabular-nums">S{{ x.num }}</span><span class="truncate">Not posted yet</span>
+            </span>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+      {% if c.other %}
+      <div class="overflow-hidden rounded-lg border border-base-200">
+        <p class="border-b border-base-200 bg-base-200/40 px-2.5 py-1.5 text-[13px] font-semibold text-base-content/70">Other Sectionals</p>
+        <ul class="p-1">
+          {% for x in c.other %}
+          <li><a href="{{ meet_href(c.gender, x.key) }}" data-open-meet="{{ x.key }}" data-gender="{{ c.gender }}" class="flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-[13px] no-underline transition hover:bg-base-200/70">
+            <span class="w-7 shrink-0 text-[11px] font-semibold tabular-nums text-base-content/55">S{{ x.num }}</span><span class="truncate text-base-content/90">{{ winner_names(x) or '—' }}</span></a></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+{% endif %}
+{% endfor %}
+
+{% else %}
+{# 1. The heading row: the meet's name, centered; beneath it this meet's
+   playoff path, unlabeled: a Sectional "[< Sectional 6 >] -> [Regional 2]
+   -> [State]", a Regional "[< Regional 2 >] -> [State]"; nothing at State.
+   The < > on the meet on screen step to the previous / next meet of the
+   same level (current_step). Kept quiet: small boxes with a hairline
+   border and muted text, darker on hover; the meet on screen a soft pink
+   box with crimson text; one not posted yet dashed and faint; the host on
+   hover. Grays on
+   this page stay at 70% or darker for readable contrast (unposted meets,
+   which are unavailable, are the exception). #}
+{% set CHIP = 'inline-flex h-6 items-center justify-center rounded border px-1.5 text-[13px] tabular-nums no-underline transition' %}
+{% macro path_link(x, w='') %}
+{%- if not x.posted -%}
+<span class="{{ CHIP }} {{ w }} cursor-default border-dashed border-base-300 text-base-content/30" title="{{ x.title }} -- not posted yet">{{ x.text }}</span>
+{%- elif x.current -%}
+<span class="{{ CHIP }} {{ w }} border-primary/30 bg-blush-50 font-semibold text-primary" title="{{ x.title }}" aria-current="page">{{ x.text }}</span>
+{%- else -%}
+<a href="{{ url_for('main.meets_page', year=v.year, gender=v.gender | lower, meet=x.key) }}" data-meet-link="{{ x.key }}" title="{{ x.title }}"
+   class="{{ CHIP }} {{ w }} border-base-200 bg-white text-base-content/70 hover:border-primary/40 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">{{ x.text }}</a>
+{%- endif -%}
+{% endmacro %}
+{% set ARROW %}<svg class="h-3.5 w-3.5 shrink-0 text-base-content/55" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10h12m-4.5-4.5L15.5 10 11 14.5"/></svg>{% endset %}
+{# The meet card: the meet's name and the shortcut line as its heading,
+   then (if any team scored) the standings -- the top three on the podium
+   (the slots stand in if fewer than three scored) and "Show all N teams".
+   A faint chevron in the standings' top-right corner hides / shows them (meets.js remembers it, for every meet). #}
+{# The meet on screen with its own < > (a stepper: one pink box, the
+   chevrons inside its ends): the previous / next posted meet of the same
+   level, wrapping around; where each goes is in its tooltip ("Next:
+   Sectional 7 - Goshen"). Without prev/next, the plain current box. #}
+{% macro step_link(x, d) %}
+{%- set label = ('Next: ' if d > 0 else 'Previous: ') ~ x.title -%}
+<a href="{{ url_for('main.meets_page', year=v.year, gender=v.gender | lower, meet=x.key) }}" data-meet-link="{{ x.key }}" title="{{ label }}" aria-label="{{ label }}"
+   class="grid w-6 place-items-center text-primary/50 no-underline transition hover:bg-blush-200/60 hover:text-primary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+  <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ 'm7.5 5 5 5-5 5' if d > 0 else 'M12.5 5 7.5 10l5 5' }}"/></svg>
+</a>
+{%- endmacro %}
+{% macro current_step(x) %}
+{%- if v.path.prev or v.path.next -%}
+<span class="inline-flex h-6 items-stretch overflow-hidden rounded border border-primary/30 bg-blush-50 text-[13px]">
+  {%- if v.path.prev %}{{ step_link(v.path.prev, -1) }}{% endif -%}
+  <span class="flex items-center px-1 font-semibold text-primary" title="{{ x.title }}" aria-current="page">{{ x.text }}</span>
+  {%- if v.path.next %}{{ step_link(v.path.next, 1) }}{% endif -%}
+</span>
+{%- else -%}{{ path_link(x) }}{%- endif -%}
+{%- endmacro %}
+<section id="meet-card" class="ti-card mt-6 overflow-hidden" aria-labelledby="meet-heading">
+  <div class="flex flex-col items-center px-4 pb-4 pt-5 text-center sm:px-6">
+    <h2 id="meet-heading" class="font-impact text-2xl italic tracking-wide text-primary sm:text-3xl">{{ v.heading }}</h2>
+    {% if v.path and (v.path.steps | length > 1 or v.path.prev) %}
+    <nav class="mt-2 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-xs" aria-label="Playoff path from this meet">
+      {% for s in v.path.steps %}{% if not loop.first %}{{ ARROW }}{% endif %}{{ current_step(s) if s.current else path_link(s) }}{% endfor %}
+    </nav>
+    {% endif %}
+  </div>
+  {% if d.teams %}
+  <h3 class="sr-only">Team standings</h3>
+  {# The standings, under a hairline. A faint chevron in their top-right
+     corner hides them; hidden, a slim strip -- "Team standings" and a down
+     chevron, centered -- stays, and a click anywhere on it brings them back. #}
+  <div class="relative border-t border-base-200">
+  <button type="button" id="standings-toggle" aria-expanded="true" aria-controls="standings-body" title="Hide team standings" aria-label="Hide team standings"
+          class="absolute right-2 top-2 z-10 grid h-7 w-7 cursor-pointer place-items-center rounded-md text-base-content/35 transition hover:bg-base-200/60 hover:text-base-content/80 focus-visible:outline-2 focus-visible:outline-primary">
+    <svg class="h-4 w-4 transition-transform" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 5-5 5 5"/></svg>
+  </button>
+  <button type="button" id="standings-collapsed" hidden aria-controls="standings-body" aria-expanded="false"
+          class="flex w-full cursor-pointer items-center justify-center gap-1 px-4 py-2.5 text-xs text-base-content/60 transition hover:bg-base-200/40 hover:text-base-content focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+    Team standings
+    <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg>
+  </button>
+  <div id="standings-body">
+    <div class="px-3 pt-5 sm:px-6{{ ' pb-5' if d.teams | length <= 3 }}">
+      {% if d.teams | length >= 3 %}{{ podium(d.teams, d.gender, d.year, large=true) }}{% else %}{{ slots(d.teams, d.gender, d.year) }}{% endif %}
+    </div>
+    {% if d.teams | length > 3 %}
+    <div class="flex justify-center px-4 py-3 text-sm">
+      <button type="button" id="all-teams-toggle" class="ti-more" aria-expanded="false" aria-controls="all-teams">
+        <span data-closed>Show all {{ d.teams | length }} teams</span><span data-open hidden>Show fewer</span>{{ more_chevron() }}
+      </button>
+    </div>
+  <ol id="all-teams" hidden class="divide-y divide-base-200/70 border-t border-base-200 pb-2">
+    {% for t in d.teams %}
+    <li class="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 transition hover:bg-base-200/40 sm:grid-cols-[1.5rem_minmax(0,24rem)_5rem] sm:justify-center sm:px-5" data-school="{{ t.school_id }}">
+      {{ place_chip(t.rank) }}
+      <span class="flex min-w-0 items-center gap-3">
+        {% if t.logo %}<img src="{{ t.logo }}" alt="" class="h-5 w-5 shrink-0 object-contain" loading="lazy">{% else %}<span class="h-5 w-5 shrink-0"></span>{% endif %}
+        <a href="{{ school_href(t.school_id) }}" class="min-w-0 truncate {{ 'font-semibold' if t.rank <= 3 else 'font-medium' }} text-base-content transition hover:text-primary">{{ t.name }}</a>
+      </span>
+      <span class="justify-self-end font-semibold tabular-nums {{ 'text-base-content' if t.points else 'text-base-content/40' }}">{{ '%g' % t.points }} <span class="text-xs font-normal text-base-content/60">pts</span></span>
+    </li>
+    {% endfor %}
+  </ol>
+    {% endif %}
+  </div>
+  </div>
+  {% endif %}
+</section>
+
+{# 3. Events and results. Not overflow-hidden: that would stop the event
+   pills sticking. #}
+{% if d.events %}
+<section id="results" class="ti-card mt-6 min-w-0{{ ' mr-has-feed' if d.events[0].feeder_type }}" aria-label="Results">
+  {# The event selector: the meet's own events as plain text with thin "|"
+     dividers -- "100 | 200 | ... | DT", short names -- gray until hovered;
+     the chosen event crimson in a soft pink box. Every label keeps the box's
+     border (transparent when off), so choosing one never shifts the line.
+     Wraps on phones (every event stays in view); sticky on wider screens.
+     meets.js swaps each label's on/off classes (data-on, data-off). #}
+  {% set EV_ON = 'border-primary/40 bg-blush-50 font-semibold text-primary' %}
+  {% set EV_OFF = 'border-transparent font-medium text-base-content/70 hover:text-base-content' %}
+  {% set SHORT = {'100 Meters': '100', '200 Meters': '200', '400 Meters': '400', '800 Meters': '800',
+                  '1600 Meters': '1600', '3200 Meters': '3200', '100 Hurdles': '100H', '110 Hurdles': '110H',
+                  '300 Hurdles': '300H', '4 x 100 Relay': '4x100', '4 x 400 Relay': '4x400', '4 x 800 Relay': '4x800',
+                  'High Jump': 'HJ', 'Pole Vault': 'PV', 'Long Jump': 'LJ', 'Shot Put': 'SP', 'Discus': 'DT'} %}
+  <div class="z-20 rounded-t-2xl border-b border-base-200 bg-white/95 backdrop-blur sm:sticky sm:top-0">
+    <div id="event-tracks" class="flex flex-wrap items-center justify-center gap-y-1 px-3 py-2.5 sm:px-5" role="tablist" aria-label="Events">
+      {% for e in d.events %}
+      {% if not loop.first %}<span class="mx-0.5 select-none text-base-content/20" aria-hidden="true">|</span>{% endif %}
+      <button type="button" role="tab" class="event-btn shrink-0 cursor-pointer whitespace-nowrap rounded-md border px-2 py-0.5 text-sm transition focus-visible:outline-2 focus-visible:outline-primary sm:text-[15px] {{ EV_OFF }}"
+              data-on="{{ EV_ON }}" data-off="{{ EV_OFF }}" data-event="{{ loop.index0 }}" data-slug="{{ e.name | lower | replace(' ', '-') }}"
+              aria-controls="event-{{ loop.index0 }}" title="{{ e.name }}">{{ SHORT.get(e.name, e.name) }}</button>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% for e in d.events %}
+  <div id="event-{{ loop.index0 }}" class="event-panel{{ ' mr-field' if e.field }}{{ ' mr-relay' if e.relay }}" role="tabpanel" {% if not loop.first %}hidden{% endif %}>
+    {# The event's name, its state standard right beside it. #}
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-1 pt-4 sm:px-5">
+      <h3 class="text-lg font-bold text-base-content">{{ e.name }}</h3>
+      {% if e.standard %}{{ standard_chip(e.standard) }}{% endif %}
+    </div>
+    {% if e.final %}
+    {{ result_head(e) }}
+    <ol class="divide-y divide-base-200/70 pb-2">
+      {% for r in e.final %}{{ result_row(r, e) }}{% endfor %}
+    </ol>
+    {% else %}
+    <p class="px-4 py-4 text-sm text-base-content/55 sm:px-5">No final results.</p>
+    {% endif %}
+    {% if e.prelim %}
+    <details class="border-t border-base-200" {% if not e.final %}open{% endif %}>
+      <summary class="ti-more list-none px-4 py-2.5 text-sm sm:px-5">
+        <span>Didn't make the final ({{ e.prelim | length }})</span>{{ more_chevron() }}
+      </summary>
+      <ol class="divide-y divide-base-200/70 pb-2">
+        {% for r in e.prelim %}{{ result_row(r, e, false) }}{% endfor %}
+      </ol>
+    </details>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% endif %}

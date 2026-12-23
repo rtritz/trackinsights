@@ -38,66 +38,130 @@ def test_index_nests_sectionals_under_the_regional_they_feed(app):
     assert d['next_round']['title'] == 'Regional 1'
 
 
-def test_meet_routes(client):
-    assert client.get('/meets').status_code == 200
-    assert client.get('/meets/2024').status_code == 200
-    assert client.get('/meets/2024/girls').status_code == 200
-    assert client.get('/meets/2024/coed').status_code == 404
-    assert client.get('/meets/1999').status_code == 404
-    page = client.get('/meets/2024/girls/sectional/1')
-    assert page.status_code == 200 and b'Alpha High' in page.data
-    assert client.get('/meets/2024/girls/sectional/9').status_code == 404
-    assert client.get('/meets/2024/girls/district/1').status_code == 404
+def test_results_opens_on_the_seasons_champions(client):
+    # /meets with no meet: the latest season's champions -- both State podiums,
+    # then each gender's Regional and Sectional champions. Gender and meet stay
+    # unchosen; full results are picked from the MEET box.
+    page = client.get('/meets').get_data(as_text=True)
+    assert 'id="year-seg"' in page and 'id="meet-button"' in page
+    assert 'id="gender-seg"' not in page                               # no header Gender control...
+    assert 'id="pop-gender"' in page and 'id="meet-search"' in page   # ...it's in the popover, with Find your school
+    assert '2024 Season Recap' in page and 'id="meet-button-text" class="truncate">Choose a meet<' in page
+    assert 'Girls State' in page and 'data-open-meet="state" data-gender="Girls"' in page
+    assert 'data-open-champs="champs-girls"' in page and '<dialog id="champs-girls"' in page   # champions in a pop-up
+    assert 'data-open-meet="sectional-1" data-gender="Girls"' in page and 'Alpha High' in page   # S1's champion
+    assert 'id="results"' not in page                                   # no meet's results yet
 
 
-def test_results_asks_boys_or_girls_before_loading_a_bracket(client):
-    # /meets loads no bracket on a guess: the season's two State Meets, each
-    # with a button into its bracket.
-    page = client.get('/meets/2024').data
-    assert b'Meet Results' in page and b'2024 Girls Tournament' in page
-    assert b'href="/meets/2024/boys"' in page and b'href="/meets/2024/girls"' in page
-    assert b'id="school-filter"' not in page
+def test_the_landing_keeps_both_genders(client):
+    # A chosen gender only narrows the MEET box: both State cards stay.
+    page = client.get('/meets?gender=girls').get_data(as_text=True)
+    assert '2024 Season Recap' in page and 'Boys State' in page and 'Girls State' in page
+    data = client.get('/api/meets/view').get_json()
+    assert data['mode'] == 'season' and data['gender'] is None and data['meet'] is None
 
 
-def test_bracket_title_names_the_season_and_gender(client):
-    page = client.get('/meets/2024/girls').data
-    assert b'2024 Girls Tournament' in page
-    assert b'Sectional 1' in page
-    # No season or Boys/Girls tabs: those were chosen on /meets.
-    assert b'aria-label="Season"' not in page
+def test_state_has_no_path_or_stepping(client):
+    page = client.get('/meets?year=2024&gender=boys&meet=state').get_data(as_text=True)
+    assert '2024 Boys State Meet' in page and 'id="meet-button-text" class="truncate">Boys · State Meet<' in page
+    assert 'See girls results' not in page                              # switching gender: the MEET popover
+    assert 'aria-label="Playoff path' not in page and 'aria-label="Next: ' not in page
+
+
+def test_a_meet_loads_its_results(client):
+    page = client.get('/meets?year=2024&gender=girls&meet=sectional-1').get_data(as_text=True)
+    assert '2024 Girls Sectional 1' in page and 'Alpha High' in page
+    assert '>Girls · Sectional: 1 - Alpha Sectional<' in page
+    assert 'id="meet-card"' in page and page.index('id="meet-heading"') > page.index('id="meet-card"')   # title inside the meet card
+    # The shortcut line: its Regional's feeders, the Regional, State; this meet marked.
+    assert 'aria-label="Playoff path' in page and 'data-meet-link="regional-1"' in page
+    assert 'title="Sectional 1 - Alpha Sectional" aria-current="page">Sectional 1<' in page   # this meet: marked, not a link
+    assert 'data-meet-link="sectional-1"' not in page
+    assert 'id="event-tracks"' in page and 'class="mr-feed"' not in page   # a Sectional has no feeder column
+
+
+def test_regional_results_show_each_athletes_feeder_sectional(client):
+    page = client.get('/meets?year=2024&gender=boys&meet=regional-1').get_data(as_text=True)
+    assert 'Feeder Sectional' in page and 'data-feeder="sectional-1"' in page
+    # The pill names the host; the number is only in its title.
+    assert 'title="Sectional 1 - Alpha Sectional" aria-label="Open Sectional 1 - Alpha Sectional">Alpha Sectional</button>' in page
+
+
+def test_an_unposted_meet_falls_back_to_the_latest_posted(client):
+    page = client.get('/meets?year=2024&gender=girls&meet=regional-9').get_data(as_text=True)
+    assert '2024 Girls State Meet' in page and '>Girls · State Meet<' in page
+    assert client.get('/meets?year=1999').status_code == 200   # an unknown season: the latest one
+
+
+def test_view_api_reports_what_it_showed(client):
+    data = client.get('/api/meets/view?year=2024&gender=girls&meet=sectional-1').get_json()
+    assert data['mode'] == 'meet' and 'Alpha High' in data['html'] and data['meet'] == 'sectional-1'
+    data = client.get('/api/meets/view?year=2024&gender=girls&meet=sectional-9').get_json()
+    assert data['meet'] == 'state' and data['gender'] == 'Girls'
+
+
+def test_meet_menu_lists_the_tournament_with_each_meets_schools(client):
+    data = client.get('/api/meets/2024/menu').get_json()
+    girls = data['genders']['Girls']
+    assert girls['state']['key'] == 'state' and girls['state']['posted']
+    regional = next(r for r in girls['regionals'] if r['key'] == 'regional-1')
+    sectional = regional['sectionals'][0]
+    assert sectional['key'] == 'sectional-1' and sectional['num'] == 1 and sectional['host'] == 'Alpha Sectional'
+    assert 'Alpha High' in [data['schools'][i][1] for i in sectional['schools']]
+    assert client.get('/api/meets/1999/menu').status_code == 404
+
+
+def test_default_meet_prefers_state_then_highest_regional():
+    from unittest.mock import patch
+    from app.queries import meet_results as mr
+    with patch.object(mr, '_posted', return_value={'state': False, 'regional-1': True, 'regional-3': True,
+                                                   'regional-8': False, 'sectional-2': True}):
+        assert mr.default_meet_key(2024, 'Boys') == 'regional-3'
+    with patch.object(mr, '_posted', return_value={'state': False, 'sectional-4': True, 'sectional-2': True}):
+        assert mr.default_meet_key(2024, 'Boys') == 'sectional-2'
+    with patch.object(mr, '_posted', return_value={'state': True, 'regional-1': True}):
+        assert mr.default_meet_key(2024, 'Boys') == 'state'
+
+
+def test_shortcut_line_steps_through_its_level_and_wraps():
+    from unittest.mock import patch
+    from app.queries import meet_results as mr
+    m = lambda t, n, posted=True: dict(key=f"{t.lower()}-{n}", type=t, num=n, host=f"H{n}", posted=posted, schools=[])
+    regs = [dict(m('Regional', 1), sectionals=[m('Sectional', 1), m('Sectional', 2)]),
+            dict(m('Regional', 2), sectionals=[m('Sectional', 3, posted=False), m('Sectional', 4)])]
+    menu = dict(genders={'Boys': dict(state=dict(key='state', type='State', num=1, host=None, posted=True, schools=[]),
+                                      regionals=regs, other=[])})
+    with patch.object(mr, 'meets_menu', return_value=menu):
+        last = mr._meet_path(2026, 'Boys', 'regional-2')
+        assert (last['prev']['key'], last['next']['key']) == ('regional-1', 'regional-1')   # wraps
+        s4 = mr._meet_path(2026, 'Boys', 'sectional-4')
+        assert (s4['prev']['key'], s4['next']['key']) == ('sectional-2', 'sectional-1')    # skips unposted S3
+        assert mr._meet_path(2026, 'Boys', 'state') is None
+        assert [x['text'] for x in s4['steps']] == ['Sectional 4', 'Regional 2', 'State']
+        assert [x['text'] for x in last['steps']] == ['Regional 2', 'State']
 
 
 def test_old_results_addresses_redirect(client):
-    r = client.get('/meets?season=2024&gender=girls')
-    assert r.status_code == 301 and r.headers['Location'].endswith('/meets/2024/girls')
-    r = client.get('/meets?season=2024')
-    assert r.status_code == 301 and r.headers['Location'].endswith('/meets/2024')
+    cases = {
+        '/meets?season=2024&gender=girls': '/meets?year=2024&gender=girls',
+        '/meets/2024': '/meets?year=2024',
+        '/meets/2024/girls': '/meets?year=2024&gender=girls',
+        '/meets/2024/girls/sectional/1': '/meets?year=2024&gender=girls&meet=sectional-1',
+        '/meets/2024/boys/state/1': '/meets?year=2024&gender=boys&meet=state',
+    }
+    for old, new in cases.items():
+        r = client.get(old)
+        assert r.status_code == 301 and r.headers['Location'].endswith(new), old
+    assert client.get('/meets/2024/coed').status_code == 404
+    assert client.get('/meets/2024/girls/district/1').status_code == 404
 
 
-def test_meet_page_shares_the_header_with_its_meet_chosen(client):
-    page = client.get('/meets/2024/girls/sectional/1').data
-    assert b'id="meet-menu"' in page
-    # The meet on screen is marked in the menu; each Regional is listed once.
-    import re
-    menu = page.split(b'aria-label="Meets this season"', 1)[1].split(b'</nav>', 1)[0]
-    assert re.search(rb'href="/meets/2024/girls/sectional/1"\s+class="[^"]*"\s+aria-current="page"', menu)
-    assert menu.count(b'href="/meets/2024/girls/regional/1"') == 1
-    assert b'href="/meets/2024/girls"' in page   # back to the season
-    assert b'aria-label="Season"' not in page
-
-
-def test_tournament_page_has_school_playoff_path_data(client):
-    # "Find your school" reads every meet -- its entered schools and team
-    # standings -- and which Regional each Sectional feeds, from JSON.
-    import json, re
-    html = client.get('/meets/2024/girls').get_data(as_text=True)
-    assert 'id="school-find"' in html and 'id="school-view"' in html
-    assert 'href="/meets/2024"' in html   # back to the season's Boys/Girls choice
-    data = json.loads(re.search(r'id="meet-data">(.*?)</script>', html, re.S).group(1))
-    sec = [x for x in data['sectionals'] if x and 'Alpha High' in x['meet']['standings']][0]
-    assert sec['meet']['label'].startswith('Sectional 1')
-    assert sec['meet']['standings']['Alpha High'][0] == 1          # won it
-    assert any(r['id'] == sec['regional'] for r in data['regionals'])
+def test_meet_keys_round_trip():
+    from app.queries.meet_results import meet_key, parse_meet_key
+    assert parse_meet_key('state') == ('State', 1)
+    assert parse_meet_key('Regional-2') == ('Regional', 2)
+    assert parse_meet_key('sectional-0') is None and parse_meet_key('district-1') is None
+    assert meet_key(dict(meet_type='Sectional', meet_num=14)) == 'sectional-14'
 
 
 def test_no_personal_best_from_a_no_time_mark():

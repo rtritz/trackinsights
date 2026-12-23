@@ -41,13 +41,15 @@ GENDER_SLUGS = {'boys': 'Boys', 'girls': 'Girls'}
 TYPE_SLUGS = {'sectional': 'Sectional', 'regional': 'Regional', 'state': 'State'}
 TYPE_ORDER = {'State': 0, 'Regional': 1, 'Sectional': 2}
 
-# One fixed order, the same as the percentiles page. Short hurdles differ by
-# gender; whichever exists for the meet is shown.
+# One fixed order: running events, hurdles, relays, then the jumps (high
+# jump, pole vault, long jump) and throws -- the order the user chose for the
+# Results page's event line. Short hurdles differ by gender; whichever exists
+# for the meet is shown.
 EVENT_ORDER = [
     '100 Meters', '200 Meters', '400 Meters', '800 Meters', '1600 Meters', '3200 Meters',
     '100 Hurdles', '110 Hurdles', '300 Hurdles',
     '4 x 100 Relay', '4 x 400 Relay', '4 x 800 Relay',
-    'High Jump', 'Long Jump', 'Pole Vault', 'Shot Put', 'Discus',
+    'High Jump', 'Pole Vault', 'Long Jump', 'Shot Put', 'Discus',
 ]
 EVENT_LABELS = {
     '100 Meters': '100m', '200 Meters': '200m', '400 Meters': '400m', '800 Meters': '800m',
@@ -329,6 +331,8 @@ def meet_detail(year: int, gender: str, meet_type: str, num: int) -> Optional[Di
                             final=groups['final'], prelim=groups['prelim'],
                             standard=get_state_standard_display(gender, event, year)))
 
+    _add_feeders(meet, meets, participants, individual, ordered)
+
     return dict(
         meet=dict(meet, slug=meet_slug(meet)),
         year=year, gender=gender,
@@ -339,3 +343,269 @@ def meet_detail(year: int, gender: str, meet_type: str, num: int) -> Optional[Di
         feeders=[dict(m, slug=meet_slug(m)) for m in feeders],
         siblings=[dict(m, slug=meet_slug(m)) for m in siblings],
     )
+
+
+# ---------------------------------------------------------------- the one Results page
+# /meets?year=&gender=&meet=&event=&school= (routes: main_routes.meets_page;
+# its content alone from /api/meets/view). A meet is named by level and
+# number ("state", "regional-2", "sectional-14"), never by host: hosts rotate,
+# so switching the year or gender keeps the visitor on the same meet.
+
+PRIOR_ROUND = {'Regional': 'Sectional', 'State': 'Regional'}
+
+
+def meet_key(meet) -> str:
+    return 'state' if meet['meet_type'] == 'State' else f"{meet['meet_type'].lower()}-{meet['meet_num']}"
+
+
+def parse_meet_key(key) -> Optional[tuple]:
+    """'regional-2' -> ('Regional', 2); 'state' -> ('State', 1); else None."""
+    key = (key or '').strip().lower()
+    if key == 'state':
+        return ('State', 1)
+    level, _, num = key.partition('-')
+    if level in ('sectional', 'regional') and num.isdigit() and int(num) > 0:
+        return (TYPE_SLUGS[level], int(num))
+    return None
+
+
+def feeder_label(meet) -> str:
+    """A meet as the feeder pills and the Meet menu's lists write it:
+    "10 - West Lafayette" (no Sectional/Regional word); State is "State Meet"."""
+    if meet['meet_type'] == 'State':
+        return 'State Meet'
+    return f"{meet['meet_num']}" + (f" - {meet['host']}" if meet.get('host') else '')
+
+
+def _add_feeders(meet, meets, participants, individual, events) -> None:
+    """Each result's feeder at a Regional (its Sectional) or State (its
+    Regional), read from the prior round's results: the meet where the
+    athlete had that event, else any event; a relay, the meet where its
+    school ran that relay, else any meet its school entered. None when there
+    is no match (a callback, a substitute, a gap in the archive)."""
+    prior_type = PRIOR_ROUND.get(meet['meet_type'])
+    if not prior_type:
+        return
+    prior = {m['meet_id']: m for m in meets if m['meet_type'] == prior_type}
+    if not prior:
+        return
+    ids = ','.join(str(int(i)) for i in prior)
+    athletes = {r['athlete_id'] for r in individual}
+    by_event, by_athlete = {}, {}
+    if athletes:
+        aids = ','.join(str(int(a)) for a in athletes)
+        for r in _rows(f"select athlete_id, event, meet_id from athlete_result "
+                       f"where meet_id in ({ids}) and athlete_id in ({aids})"):
+            by_event.setdefault((r['athlete_id'], r['event']), r['meet_id'])
+            by_athlete.setdefault(r['athlete_id'], r['meet_id'])
+    relay_event = {}
+    for r in _rows(f"select school_id, event, meet_id from relay_result where meet_id in ({ids})"):
+        relay_event.setdefault((r['school_id'], r['event']), r['meet_id'])
+    school_meet = {}
+    for mid in prior:
+        for s in participants.get(mid, ()):
+            school_meet.setdefault(s, mid)
+
+    def pill(mid):
+        # Named by its host ("Plainfield") -- how people know the meet; a
+        # number beside it read like a seed or a place. The full name is
+        # the title.
+        m = prior.get(mid)
+        if not m:
+            return None
+        return dict(key=meet_key(m), label=m['host'] or f"{prior_type} {m['meet_num']}",
+                    title=f"{prior_type} {feeder_label(m)}")
+
+    for e in events:
+        e['feeder_type'] = prior_type
+        for row in e['final'] + e['prelim']:
+            if row.get('relay'):
+                mid = relay_event.get((row['school_id'], e['name'])) or school_meet.get(row['school_id'])
+            else:
+                mid = by_event.get((row['athlete_id'], e['name'])) or by_athlete.get(row['athlete_id'])
+            row['feeder'] = pill(mid)
+
+
+def default_season() -> Optional[int]:
+    """The latest season with any posted results (Boys or Girls)."""
+    seasons = meet_seasons()
+    for year in seasons:
+        if any(meets_index(year, g)['has_results'] for g in ('Boys', 'Girls')):
+            return year
+    return seasons[0] if seasons else None
+
+
+def default_gender(year: int) -> str:
+    """Boys, unless only Girls have results posted that season."""
+    if meets_index(year, 'Boys')['has_results'] or not meets_index(year, 'Girls')['has_results']:
+        return 'Boys'
+    return 'Girls'
+
+
+def _posted(year: int, gender: str) -> Dict[str, bool]:
+    """{meet key: has results} for one season and gender."""
+    meets, participants, *_ = _season(year, gender)
+    return {meet_key(m): bool(participants.get(m['meet_id'])) for m in meets}
+
+
+def default_meet_key(year: int, gender: str) -> Optional[str]:
+    """The latest posted meet: State, else the highest-numbered posted
+    Regional, else the first posted Sectional. None if nothing is posted."""
+    posted = [k for k, ok in _posted(year, gender).items() if ok]
+    if 'state' in posted:
+        return 'state'
+    for level in ('regional', 'sectional'):
+        nums = sorted(int(k.split('-')[1]) for k in posted if k.startswith(level + '-'))
+        if nums:
+            return f"{level}-{nums[-1] if level == 'regional' else nums[0]}"
+    return None
+
+
+@lru_cache(maxsize=16)
+def meets_menu(year: int) -> Dict[str, Any]:
+    """The MEET / SCHOOL menu for one season, for the page script: per gender,
+    State and each Regional with the Sectionals that feed it (Boys and Girls
+    differ: hosts and alignments are their own), each meet with whether it is
+    posted and the schools that entered it -- so typing a school finds its
+    playoff path. Schools are indexes into one [id, name] list.
+
+    {year, schools: [[id, name], ...],
+     genders: {Boys: {state, regionals: [meet + sectionals: [meet, ...]], other: [meet, ...]}, Girls: ...}}
+    meet: {key, type, num, host, posted, schools: [i, ...]}"""
+    schools: List[list] = []
+    index: Dict[int, int] = {}
+
+    def school_ids(ids):
+        out = []
+        for sid in ids:
+            if sid not in index:
+                index[sid] = len(schools)
+                schools.append([sid, names_all.get(sid, '')])
+            out.append(index[sid])
+        return sorted(out)
+
+    names_all: Dict[int, str] = {}
+    genders = {}
+    for gender in ('Boys', 'Girls'):
+        meets, participants, names, scores, feeds = _season(year, gender)
+        names_all.update(names)
+
+        def item(m):
+            return dict(key=meet_key(m), type=m['meet_type'], num=m['meet_num'], host=m['host'] or '',
+                        posted=bool(participants.get(m['meet_id'])),
+                        schools=school_ids(participants.get(m['meet_id'], ())))
+
+        state = next((item(m) for m in meets if m['meet_type'] == 'State'), None)
+        regionals, placed = [], set()
+        for r in (m for m in meets if m['meet_type'] == 'Regional'):
+            secs = [s for s in meets if s['meet_type'] == 'Sectional' and feeds.get(s['meet_id']) == r['meet_id']]
+            placed.update(s['meet_id'] for s in secs)
+            regionals.append(dict(item(r), sectionals=[item(s) for s in secs]))
+        other = [item(s) for s in meets if s['meet_type'] == 'Sectional' and s['meet_id'] not in placed]
+        genders[gender] = dict(state=state, regionals=regionals, other=other)
+    return dict(year=year, schools=schools, genders=genders)
+
+
+def _meet_path(year: int, gender: str, key: str) -> Optional[Dict[str, Any]]:
+    """What sits with a meet's title: its playoff path and the meets either
+    side of it. steps: the path from this meet on -- a Sectional: [Sectional
+    6] -> [Regional 2] -> [State]; a Regional: [Regional 2] -> [State] -- each
+    {key, text, title (with host), posted, current}. prev/next: the posted
+    meets of the same level either side of this one (Regionals 1..8, or every
+    Sectional by number), wrapping around -- "< R3" / "R5 >" beside the
+    title; None when there is nothing to step to. None at State (nothing
+    shown there) or for a meet not in the menu."""
+    t = meets_menu(year)['genders'].get(gender) or {}
+    state = t.get('state')
+    if key == 'state' or not t:
+        return None
+
+    def link(m, text):
+        title = 'State Meet' if m['type'] == 'State' else f"{m['type']} {m['num']}" + (f" - {m['host']}" if m['host'] else '')
+        return dict(key=m['key'], text=text, title=title, posted=m['posted'], current=m['key'] == key)
+
+    sectionals = [s for r in t['regionals'] for s in r['sectionals']] + list(t.get('other', ()))
+    level = list(t['regionals']) if key.startswith('regional') else sectionals
+    me = next((m for m in level if m['key'] == key), None)
+    if not me:
+        return None
+    regional = me if me['type'] == 'Regional' else \
+        next((r for r in t['regionals'] if any(s['key'] == key for s in r['sectionals'])), None)
+    steps = [] if me['type'] == 'Regional' else [link(me, f"Sectional {me['num']}")]
+    if regional:
+        steps.append(link(regional, f"Regional {regional['num']}"))
+    if state:
+        steps.append(link(state, 'State'))
+    posted = sorted((m for m in level if m['posted']), key=lambda m: m['num'])
+    i = next((j for j, m in enumerate(posted) if m['key'] == key), None)
+    step = (lambda d: link(m := posted[(i + d) % len(posted)], f"{m['type'][0]}{m['num']}")) \
+        if i is not None and len(posted) > 1 else (lambda d: None)
+    return dict(steps=steps, prev=step(-1), next=step(1))
+
+
+def season_champions(year: int, gender: str) -> Dict[str, Any]:
+    """One gender's champions for a season, for the Results page's landing
+    view: the State meet's top three teams, and each Regional's and
+    Sectional's team champion(s) -- ties share the title -- grouped as the
+    tournament runs (each Regional with the Sectionals that fed it).
+    Each meet {key, num, host, posted, winners: [{school_id, name, logo,
+    points}]}; State also carries top (its top three)."""
+    idx = meets_index(year, gender)
+
+    def meet(m):
+        return dict(key=meet_key(m), num=m['meet_num'], host=m['host'], posted=m['has_results'],
+                    winners=m['winners'])
+
+    state = idx['state']
+    return dict(gender=gender,
+                state=dict(meet(state), top=state['top'][:3]) if state else None,
+                regionals=[dict(meet(r), sectionals=[meet(x) for x in r['sectionals']]) for r in idx['regionals']],
+                other=[meet(x) for x in idx['unplaced']])
+
+
+def meets_view(year: Optional[int], gender: Optional[str], key: Optional[str]) -> Dict[str, Any]:
+    """What the Results page shows under its header.
+
+    No meet chosen (the page's landing): mode 'season' -- the season's
+    champions (season_champions): both State podiums, each opening its
+    gender's Regional and Sectional champions; year defaults to the latest
+    season, gender stays unset (choosing one only narrows the MEET box).
+    A meet chosen: mode 'meet' -- that meet (d = meet_detail). Unset or
+    unposted choices fall back -- Boys (or Girls if only Girls are posted),
+    the same meet if it is posted, else the latest posted meet.
+    mode 'empty': nothing posted for that season (and gender) yet."""
+    seasons = meet_seasons()
+    if year not in seasons:
+        year = default_season()
+    gender = gender if gender in ('Boys', 'Girls') else None
+    view = dict(year=year, gender=gender, key=None, seasons=seasons, mode='empty', d=None,
+                title='Meet Results', heading=None, message=None, meet_label=None, path=None, season=None)
+    if not year:
+        view['message'] = 'No meets found.'
+        return view
+    if not parse_meet_key(key):
+        champs = [season_champions(year, g) for g in ('Boys', 'Girls')]
+        champs = [c for c in champs if c['state'] or c['regionals'] or c['other']]
+        if not champs:
+            view['message'] = f"No results have been posted for {year} yet."
+            return view
+        heading = f"{year} Season Recap"
+        view.update(mode='season', season=champs, heading=heading, title=f"{heading} - Meet Results")
+        return view
+    gender = gender or default_gender(year)
+    view['gender'] = gender
+    posted = _posted(year, gender)
+    parsed = parse_meet_key(key)
+    if not parsed or not posted.get(key.lower()):
+        key = default_meet_key(year, gender)
+        parsed = parse_meet_key(key)
+    if not parsed:
+        view['message'] = f"No {gender.lower()} results have been posted for {year} yet."
+        return view
+    d = meet_detail(year, gender, *parsed)
+    m = d['meet']
+    heading = f"{year} {gender} {meet_title(*parsed)}" + (f" – {m['host']}" if m.get('host') and parsed[0] != 'State' else '')
+    label = f"{gender} · " + ('State Meet' if parsed[0] == 'State' else f"{parsed[0]}: {feeder_label(m)}")
+    view.update(mode='meet', d=d, key=key.lower(), heading=heading, title=heading, meet_label=label,
+                path=_meet_path(year, gender, key.lower()))
+    return view
